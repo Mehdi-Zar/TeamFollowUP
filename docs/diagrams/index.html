@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeamFollowUP : diagrammes</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#F5F7FA; --ink:#1E293B; --muted:#556274; --soft:#5B6779; --rule:rgba(30,41,59,0.12); --accent:#175CD3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:'Geist', system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 48px 24px 64px; }
+  .eyebrow { font-family:'Geist Mono', ui-monospace, monospace; font-size:11px; letter-spacing:0.18em; text-transform:uppercase; color:var(--soft); margin:0 0 8px; }
+  h1 { font-family:'Instrument Serif', serif; font-weight:400; font-size:2.4rem; margin:0 0 8px; }
+  p.lead { color:var(--muted); margin:0 0 40px; max-width: 640px; line-height:1.5; }
+  section { margin-bottom: 32px; }
+  h2 { font-size:13px; font-weight:600; margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid var(--rule); }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:10px 0; border-bottom:1px solid var(--rule); vertical-align:top; font-size:14px; }
+  td:first-child { width:36%; padding-right:16px; }
+  a { color:var(--accent); text-decoration:none; font-weight:600; }
+  a:hover { text-decoration:underline; }
+  td.desc { color:var(--muted); line-height:1.45; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Documentation</p>
+  <h1>TeamFollowUP en diagrammes</h1>
+  <p class="lead">Douze vues de l'application, du socle technique aux parcours m&eacute;tier. Chaque page est un fichier HTML autonome, lisible dans n'importe quel navigateur.</p>
+
+  <section>
+    <h2>Socle technique</h2>
+    <table>
+      <tr><td><a href="contexte-systeme.html">Contexte syst&egrave;me</a></td><td class="desc">Qui utilise l'application et avec quels syst&egrave;mes elle &eacute;change.</td></tr>
+      <tr><td><a href="deploiement.html">D&eacute;ploiement</a></td><td class="desc">Proxy TLS, conteneur applicatif sur un seul port, base PostgreSQL.</td></tr>
+      <tr><td><a href="couches-backend.html">Couches du backend</a></td><td class="desc">Des routeurs FastAPI jusqu'&agrave; la base, en passant par les gardes et le domaine.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Donn&eacute;es</h2>
+    <table>
+      <tr><td><a href="modele-donnees.html">Mod&egrave;le de donn&eacute;es</a></td><td class="desc">Les entit&eacute;s centrales et leurs relations.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Flux et s&eacute;curit&eacute;</h2>
+    <table>
+      <tr><td><a href="sequence-requete.html">Requ&ecirc;te authentifi&eacute;e</a></td><td class="desc">Le trajet d'une lecture du tableau de bord.</td></tr>
+      <tr><td><a href="connexion-sso.html">Connexion SSO</a></td><td class="desc">OIDC et SAML aupr&egrave;s du fournisseur d'identit&eacute;, puis cookie de session.</td></tr>
+      <tr><td><a href="controle-acces.html">Contr&ocirc;le d'acc&egrave;s</a></td><td class="desc">Modules, capacit&eacute;s des personas, r&ocirc;les et propri&eacute;t&eacute;.</td></tr>
+      <tr><td><a href="planificateur.html">Planificateur</a></td><td class="desc">La boucle de fond : diffusions toutes les cinq minutes, entretien une fois par heure.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Parcours m&eacute;tier</h2>
+    <table>
+      <tr><td><a href="parcours-reporting.html">Parcours du reporting</a></td><td class="desc">De la saisie de la squad jusqu'aux exports et au mail hebdomadaire.</td></tr>
+      <tr><td><a href="statut-otd.html">Statut d'un OTD</a></td><td class="desc">Comment le statut d'un engagement dat&eacute; est d&eacute;duit.</td></tr>
+      <tr><td><a href="cycle-steerco.html">Cycle Steerco</a></td><td class="desc">Le comit&eacute; de pilotage mensuel, de la saisie au pack envoy&eacute;.</td></tr>
+      <tr><td><a href="customer-success.html">Customer Success</a></td><td class="desc">Le suivi des projets livr&eacute;s, du journal &agrave; la remise.</td></tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>

@@ -382,8 +382,25 @@ class InitiativeMembers(BaseModel):
 
 
 class OtdMembers(BaseModel):
-    """Set of milestone ids that make up an OTD (tribe/admin manages membership)."""
+    """Set of milestone ids that make up an OTD.
+
+    With ``squad_id``, only that squad's part of the set is replaced: the
+    milestones of other squads stay as they are. This is how the reporting
+    people of a squad choose which of its milestones keep a management OTD,
+    without touching the other squads' share."""
     jalon_ids: list[int] = []
+    squad_id: Optional[int] = None
+
+
+class OtdDelivery(BaseModel):
+    """The delivery of an OTD, declared by whoever does the squad's reporting.
+
+    ``delivered_on`` set: delivered that day, on time or late depending on the
+    committed date. ``not_delivered`` true: not delivered (the date is then
+    ignored). Neither: back to the status computed from the milestones."""
+    delivered_on: Optional[datetime] = None
+    not_delivered: bool = False
+    note: Optional[str] = Field(default=None, max_length=2000)
 
 
 class DependentItemOut(BaseModel):

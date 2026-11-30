@@ -2,8 +2,9 @@
 
 Un OTD est une promesse datee et les jalons qui la rendent vraie. Son statut est
 derive de ces jalons et de sa date (``status.otd_state``), sauf trois faits
-ecrits sur l'OTD lui-meme : une annulation, un statut declare a la main (pour un
-engagement anterieur a l'outil) et le report sur l'annee suivante.
+ecrits sur l'OTD lui-meme : une annulation, une livraison declaree (livre a une
+date, ou non livre, par la personne qui fait le reporting) et le report sur
+l'annee suivante.
 
   * portee ``management`` : l'engagement fixe par le haut. Seuls le tribe leader
     et l'admin l'ecrivent, et eux seuls y rattachent des jalons. C'est le
@@ -30,7 +31,7 @@ from ..deps import (ADMIN, SQUAD, TRIBE, reports_for_squad, scoped_tribe_id, upd
                     get_current_user, led_squad_ids, contributed_squad_ids, record_audit)
 from ..models import Otd, RoadmapItem, Squad, Tribe, User, stage_tag
 from ..changenotify import notify_change
-from ..schemas import OtdCreate, OtdMembers, OtdOut, OtdUpdate
+from ..schemas import OtdCreate, OtdDelivery, OtdMembers, OtdOut, OtdUpdate
 
 router = APIRouter(prefix="/api/otds", tags=["otds"])
 
@@ -69,10 +70,34 @@ def _assert_can_write(db: Session, user: User, otd: Otd) -> None:
     assert_can_manage_tribe_reporting(user, otd.tribe_id)
 
 
+def _otd_squads(otd: Otd) -> set[int]:
+    """Les squads que cet engagement concerne : celle sur laquelle il est pose,
+    et celles dont un jalon le tient."""
+    ids = {j.squad_id for j in otd.members}
+    if otd.squad_id is not None:
+        ids.add(otd.squad_id)
+    return ids
+
+
+def _assert_can_declare_delivery(db: Session, user: User, otd: Otd) -> None:
+    """Qui declare la livraison : celui qui ecrit l'engagement, et aussi, pour un
+    engagement management, les personnes qui font le reporting d'une squad qu'il
+    concerne (ou le leader a qui il est assigne). Le management fixe la promesse,
+    la squad sait quand elle a livre. Le reste de l'engagement (titre, date
+    promise, jalons des autres squads) reste au tribe leader."""
+    if otd.scope == MANAGEMENT and user.role != ADMIN:
+        if otd.owner_user_id is not None and otd.owner_user_id == user.id:
+            return
+        if any(reports_for_squad(db, user, sid) for sid in _otd_squads(otd)):
+            return
+    _assert_can_write(db, user, otd)
+
+
 def _jalon_brief(j) -> dict:
     """Compact milestone view embedded in an OTD payload."""
     return {"id": j.id, "title": j.title, "year": j.year, "quarter": j.quarter,
             "stage": stage_tag(j.release_stage), "status": j.status,
+            "done_at": j.done_at,
             "squad_id": j.squad_id, "squad_name": j.squad.name if j.squad else ""}
 
 
@@ -254,6 +279,13 @@ def _validate_squad_owner(db: Session, squad: Squad, owner_user_id: int | None) 
         raise HTTPException(status_code=400, detail="Le porteur doit être le leader ou un co-leader de cette squad")
 
 
+def _normalize_declared(otd: Otd) -> None:
+    """Le statut declare suit la date de livraison : on ne garde pas un « livre
+    en retard » ecrit a cote d'une date qui dit l'inverse."""
+    if otd.declared_status:
+        otd.declared_status = st.delivery_status(otd.declared_status, otd.declared_on, otd.committed_date)
+
+
 @router.post("", status_code=201)
 def create_otd(payload: OtdCreate, db: Session = Depends(get_db),
                user: User = Depends(get_current_user)):
@@ -296,6 +328,7 @@ def create_otd(payload: OtdCreate, db: Session = Depends(get_db),
     if not data.get("declared_status"):
         data["declared_on"] = data["declared_note"] = None
     otd = Otd(**data)
+    _normalize_declared(otd)
     db.add(otd)
     db.flush()
     record_audit(db, user.id, "otd.create", entity="otd", entity_id=otd.id,
@@ -346,6 +379,7 @@ def update_otd(otd_id: int, payload: OtdUpdate, db: Session = Depends(get_db),
         data["declared_on"] = data["declared_note"] = None
     for k, v in data.items():
         setattr(otd, k, v)
+    _normalize_declared(otd)
     record_audit(db, user.id, "otd.update", entity="otd", entity_id=otd.id, detail=list(data.keys()))
     db.commit()
     _notify(otd.squad_id, user)
@@ -357,27 +391,43 @@ def update_otd(otd_id: int, payload: OtdUpdate, db: Session = Depends(get_db),
 def set_otd_jalons(otd_id: int, payload: OtdMembers, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
     """PUT /api/otds/{otd_id}/jalons: set the milestones that make up this OTD
-    (replaces the current set).
+    (replaces the current set, or only one squad's part of it with ``squad_id``).
 
     Ecrit par le proprietaire de la portee. Un engagement management accepte les
     jalons de sa tribe; un engagement de squad n'accepte que ceux de sa squad, ce
     qui evite qu'un squad leader ne s'engage sur le travail d'une autre equipe.
     Chaque portee ecrit son propre lien, donc rattacher ici ne detache jamais
-    rien de l'autre cote. Audite."""
+    rien de l'autre cote.
+
+    Avec ``squad_id``, seule la part de cette squad est remplacee, et les
+    personnes qui font son reporting peuvent choisir ses jalons qui tiennent un
+    engagement management, aux memes conditions que depuis la fenetre du jalon
+    (``roadmap.may_link_otd``) : l'engagement est pose sur leur squad, ou assigne
+    a eux. Audite."""
     otd = db.get(Otd, otd_id)
     if otd is None:
         raise HTTPException(status_code=404, detail="OTD introuvable")
-    _assert_can_write(db, user, otd)
+    part = payload.squad_id
+    if part is not None and otd.scope == MANAGEMENT and user.role != ADMIN             and reports_for_squad(db, user, part):
+        from .roadmap import may_link_otd
+        probe = RoadmapItem(squad_id=part)
+        if not may_link_otd(db, user, probe, otd):
+            raise HTTPException(status_code=403,
+                                detail="Cet engagement n'est pas posé sur votre squad")
+    else:
+        _assert_can_write(db, user, otd)
     wanted = set(payload.jalon_ids)
     if wanted:
         q = (select(RoadmapItem).join(Squad, Squad.id == RoadmapItem.squad_id)
              .where(RoadmapItem.id.in_(wanted)))
         if otd.scope == SQUAD_SCOPE:
             q = q.where(RoadmapItem.squad_id == otd.squad_id)
-            refus = "Un jalon n'appartient pas à cette squad"
         else:
             q = q.where(Squad.tribe_id == otd.tribe_id)
-            refus = "Un jalon n'appartient pas à cette tribe"
+        if part is not None:
+            q = q.where(RoadmapItem.squad_id == part)
+        refus = ("Un jalon n'appartient pas à cette squad" if part is not None or otd.scope == SQUAD_SCOPE
+                 else "Un jalon n'appartient pas à cette tribe")
         found = db.execute(q).scalars().all()
         if len(found) != len(wanted):
             raise HTTPException(status_code=400, detail=refus)
@@ -391,6 +441,9 @@ def set_otd_jalons(otd_id: int, payload: OtdMembers, db: Session = Depends(get_d
 
     link = "squad_otd_id" if otd.scope == SQUAD_SCOPE else "otd_id"
     for j in list(otd.members):
+        # Another squad's share is not this call's to change.
+        if part is not None and j.squad_id != part:
+            continue
         # The screen lists the milestones of the OTD's year: one that moved to
         # another year is not in its list, and is unlinked from its own window.
         if j.year != otd.year and j.id not in wanted:
@@ -399,7 +452,41 @@ def set_otd_jalons(otd_id: int, payload: OtdMembers, db: Session = Depends(get_d
     for j in db.scalars(select(RoadmapItem).where(RoadmapItem.id.in_(wanted))).all() if wanted else []:
         setattr(j, link, otd.id)
     record_audit(db, user.id, "otd.set_jalons", entity="otd", entity_id=otd.id,
-                 detail={"jalon_ids": sorted(wanted), "scope": otd.scope})
+                 detail={"jalon_ids": sorted(wanted), "scope": otd.scope, "squad_id": part})
+    db.commit()
+    _notify(otd.squad_id, user)
+    db.refresh(otd)
+    return _otd_payload(otd)
+
+
+@router.put("/{otd_id}/delivery")
+def set_otd_delivery(otd_id: int, payload: OtdDelivery, db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """PUT /api/otds/{otd_id}/delivery: declare the delivery of an OTD.
+
+    ``delivered_on`` : livre ce jour-la, a l'heure ou en retard selon la date
+    promise (au jour pres, ``status.delivery_status``). ``not_delivered`` : non
+    livre. Ni l'un ni l'autre : retour au statut calcule a partir des jalons.
+
+    Ecrit par celui qui ecrit l'engagement, et pour un engagement management
+    aussi par les personnes qui font le reporting d'une squad qu'il concerne
+    (``_assert_can_declare_delivery``). Rien d'autre de l'engagement ne change.
+    Audite."""
+    otd = db.get(Otd, otd_id)
+    if otd is None:
+        raise HTTPException(status_code=404, detail="OTD introuvable")
+    _assert_can_declare_delivery(db, user, otd)
+    note = (payload.note or "").strip() or None
+    if payload.not_delivered:
+        otd.declared_status, otd.declared_on, otd.declared_note = "not_delivered", None, note
+    elif payload.delivered_on is not None:
+        otd.declared_status, otd.declared_on, otd.declared_note = "delivered", payload.delivered_on, note
+        _normalize_declared(otd)
+    else:
+        otd.declared_status = otd.declared_on = otd.declared_note = None
+    record_audit(db, user.id, "otd.delivery", entity="otd", entity_id=otd.id,
+                 detail={"status": otd.declared_status,
+                         "on": otd.declared_on.isoformat() if otd.declared_on else None})
     db.commit()
     _notify(otd.squad_id, user)
     db.refresh(otd)

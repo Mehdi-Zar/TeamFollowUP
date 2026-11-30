@@ -161,7 +161,7 @@ export interface OtdReport extends Otd {
   slipped: { id: number; title: string; year: number }[];
   carried_from?: { id: number; year: number; title: string } | null;
   carried_to?: { id: number; year: number; title: string } | null;
-  jalons: { id: number; title: string; year: number; quarter: number; stage?: string | null; status: RoadmapStatus; squad_id: number; squad_name: string }[];
+  jalons: { id: number; title: string; year: number; quarter: number; stage?: string | null; status: RoadmapStatus; squad_id: number; squad_name: string; done_at?: string | null }[];
 }
 /** Un jalon proposable a une initiative: son trimestre, et l'initiative qui le
  *  prend deja s'il y en a une. */

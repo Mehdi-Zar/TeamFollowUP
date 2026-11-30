@@ -42,7 +42,7 @@ def test_tribe_leader_runs_by_default_and_member_sees_nothing(client, seeded):
     assert r.status_code == 403
 
 
-def test_designated_leader_runs_and_cannot_designate(client, seeded, db):
+def test_designated_leader_runs_and_designates_in_their_tribe(client, seeded, db):
     _enable(client)
     login(client, "tribe@test")
     r = client.post("/api/cs/leaders", json={"tribe_id": seeded["t1"], "user_id": seeded["member_id"]})
@@ -50,6 +50,8 @@ def test_designated_leader_runs_and_cannot_designate(client, seeded, db):
     login(client, "member@test")
     _project(client, seeded["t1"])
     r = client.post("/api/cs/leaders", json={"tribe_id": seeded["t1"], "user_id": seeded["sl_a_id"]})
+    assert r.status_code == 201
+    r = client.post("/api/cs/leaders", json={"tribe_id": seeded["t2"], "user_id": seeded["sl_a_id"]})
     assert r.status_code == 403
 
 
@@ -192,44 +194,7 @@ def test_stages_are_editable_but_a_used_one_stays(client, seeded):
     assert client.put("/api/cs/settings", params={"tribe_id": tid}, json={"stages": []}).status_code == 400
 
 
-# ---- the recap ----------------------------------------------------------------
-
-def test_recap_is_the_mail_and_escapes(client, seeded):
-    _enable(client)
-    tid = seeded["t1"]
-    client.put("/api/cs/settings", params={"tribe_id": tid},
-               json={"recap_intro": "Bonjour,\n\nRécap des sujets <IA>."})
-    p = _project(client, tid, requesters="Personne A", cost_code="CC-DEMO",
-                 build_amount=7000, billing="paid")
-    client.post(f"/api/cs/projects/{p['id']}/journal",
-                json={"kind": "proposal", "date": "2026-09-24", "text": "7 000 € HT <b>build</b>"})
-    client.post(f"/api/cs/projects/{p['id']}/journal",
-                json={"kind": "note", "date": "2026-09-25", "text": "petite relance"})
-    client.post(f"/api/cs/projects/{p['id']}/items", json={"kind": "blocker", "label": "Dérogation"})
-    html = client.get("/api/cs/recap.html", params={"tribe_id": tid}).text
-    assert "En résumé" in html and "CC-DEMO" in html and "En attente : Dérogation" in html
-    assert "&lt;b&gt;build&lt;/b&gt;" in html and "<b>build</b>" not in html
-    assert "&lt;IA&gt;" in html
-    assert "petite relance" not in html  # a note is not in the recap by default
-    assert "Proposition (24/09)" in html
-    assert "Nouveau" not in html  # never marked: nothing reads "new"
-    assert chr(0x2014) not in html and chr(0xB7) not in html
-    # Mark it sent: what is added next reads "Nouveau".
-    assert client.post("/api/cs/recap/mark", params={"tribe_id": tid}).status_code == 200
-    client.post(f"/api/cs/projects/{p['id']}/journal", json={"kind": "decision", "text": "GO"})
-    html = client.get("/api/cs/recap.html", params={"tribe_id": tid}).text
-    assert html.count("Nouveau") == 1
-    en = client.get("/api/cs/recap.html", params={"tribe_id": tid, "lang": "en"}).text
-    assert "Summary" in en and "Waiting for: Dérogation" in en
-
-
-def test_recap_filters(client, seeded):
-    _enable(client)
-    tid = seeded["t1"]
-    a = _project(client, tid, title="Alpha")
-    _project(client, tid, title="Beta")
-    html = client.get("/api/cs/recap.html", params={"tribe_id": tid, "projects": str(a["id"])}).text
-    assert "Alpha" in html and "Beta" not in html
+# The recap mail is a diffusion: tests/test_cs_recap_mail.py.
 
 
 def test_deleting_a_user_keeps_projects(client, seeded, db):

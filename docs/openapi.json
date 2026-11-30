@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.3.0"
+    "version": "4.4.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -4734,7 +4734,7 @@
           "admin"
         ],
         "summary": "Choices",
-        "description": "GET /api/admin/diffusions/choices: what the editor offers to pick for a\nscope: its squads and tribe leaders, the people one can name (of the tribe,\nor every active account for the Direction) and the personas.",
+        "description": "GET /api/admin/diffusions/choices: what the editor offers to pick for a\nscope: its squads and tribe leaders, the people one can name (of the tribe,\nor every active account for the Direction) and the personas. For a tribe\nwith the Customer Success module on, ``cs`` holds what its recap offers: the\nstages, those taken by default, the CS leaders and the tribe's opening text.",
         "operationId": "choices_api_admin_diffusions_choices_get",
         "parameters": [
           {
@@ -7296,7 +7296,7 @@
           "otds"
         ],
         "summary": "Set Otd Jalons",
-        "description": "PUT /api/otds/{otd_id}/jalons: set the milestones that make up this OTD\n(replaces the current set).\n\nEcrit par le proprietaire de la portee. Un engagement management accepte les\njalons de sa tribe; un engagement de squad n'accepte que ceux de sa squad, ce\nqui evite qu'un squad leader ne s'engage sur le travail d'une autre equipe.\nChaque portee ecrit son propre lien, donc rattacher ici ne detache jamais\nrien de l'autre cote. Audite.",
+        "description": "PUT /api/otds/{otd_id}/jalons: set the milestones that make up this OTD\n(replaces the current set, or only one squad's part of it with ``squad_id``).\n\nEcrit par le proprietaire de la portee. Un engagement management accepte les\njalons de sa tribe; un engagement de squad n'accepte que ceux de sa squad, ce\nqui evite qu'un squad leader ne s'engage sur le travail d'une autre equipe.\nChaque portee ecrit son propre lien, donc rattacher ici ne detache jamais\nrien de l'autre cote.\n\nAvec ``squad_id``, seule la part de cette squad est remplacee, et les\npersonnes qui font son reporting peuvent choisir ses jalons qui tiennent un\nengagement management, aux memes conditions que depuis la fenetre du jalon\n(``roadmap.may_link_otd``) : l'engagement est pose sur leur squad, ou assigne\na eux. Audite.",
         "operationId": "set_otd_jalons_api_otds__otd_id__jalons_put",
         "parameters": [
           {
@@ -7315,6 +7315,57 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OtdMembers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/otds/{otd_id}/delivery": {
+      "put": {
+        "tags": [
+          "otds"
+        ],
+        "summary": "Set Otd Delivery",
+        "description": "PUT /api/otds/{otd_id}/delivery: declare the delivery of an OTD.\n\n``delivered_on`` : livre ce jour-la, a l'heure ou en retard selon la date\npromise (au jour pres, ``status.delivery_status``). ``not_delivered`` : non\nlivre. Ni l'un ni l'autre : retour au statut calcule a partir des jalons.\n\nEcrit par celui qui ecrit l'engagement, et pour un engagement management\naussi par les personnes qui font le reporting d'une squad qu'il concerne\n(``_assert_can_declare_delivery``). Rien d'autre de l'engagement ne change.\nAudite.",
+        "operationId": "set_otd_delivery_api_otds__otd_id__delivery_put",
+        "parameters": [
+          {
+            "name": "otd_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Otd Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtdDelivery"
               }
             }
           }
@@ -10444,7 +10495,7 @@
           "customer-success"
         ],
         "summary": "List Leaders",
-        "description": "The tribe's CS leaders: its tribe leader (by default) and the designated users.",
+        "description": "The tribe's CS leaders and CS contributors: its tribe leader (by default)\nand the designated users, each with its ``kind`` (leader or editor).",
         "operationId": "list_leaders_api_cs_leaders_get",
         "parameters": [
           {
@@ -10490,7 +10541,7 @@
           "customer-success"
         ],
         "summary": "Designate Leader",
-        "description": "Designate a CS leader (``{\"tribe_id\", \"user_id\"}``): the administrator\nanywhere, the tribe leader on their own tribe. Audited.",
+        "description": "Designate a CS leader or a CS contributor (``{\"tribe_id\", \"user_id\",\n\"kind\": \"leader\"|\"editor\"}``, leader by default): the administrator anywhere,\nthe tribe leader and the CS leaders on their tribe. Designating somebody\nalready designated changes their kind. Audited.",
         "operationId": "designate_leader_api_cs_leaders_post",
         "requestBody": {
           "required": true,
@@ -10532,7 +10583,7 @@
           "customer-success"
         ],
         "summary": "Remove Leader",
-        "description": "Withdraw a CS leader. Only the administrator withdraws a tribe leader's\ndefault designation. Audited.",
+        "description": "Withdraw a CS leader or a CS contributor. Only the administrator withdraws\na tribe leader's default designation. Audited.",
         "operationId": "remove_leader_api_cs_leaders__user_id__delete",
         "parameters": [
           {
@@ -10635,7 +10686,7 @@
           "customer-success"
         ],
         "summary": "Create Project",
-        "description": "Create a project (``title`` at least). CS leaders. Audited.",
+        "description": "Create a project (``title`` at least). CS leaders and CS contributors. Audited.",
         "operationId": "create_project_api_cs_projects_post",
         "parameters": [
           {
@@ -10782,7 +10833,7 @@
           "customer-success"
         ],
         "summary": "Update Project",
-        "description": "Change a project's card; only the fields sent change. CS leaders and the\nproject's contributors; the contributors list is the CS leaders' alone.",
+        "description": "Change a project's card; only the fields sent change. CS leaders and the\nproject's contributors; the contributors list is the CS leaders' and CS\ncontributors' alone.",
         "operationId": "update_project_api_cs_projects__project_id__put",
         "parameters": [
           {
@@ -10833,8 +10884,133 @@
           "customer-success"
         ],
         "summary": "Delete Project",
-        "description": "Delete a project with its journal and its points. CS leaders. Audited.",
+        "description": "Move a project to the bin, with its journal and its points. It can be\nrestored from there for ``TRASH_DAYS`` days, then it is purged. CS leaders and\nCS contributors. Audited.",
         "operationId": "delete_project_api_cs_projects__project_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cs/trash": {
+      "get": {
+        "tags": [
+          "customer-success"
+        ],
+        "summary": "List Trash",
+        "description": "The tribe's deleted projects, most recent first, with the day each one will\nbe purged. CS leaders and CS contributors.",
+        "operationId": "list_trash_api_cs_trash_get",
+        "parameters": [
+          {
+            "name": "tribe_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tribe Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cs/trash/{project_id}/restore": {
+      "post": {
+        "tags": [
+          "customer-success"
+        ],
+        "summary": "Restore From Trash",
+        "description": "Put a deleted project back where it was. A stage removed since then\nfalls back to the first stage. CS leaders and CS contributors. Audited.",
+        "operationId": "restore_from_trash_api_cs_trash__project_id__restore_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cs/trash/{project_id}": {
+      "delete": {
+        "tags": [
+          "customer-success"
+        ],
+        "summary": "Purge From Trash",
+        "description": "Erase a deleted project for good, without waiting. CS leaders only. Audited.",
+        "operationId": "purge_from_trash_api_cs_trash__project_id__delete",
         "parameters": [
           {
             "name": "project_id",
@@ -11139,100 +11315,6 @@
         }
       }
     },
-    "/api/cs/recap.html": {
-      "get": {
-        "tags": [
-          "customer-success"
-        ],
-        "summary": "Recap",
-        "description": "The recap mail as HTML, ready to paste into Outlook. Shows the projects the\ncaller sees, filtered by stages or a list of project ids.",
-        "operationId": "recap_api_cs_recap_html_get",
-        "parameters": [
-          {
-            "name": "tribe_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Tribe Id"
-            }
-          },
-          {
-            "name": "lang",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "default": "fr",
-              "title": "Lang"
-            }
-          },
-          {
-            "name": "stages",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Étapes retenues, séparées par des virgules",
-              "title": "Stages"
-            },
-            "description": "Étapes retenues, séparées par des virgules"
-          },
-          {
-            "name": "projects",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Projects"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/cs/export.html": {
       "get": {
         "tags": [
@@ -11387,14 +11469,14 @@
         }
       }
     },
-    "/api/cs/recap/mark": {
-      "post": {
+    "/api/cs/backup.json.gz": {
+      "get": {
         "tags": [
           "customer-success"
         ],
-        "summary": "Mark Recap",
-        "description": "Note that the recap was sent: entries added after now will read \"New\" in\nthe next one. CS leaders.",
-        "operationId": "mark_recap_api_cs_recap_mark_post",
+        "summary": "Download Backup",
+        "description": "The tribe's projects (the bin included) as a backup file that the import\nbelow reads back, here or on another instance. CS leaders. Audited.",
+        "operationId": "download_backup_api_cs_backup_json_gz_get",
         "parameters": [
           {
             "name": "tribe_id",
@@ -11429,6 +11511,242 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cs/backup/preview": {
+      "post": {
+        "tags": [
+          "customer-success"
+        ],
+        "summary": "Preview Backup",
+        "description": "What importing this file would do, project by project (create, restore\nfrom the bin, replace, identical, belongs to another tribe). Writes nothing.\nCS leaders.",
+        "operationId": "preview_backup_api_cs_backup_preview_post",
+        "parameters": [
+          {
+            "name": "tribe_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tribe Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_backup_api_cs_backup_preview_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cs/backup/restore": {
+      "post": {
+        "tags": [
+          "customer-success"
+        ],
+        "summary": "Restore Backup",
+        "description": "Restore the projects ``uids`` (comma-separated) of the file into the\ntribe. Each one gets back its card, journal, points and contributors; the\nprojects not picked, and those not in the file, are left alone. A data\nsnapshot of the whole application is taken first when a project is\noverwritten, so a restore aimed at the wrong file is itself undoable.\nRequires ``confirm=true``. CS leaders. Audited.",
+        "operationId": "restore_backup_api_cs_backup_restore_post",
+        "parameters": [
+          {
+            "name": "tribe_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tribe Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_restore_backup_api_cs_backup_restore_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/cs-backup/config": {
+      "get": {
+        "tags": [
+          "admin-data"
+        ],
+        "summary": "Read Config",
+        "description": "GET /api/admin/cs-backup/config: the backup settings, secrets masked.",
+        "operationId": "read_config_api_admin_cs_backup_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-data"
+        ],
+        "summary": "Update Config",
+        "description": "PUT /api/admin/cs-backup/config: change the settings. An empty key keeps\nthe stored one. Administrators only. Audited (without the secrets).",
+        "operationId": "update_config_api_admin_cs_backup_config_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/cs-backup/status": {
+      "get": {
+        "tags": [
+          "admin-data"
+        ],
+        "summary": "Read Status",
+        "description": "GET /api/admin/cs-backup/status: the last attempt, the last success, the\nlast object written, whether the backup is late, and what the file would hold now.",
+        "operationId": "read_status_api_admin_cs_backup_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/cs-backup/run": {
+      "post": {
+        "tags": [
+          "admin-data"
+        ],
+        "summary": "Run Now",
+        "description": "POST /api/admin/cs-backup/run: send a copy now, even if nothing changed. Audited.",
+        "operationId": "run_now_api_admin_cs_backup_run_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/cs-backup/download": {
+      "get": {
+        "tags": [
+          "admin-data"
+        ],
+        "summary": "Download All",
+        "description": "GET /api/admin/cs-backup/download: the file of every tribe (.json.gz),\nthe same one the bucket receives. Administrators only. Audited.",
+        "operationId": "download_all_api_admin_cs_backup_download_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -14236,6 +14554,44 @@
           "file"
         ],
         "title": "Body_pptx_template_upload_api_admin_pptx_template_post"
+      },
+      "Body_preview_backup_api_cs_backup_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_backup_api_cs_backup_preview_post"
+      },
+      "Body_restore_backup_api_cs_backup_restore_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File"
+          },
+          "uids": {
+            "type": "string",
+            "title": "Uids"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "uids"
+        ],
+        "title": "Body_restore_backup_api_cs_backup_restore_post"
       },
       "Body_trust_add_ca_api_admin_trust_store_ca_post": {
         "properties": {
@@ -17179,6 +17535,42 @@
         "title": "OtdCreate",
         "description": "Fields to create an OTD.\n\n``scope`` decides who owns it: ``management`` is fixed by the tribe leader,\n``squad`` is taken by a squad leader on a squad they lead, and then\n``squad_id`` is required."
       },
+      "OtdDelivery": {
+        "properties": {
+          "delivered_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered On"
+          },
+          "not_delivered": {
+            "type": "boolean",
+            "title": "Not Delivered",
+            "default": false
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "OtdDelivery",
+        "description": "The delivery of an OTD, declared by whoever does the squad's reporting.\n\n``delivered_on`` set: delivered that day, on time or late depending on the\ncommitted date. ``not_delivered`` true: not delivered (the date is then\nignored). Neither: back to the status computed from the milestones."
+      },
       "OtdMembers": {
         "properties": {
           "jalon_ids": {
@@ -17188,11 +17580,22 @@
             "type": "array",
             "title": "Jalon Ids",
             "default": []
+          },
+          "squad_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Squad Id"
           }
         },
         "type": "object",
         "title": "OtdMembers",
-        "description": "Set of milestone ids that make up an OTD (tribe/admin manages membership)."
+        "description": "Set of milestone ids that make up an OTD.\n\nWith ``squad_id``, only that squad's part of the set is replaced: the\nmilestones of other squads stay as they are. This is how the reporting\npeople of a squad choose which of its milestones keep a management OTD,\nwithout touching the other squads' share."
       },
       "OtdUpdate": {
         "properties": {

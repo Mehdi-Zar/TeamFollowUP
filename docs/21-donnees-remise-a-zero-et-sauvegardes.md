@@ -73,6 +73,11 @@ range comme une sauvegarde sans l'appliquer. Importer et restaurer sont deux
 decisions, et seule la seconde efface quelque chose. Un fichier tronque ou etranger
 est refuse a l'import, pas au milieu d'une restauration.
 
+Pour Customer Success, une protection plus fine existe a cote : une corbeille de 30
+jours, un fichier restaurable projet par projet (sans toucher au reste) et une copie
+automatique dans un bucket GCS, hors de la base. Voir
+[38](38-sauvegarde-customer-success.md).
+
 ## 3. Automatique ou manuel
 
 Desactive par defaut : prendre des copies des donnees de quelqu'un est sa decision.

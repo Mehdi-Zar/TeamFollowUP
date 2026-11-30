@@ -47,6 +47,7 @@ from .routers import (
     squads,
     steerco,
     cs,
+    csbackup,
     tribes,
 )
 
@@ -166,7 +167,7 @@ errors.install(app)
 
 for r in (auth, tribes, squads, dashboard, org, orgexport, roadmap, roadmapview, kpis,
           members, snapshots, feed, notifications, admin, diffusions, audit, reports,
-          initiatives, otds, access, leaves, presence, committees, steerco, cs, data, directory, scim, exports):
+          initiatives, otds, access, leaves, presence, committees, steerco, cs, csbackup, data, directory, scim, exports):
     app.include_router(r.router)
 # SCIM answers its errors in its own format (application/scim+json).
 scim.install(app)
@@ -355,6 +356,13 @@ async def _start_weekly_progress_scheduler():
                                 if took:
                                     logging.getLogger('trt.datasnapshots').info(
                                         'automatic snapshot: %s', took)
+                                # Customer Success: empty the bin of what is past
+                                # due, send the backup to GCS when due, alert when
+                                # it is late (app/csbackupgcs.py).
+                                from .csbackupgcs import run_scheduled as cs_backup_tick
+                                cs_done = cs_backup_tick(db)
+                                if cs_done:
+                                    logging.getLogger("trt.csbackup").info("cs backup tick: %s", cs_done)
                                 # Monthly Steerco reminder to the Steerco leaders, once
                                 # per month and tribe (app/steercomail.py).
                                 from .steercomail import send_due_reminders

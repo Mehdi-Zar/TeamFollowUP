@@ -12,7 +12,9 @@ that is computed, never typed twice:
 
 The **recap** is the mail the CS lead used to write by hand: an opening text, a
 summary table, then per project its key facts and the journal entries ticked
-"in the recap". Entries added since the recap was last marked as sent read "New".
+"in the recap". It goes out as a diffusion of Administration > Reports by email
+(content "Customer Success recap", app/csrecap.py); entries added since its last
+scheduled send read "New".
 
 Who may do what is in ``app/csaccess.py``. Gated by the optional
 ``customer_success`` module.
@@ -23,7 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from html import escape
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
@@ -209,7 +211,7 @@ def _entry_out(e: CsJournalEntry, marked: datetime | None = None) -> dict:
 
 def _project_out(db: Session, user: User, p: CsProject, cfg: dict, full: bool = False) -> dict:
     out = {
-        "id": p.id, "tribe_id": p.tribe_id, "title": p.title, "client": p.client,
+        "id": p.id, "uid": p.uid, "tribe_id": p.tribe_id, "title": p.title, "client": p.client,
         "requesters": p.requesters,
         "stage": p.stage, "health": p.health,
         "planned_delivery": _iso(p.planned_delivery), "actual_delivery": _iso(p.actual_delivery),
@@ -222,6 +224,7 @@ def _project_out(db: Session, user: User, p: CsProject, cfg: dict, full: bool = 
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
         "can_edit": acc.can_edit(db, user, p),
         "can_run": acc.runs(db, user, p.tribe_id),
+        "can_manage": acc.manages(db, user, p.tribe_id),
         **facts(p, cfg),
     }
     if full:
@@ -259,7 +262,7 @@ def _tribe(db: Session, tribe_id: int | None, user: User) -> int:
 
 
 def _visible_projects(db: Session, user: User, tid: int) -> list[CsProject]:
-    q = db.query(CsProject).filter(CsProject.tribe_id == tid)
+    q = db.query(CsProject).filter(CsProject.tribe_id == tid, CsProject.deleted_at.is_(None))
     if not acc.reads_tribe(db, user, tid):
         mine = acc.contributed_project_ids(db, user)
         if not mine:
@@ -270,14 +273,14 @@ def _visible_projects(db: Session, user: User, tid: int) -> list[CsProject]:
 
 def _project(db: Session, user: User, project_id: int) -> CsProject:
     p = db.get(CsProject, project_id)
-    if p is None or not acc.can_see(db, user, p):
+    if p is None or p.deleted_at is not None or not acc.can_see(db, user, p):
         raise HTTPException(status_code=404, detail="Projet introuvable")
     return p
 
 
 def _editable(db: Session, user: User, project_id: int) -> CsProject:
     p = db.get(CsProject, project_id)
-    if p is None:
+    if p is None or p.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Projet introuvable")
     acc.ensure_edit(db, user, p)
     return p
@@ -297,11 +300,12 @@ def get_settings(tribe_id: int | None = Query(None), db: Session = Depends(get_d
     """The tribe's stages and thresholds. Readable by anyone who sees a
     project of the tribe (the screens need the stage labels)."""
     tid = _tribe(db, tribe_id, user)
-    if not (acc.reads_tribe(db, user, tid) or acc.can_designate(user, tid)
+    if not (acc.reads_tribe(db, user, tid) or acc.can_designate(db, user, tid)
             or any(p.tribe_id == tid for p in db.query(CsProject).filter(
                 CsProject.id.in_(acc.contributed_project_ids(db, user) or [-1])))):
         raise HTTPException(status_code=403, detail="Customer Success ne vous est pas ouvert")
-    return {"tribe_id": tid, **csconfig.get(db, tid), "can_run": acc.runs(db, user, tid)}
+    return {"tribe_id": tid, **csconfig.get(db, tid), "can_run": acc.runs(db, user, tid),
+            "can_manage": acc.manages(db, user, tid)}
 
 
 @router.put("/settings")
@@ -319,7 +323,10 @@ def put_settings(payload: dict = Body(...), tribe_id: int | None = Query(None),
         if not patch["stages"]:
             raise HTTPException(status_code=400, detail="Il faut au moins une étape")
         keys = {s["key"] for s in new}
-        used = {s for (s,) in db.query(CsProject.stage).filter(CsProject.tribe_id == tid).distinct()}
+        # The bin does not hold a stage back: a project restored from it onto a
+        # stage that no longer exists goes to the first one.
+        used = {s for (s,) in db.query(CsProject.stage).filter(
+            CsProject.tribe_id == tid, CsProject.deleted_at.is_(None)).distinct()}
         gone = used - keys
         if gone:
             labels = {s["key"]: s["label"] for s in csconfig.get(db, tid)["stages"]}
@@ -331,7 +338,7 @@ def put_settings(payload: dict = Body(...), tribe_id: int | None = Query(None),
     record_audit(db, user.id, "cs.settings", entity="tribe", entity_id=tid,
                  detail={"keys": sorted(patch)})
     db.commit()
-    return {"tribe_id": tid, **cfg, "can_run": True}
+    return {"tribe_id": tid, **cfg, "can_run": True, "can_manage": True}
 
 
 # --------------------------------------------------------------------------
@@ -340,16 +347,17 @@ def put_settings(payload: dict = Body(...), tribe_id: int | None = Query(None),
 
 def _leaders_out(db: Session, user: User, tid: int) -> dict:
     return {"tribe_id": tid, "leaders": acc.leaders_of(db, tid),
-            "can_designate": acc.can_designate(user, tid),
+            "can_designate": acc.can_designate(db, user, tid),
             "can_exclude_default": user.role == "admin"}
 
 
 @router.get("/leaders")
 def list_leaders(tribe_id: int | None = Query(None), db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
-    """The tribe's CS leaders: its tribe leader (by default) and the designated users."""
+    """The tribe's CS leaders and CS contributors: its tribe leader (by default)
+    and the designated users, each with its ``kind`` (leader or editor)."""
     tid = _tribe(db, tribe_id, user)
-    if not (acc.runs(db, user, tid) or acc.can_designate(user, tid)):
+    if not acc.can_designate(db, user, tid):
         raise HTTPException(status_code=403, detail="Réservé aux responsables Customer Success de cette tribe")
     return _leaders_out(db, user, tid)
 
@@ -357,12 +365,17 @@ def list_leaders(tribe_id: int | None = Query(None), db: Session = Depends(get_d
 @router.post("/leaders", status_code=201)
 def designate_leader(payload: dict = Body(...), db: Session = Depends(get_db),
                      user: User = Depends(get_current_user)):
-    """Designate a CS leader (``{"tribe_id", "user_id"}``): the administrator
-    anywhere, the tribe leader on their own tribe. Audited."""
+    """Designate a CS leader or a CS contributor (``{"tribe_id", "user_id",
+    "kind": "leader"|"editor"}``, leader by default): the administrator anywhere,
+    the tribe leader and the CS leaders on their tribe. Designating somebody
+    already designated changes their kind. Audited."""
     tid = _tribe(db, payload.get("tribe_id"), user)
-    if not acc.can_designate(user, tid):
+    if not acc.can_designate(db, user, tid):
         raise HTTPException(status_code=403,
-                            detail="Seuls l'administrateur et le tribe leader désignent les responsables Customer Success")
+                            detail="Seuls l'administrateur, le tribe leader et les responsables Customer Success désignent")
+    kind = payload.get("kind") or acc.LEADER
+    if kind not in acc.KINDS:
+        raise HTTPException(status_code=400, detail="Désignation inconnue")
     try:
         target = db.get(User, int(payload.get("user_id")))
     except (TypeError, ValueError):
@@ -373,15 +386,19 @@ def designate_leader(payload: dict = Body(...), db: Session = Depends(get_db),
         raise HTTPException(status_code=400, detail="Cette personne n'appartient pas à votre tribe")
     row = db.query(CsLeader).filter(CsLeader.user_id == target.id, CsLeader.tribe_id == tid).one_or_none()
     if target.role == "tribe_leader" and target.tribe_id == tid:
+        # The tribe leader runs it by default: put that back, nothing less.
+        if kind != acc.LEADER:
+            raise HTTPException(status_code=400, detail="Le tribe leader est déjà responsable Customer Success")
         if row is not None:
             db.delete(row)
     elif row is None:
-        db.add(CsLeader(user_id=target.id, tribe_id=tid, excluded=False,
+        db.add(CsLeader(user_id=target.id, tribe_id=tid, excluded=False, kind=kind,
                         created_by_user_id=user.id, created_at=_now()))
-    elif row.excluded:
+    else:
         row.excluded = False
+        row.kind = kind
     record_audit(db, user.id, "cs.leader.add", entity="user", entity_id=target.id,
-                 detail={"tribe_id": tid, "name": target.display_name})
+                 detail={"tribe_id": tid, "name": target.display_name, "kind": kind})
     db.commit()
     return _leaders_out(db, user, tid)
 
@@ -389,12 +406,12 @@ def designate_leader(payload: dict = Body(...), db: Session = Depends(get_db),
 @router.delete("/leaders/{user_id}")
 def remove_leader(user_id: int, tribe_id: int | None = Query(None), db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    """Withdraw a CS leader. Only the administrator withdraws a tribe leader's
-    default designation. Audited."""
+    """Withdraw a CS leader or a CS contributor. Only the administrator withdraws
+    a tribe leader's default designation. Audited."""
     tid = _tribe(db, tribe_id, user)
-    if not acc.can_designate(user, tid):
+    if not acc.can_designate(db, user, tid):
         raise HTTPException(status_code=403,
-                            detail="Seuls l'administrateur et le tribe leader désignent les responsables Customer Success")
+                            detail="Seuls l'administrateur, le tribe leader et les responsables Customer Success désignent")
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
@@ -465,9 +482,9 @@ def dashboard(tribe_id: int | None = Query(None), db: Session = Depends(get_db),
 @router.post("/projects", status_code=201)
 def create_project(payload: dict = Body(...), tribe_id: int | None = Query(None),
                    db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Create a project (``title`` at least). CS leaders. Audited."""
+    """Create a project (``title`` at least). CS leaders and CS contributors. Audited."""
     tid = _tribe(db, payload.get("tribe_id", tribe_id), user)
-    acc.ensure_runs(db, user, tid)
+    acc.ensure_manages(db, user, tid)
     cfg = csconfig.get(db, tid)
     if not _text(payload.get("title"), 255):
         raise HTTPException(status_code=400, detail="Le projet doit avoir un titre")
@@ -497,12 +514,13 @@ def get_project(project_id: int, db: Session = Depends(get_db), user: User = Dep
 def update_project(project_id: int, payload: dict = Body(...), db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
     """Change a project's card; only the fields sent change. CS leaders and the
-    project's contributors; the contributors list is the CS leaders' alone."""
+    project's contributors; the contributors list is the CS leaders' and CS
+    contributors' alone."""
     p = _editable(db, user, project_id)
     cfg = csconfig.get(db, p.tribe_id)
     _apply(db, p, payload, cfg)
     if "contributor_user_ids" in payload:
-        acc.ensure_runs(db, user, p.tribe_id)
+        acc.ensure_manages(db, user, p.tribe_id)
         _set_contributors(db, user, p, payload.get("contributor_user_ids"))
     _touch(p)
     record_audit(db, user.id, "cs.project.update", entity="cs_project", entity_id=p.id,
@@ -514,10 +532,81 @@ def update_project(project_id: int, payload: dict = Body(...), db: Session = Dep
 
 @router.delete("/projects/{project_id}", status_code=204)
 def delete_project(project_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Delete a project with its journal and its points. CS leaders. Audited."""
+    """Move a project to the bin, with its journal and its points. It can be
+    restored from there for ``TRASH_DAYS`` days, then it is purged. CS leaders and
+    CS contributors. Audited."""
+    from ..csbackup import TRASH_DAYS
     p = _project(db, user, project_id)
-    acc.ensure_runs(db, user, p.tribe_id)
+    acc.ensure_manages(db, user, p.tribe_id)
+    p.deleted_at = _now()
+    p.deleted_by_user_id = user.id
     record_audit(db, user.id, "cs.project.delete", entity="cs_project", entity_id=p.id,
+                 detail={"title": p.title, "tribe_id": p.tribe_id, "bin_days": TRASH_DAYS})
+    db.commit()
+    return Response(status_code=204)
+
+
+# --------------------------------------------------------------------------
+# The bin
+# --------------------------------------------------------------------------
+
+def _trashed(db: Session, user: User, project_id: int, *, leaders_only: bool = False) -> CsProject:
+    p = db.get(CsProject, project_id)
+    if p is None or p.deleted_at is None:
+        raise HTTPException(status_code=404, detail="Projet introuvable dans la corbeille")
+    if leaders_only:
+        acc.ensure_runs(db, user, p.tribe_id)
+    else:
+        acc.ensure_manages(db, user, p.tribe_id)
+    return p
+
+
+@router.get("/trash")
+def list_trash(tribe_id: int | None = Query(None), db: Session = Depends(get_db),
+               user: User = Depends(get_current_user)):
+    """The tribe's deleted projects, most recent first, with the day each one will
+    be purged. CS leaders and CS contributors."""
+    from ..csbackup import purge_date
+    tid = _tribe(db, tribe_id, user)
+    acc.ensure_manages(db, user, tid)
+    rows = (db.query(CsProject).filter(CsProject.tribe_id == tid, CsProject.deleted_at.isnot(None))
+            .order_by(CsProject.deleted_at.desc()).all())
+    out = []
+    for p in rows:
+        who = db.get(User, p.deleted_by_user_id) if p.deleted_by_user_id else None
+        out.append({"id": p.id, "uid": p.uid, "title": p.title, "client": p.client,
+                    "deleted_at": p.deleted_at.isoformat() if p.deleted_at else None,
+                    "deleted_by": (who.display_name or who.email) if who else None,
+                    "purge_on": _iso(purge_date(p.deleted_at)),
+                    "journal": len(p.journal), "items": len(p.items)})
+    return out
+
+
+@router.post("/trash/{project_id}/restore")
+def restore_from_trash(project_id: int, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    """Put a deleted project back where it was. A stage removed since then
+    falls back to the first stage. CS leaders and CS contributors. Audited."""
+    p = _trashed(db, user, project_id)
+    cfg = csconfig.get(db, p.tribe_id)
+    if p.stage not in csconfig.stage_keys(cfg):
+        p.stage = cfg["stages"][0]["key"]
+    p.deleted_at = None
+    p.deleted_by_user_id = None
+    _touch(p)
+    record_audit(db, user.id, "cs.project.restore", entity="cs_project", entity_id=p.id,
+                 detail={"title": p.title, "tribe_id": p.tribe_id})
+    db.commit()
+    db.refresh(p)
+    return _project_out(db, user, p, cfg)
+
+
+@router.delete("/trash/{project_id}", status_code=204)
+def purge_from_trash(project_id: int, db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """Erase a deleted project for good, without waiting. CS leaders only. Audited."""
+    p = _trashed(db, user, project_id, leaders_only=True)
+    record_audit(db, user.id, "cs.project.purge", entity="cs_project", entity_id=p.id,
                  detail={"title": p.title, "tribe_id": p.tribe_id})
     db.delete(p)
     db.commit()
@@ -785,16 +874,23 @@ def _project_facts(p: CsProject, L: dict, lang: str) -> list[str]:
     return out
 
 
-def recap_html(db: Session, user: User, tid: int, lang: str = "fr",
+def recap_html(db: Session, user: User | None, tid: int, lang: str = "fr",
                stages: list[str] | None = None,
-               project_ids: list[int] | None = None) -> str:
-    """The recap mail, as HTML that pastes cleanly into Outlook (inline styles,
-    tables, no script, no external resource)."""
+               project_ids: list[int] | None = None, *,
+               intro: str | None = None, since: datetime | None = None) -> str:
+    """The recap mail, as HTML every mail client renders (inline styles, tables,
+    no script, no external resource). ``user`` None: every project of the tribe
+    (a scheduled mail). ``intro`` replaces the tribe's opening text, ``since``
+    is when entries start to read "New" (none without it)."""
     L = RECAP_L.get(lang, RECAP_L["fr"])
     cfg = csconfig.get(db, tid)
-    marked = _marked(cfg)
+    marked = since
     order = {k: i for i, k in enumerate(csconfig.stage_keys(cfg))}
-    projects = _visible_projects(db, user, tid)
+    if user is None:
+        projects = (db.query(CsProject).filter(CsProject.tribe_id == tid, CsProject.deleted_at.is_(None))
+                    .order_by(CsProject.title).all())
+    else:
+        projects = _visible_projects(db, user, tid)
     if stages:
         projects = [p for p in projects if p.stage in stages]
     if project_ids:
@@ -803,7 +899,7 @@ def recap_html(db: Session, user: User, tid: int, lang: str = "fr",
     today = _today()
 
     parts = [f'<div style="{_FONT}">']
-    parts.append(_p(cfg["recap_intro"]))
+    parts.append(_p(cfg["recap_intro"] if intro is None else intro))
     if not projects:
         parts.append(f"<p>{escape(L['no_project'])}</p></div>")
         return "".join(parts)
@@ -867,28 +963,6 @@ def recap_html(db: Session, user: User, tid: int, lang: str = "fr",
     return "".join(parts)
 
 
-def _ids(raw: str | None) -> list[int] | None:
-    if not raw:
-        return None
-    try:
-        return [int(x) for x in raw.split(",") if x.strip()]
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Liste de projets invalide")
-
-
-@router.get("/recap.html", response_class=HTMLResponse)
-def recap(tribe_id: int | None = Query(None), lang: str = Query("fr"),
-          stages: str | None = Query(None, description="Étapes retenues, séparées par des virgules"),
-          projects: str | None = Query(None),
-          db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """The recap mail as HTML, ready to paste into Outlook. Shows the projects the
-    caller sees, filtered by stages or a list of project ids."""
-    tid = _tribe(db, tribe_id, user)
-    st = [s for s in (stages or "").split(",") if s] or None
-    html = recap_html(db, user, tid, "en" if lang == "en" else "fr", st, _ids(projects))
-    return HTMLResponse(html)
-
-
 @router.get("/export.html", response_class=HTMLResponse)
 def export_html(tribe_id: int | None = Query(None), lang: str = Query("fr"), closed: bool = Query(True),
                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -924,14 +998,85 @@ def export_pptx(tribe_id: int | None = Query(None), lang: str = Query("fr"), clo
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@router.post("/recap/mark")
-def mark_recap(tribe_id: int | None = Query(None), db: Session = Depends(get_db),
-               user: User = Depends(get_current_user)):
-    """Note that the recap was sent: entries added after now will read "New" in
-    the next one. CS leaders."""
+# --------------------------------------------------------------------------
+# Backup file: download, preview, restore (ADR 0022, docs/38)
+# --------------------------------------------------------------------------
+
+def _read_backup(file: UploadFile) -> dict:
+    from .. import csbackup
+    raw = file.file.read(csbackup.MAX_FILE + 1)
+    try:
+        return csbackup.unpack(raw)
+    except csbackup.BackupFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/backup.json.gz")
+def download_backup(tribe_id: int | None = Query(None), db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """The tribe's projects (the bin included) as a backup file that the import
+    below reads back, here or on another instance. CS leaders. Audited."""
+    from .. import csbackup
     tid = _tribe(db, tribe_id, user)
     acc.ensure_runs(db, user, tid)
-    cfg = csconfig.save(db, tid, {"recap_marked_at": _now().isoformat()})
-    record_audit(db, user.id, "cs.recap.mark", entity="tribe", entity_id=tid)
+    doc = csbackup.build(db, [tid])
+    record_audit(db, user.id, "cs.backup.download", entity="tribe", entity_id=tid, detail=doc["counts"])
     db.commit()
-    return {"tribe_id": tid, "recap_marked_at": cfg["recap_marked_at"]}
+    slug = "".join(c if c.isalnum() else "-" for c in (db.get(Tribe, tid).name or "")).strip("-").lower()
+    return Response(content=csbackup.pack(doc), media_type="application/gzip",
+                    headers={"Content-Disposition": f'attachment; filename="{csbackup.filename(doc, slug)}"'})
+
+
+@router.post("/backup/preview")
+def preview_backup(file: UploadFile = File(...), tribe_id: int | None = Query(None),
+                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """What importing this file would do, project by project (create, restore
+    from the bin, replace, identical, belongs to another tribe). Writes nothing.
+    CS leaders."""
+    from .. import csbackup
+    tid = _tribe(db, tribe_id, user)
+    acc.ensure_runs(db, user, tid)
+    doc = _read_backup(file)
+    try:
+        return csbackup.plan(db, doc, tid)
+    except csbackup.BackupFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/backup/restore")
+def restore_backup(file: UploadFile = File(...), uids: str = Form(...), confirm: bool = Form(False),
+                   tribe_id: int | None = Query(None),
+                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Restore the projects ``uids`` (comma-separated) of the file into the
+    tribe. Each one gets back its card, journal, points and contributors; the
+    projects not picked, and those not in the file, are left alone. A data
+    snapshot of the whole application is taken first when a project is
+    overwritten, so a restore aimed at the wrong file is itself undoable.
+    Requires ``confirm=true``. CS leaders. Audited."""
+    from .. import csbackup, datasnapshots
+    if not confirm:
+        raise HTTPException(status_code=400, detail="Confirmation requise (confirm=true)")
+    tid = _tribe(db, tribe_id, user)
+    acc.ensure_runs(db, user, tid)
+    doc = _read_backup(file)
+    picked = [u.strip() for u in uids.split(",") if u.strip()]
+    if not picked:
+        raise HTTPException(status_code=400, detail="Aucun projet choisi")
+    try:
+        before = csbackup.plan(db, doc, tid)
+    except csbackup.BackupFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    overwrites = [r for r in before["projects"] if r["uid"] in picked and r["action"] in ("replace", "restore")]
+    safety = None
+    if overwrites:
+        safety = datasnapshots.create(db, f"Avant restauration Customer Success ({before['tribe']['name']})",
+                                      kind="manual", user_id=user.id).id
+    report = csbackup.apply(db, user, doc, tid, picked)
+    report["safety_snapshot_id"] = safety
+    record_audit(db, user.id, "cs.backup.restore", entity="tribe", entity_id=tid,
+                 detail={"created": report["created"], "replaced": report["replaced"],
+                         "restored": report["restored"], "skipped": report["skipped"],
+                         "stages_added": report["stages_added"], "safety_snapshot_id": safety,
+                         "exported_at": doc.get("exported_at")})
+    db.commit()
+    return report

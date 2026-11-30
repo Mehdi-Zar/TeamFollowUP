@@ -85,7 +85,7 @@ labels, `group_by_theme`). The dependency runs one way only - `reportpptx` impor
 ```mermaid
 flowchart TB
   main[main.py\nFastAPI app + routers + startup scheduler]
-  main --> routers[routers\nauth, tribes, squads, dashboard, org, orgexport,\nroadmap, roadmapview, kpis,\nmembers, snapshots, feed, notifications,\nadmin, audit, reports, initiatives,\notds, access, leaves, committees,\nsteerco, data, exports]
+  main --> routers[routers\nauth, tribes, squads, dashboard, org, orgexport,\nroadmap, roadmapview, kpis,\nmembers, snapshots, feed, notifications,\nadmin, audit, reports, initiatives,\notds, access, leaves, committees,\nsteerco, cs, csbackup, data, exports]
   routers --> deps[deps.py\nauth + RBAC + capability + module guards]
   routers --> serializers[serializers.py]
   routers --> schemas[schemas.py\nPydantic DTOs]

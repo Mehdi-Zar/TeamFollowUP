@@ -45,6 +45,8 @@ export type Project = {
   discount_value: number | null; discount_kind: DiscountKind; net_amount: number | null;
   links: Link[]; notes: string | null; updated_at: string | null;
   can_edit: boolean; can_run: boolean;
+  /** A CS leader or CS contributor of the tribe: create, update, delete. */
+  can_manage: boolean;
   // Computed by the server.
   closed: boolean; blocked: boolean;
   blocker: { id: number; label: string; owner: string | null; since: string | null; days: number | null } | null;
@@ -66,14 +68,17 @@ export type Dashboard = {
 export type CsRights = {
   read: boolean; run: boolean; all_tribes: boolean;
   run_tribe_ids: number[]; read_tribe_ids: number[]; designate_tribe_ids: number[];
+  /** Tribes where the user creates, updates and deletes projects (CS leader or CS contributor). */
+  manage: boolean; manage_tribe_ids: number[];
   contribute: boolean; contribute_project_ids: number[]; contribute_tribe_ids: number[];
 };
 export const NO_CS: CsRights = {
   read: false, run: false, all_tribes: false, run_tribe_ids: [], read_tribe_ids: [], designate_tribe_ids: [],
+  manage: false, manage_tribe_ids: [],
   contribute: false, contribute_project_ids: [], contribute_tribe_ids: [],
 };
 
-export const opensCs = (r: CsRights) => r.read || r.run || r.contribute || r.designate_tribe_ids.length > 0;
+export const opensCs = (r: CsRights) => r.read || r.run || r.manage || r.contribute || r.designate_tribe_ids.length > 0;
 
 /** The default stages as first stored (French). While a stage keeps one of these
  *  labels, the screen shows the translated name (cs.stage.<key>); a renamed stage

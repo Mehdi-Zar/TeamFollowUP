@@ -17,6 +17,10 @@ mail, "To" winning over copy. People the plan names but who have no address are
 listed as ``missing``. Mail keys start with the diffusion (``d<id>:``): each
 diffusion has its own "what's new" baselines.
 
+A Customer Success recap (``content`` "cs") is one mail: the tribe's CS
+leaders in "To" (``cs_leaders``, line ``cs_leaders``), the other recipients in
+copy.
+
 The same plan drives the scheduled send, "send now", the preview and the list
 of recipients on the settings screen.
 """
@@ -153,6 +157,25 @@ def tribe_plan(db: Session, cfg: dict, tribe_id: int) -> list[dict]:
     return mails
 
 
+def cs_plan(db: Session, cfg: dict, tribe_id: int) -> list[dict]:
+    """The mail of a Customer Success recap diffusion."""
+    from .csaccess import LEADER, leaders_of
+    tribe = db.get(Tribe, tribe_id)
+    if tribe is None:
+        return []
+    rec = []
+    if cfg.get("cs_leaders"):
+        for l in leaders_of(db, tribe_id):
+            u = db.get(User, l["user_id"])
+            if l["active"] and l["kind"] == LEADER and _active(u):
+                rec.append(_who(u, "cs_leaders", "to"))
+    for i, c in enumerate(cfg.get("copies") or []):
+        rec += _copy_people(db, c, tribe_id, i)
+    m = _finish({"key": f"{_prefix(cfg)}t{tribe_id}:cs", "kind": "cs", "tribe_id": tribe_id, "squad_id": None,
+                 "label": tribe.name, "recipients": rec, "docs": [], "body": []})
+    return [m] if m else []
+
+
 def direction_plan(db: Session, cfg: dict) -> list[dict]:
     """The Direction's mail: every tribe, to the people and addresses named."""
     from .reportcommon import rt
@@ -171,4 +194,8 @@ def plan_for(db: Session, cfg: dict) -> list[dict]:
     """The mails of a diffusion (saved, or a draft being edited). Each mail also
     says which documents it carries (``docs``)."""
     tid = cfg.get("tribe_id")
-    return direction_plan(db, cfg) if tid is None else tribe_plan(db, cfg, tid)
+    if tid is None:
+        return direction_plan(db, cfg)
+    if cfg.get("content") == "cs":
+        return cs_plan(db, cfg, tid)
+    return tribe_plan(db, cfg, tid)

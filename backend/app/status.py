@@ -233,15 +233,37 @@ def day_of(dt) -> date | None:
     return dt
 
 
+DELIVERED = ("delivered", "delivered_late")
+
+
+def delivery_status(declared: str, delivered_on, committed_date) -> str:
+    """The status of a delivery declared by the reporting person.
+
+    With a delivery date, the date decides: delivered when it falls on or
+    before the committed date, delivered late after it. The comparison is by
+    day, not by quarter as for milestones: this date is typed by someone who
+    knows when the delivery happened, not the day a box was ticked. Without a
+    date (or without a committed date), the declared status stays as written,
+    which keeps the OTDs declared before the date existed as they were.
+    """
+    if declared not in DELIVERED:
+        return declared
+    done, committed = day_of(delivered_on), day_of(committed_date)
+    if done is None or committed is None:
+        return declared
+    return "delivered" if done <= committed else "delivered_late"
+
+
 def otd_state(jalons, committed_date, now: datetime | None = None, otd=None) -> dict:
     """The status of an OTD and why, as ``{"status", "reasons"}``.
 
     Facts written on the OTD come first, in this order:
 
       cancelled      : the OTD was cancelled (with a reason). Out of every count.
-      declared       : a status declared by hand (delivered, delivered_late,
-                       not_delivered), for an OTD whose story happened before the
-                       tool: it wins over the milestones as long as it exists.
+      declared       : a delivery declared by the reporting person: delivered on
+                       a date (delivered or delivered_late, decided by that date,
+                       see ``delivery_status``) or not delivered. It wins over
+                       the milestones as long as it exists.
       not_delivered  : the OTD was not delivered by the end of its year and was
                        carried over to the next one, where its copy lives on.
 
@@ -266,7 +288,8 @@ def otd_state(jalons, committed_date, now: datetime | None = None, otd=None) -> 
             return {"status": "cancelled", "reasons": ["cancelled"]}
         declared = getattr(otd, "declared_status", None)
         if declared:
-            return {"status": declared, "reasons": ["declared"]}
+            return {"status": delivery_status(declared, getattr(otd, "declared_on", None), committed_date),
+                    "reasons": ["declared"]}
         if getattr(otd, "carried_to", None):
             return {"status": "not_delivered", "reasons": ["carried_over"]}
     jalons = list(jalons)

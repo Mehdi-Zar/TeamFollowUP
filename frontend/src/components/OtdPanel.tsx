@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, errorText } from "../api";
+import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { CandidateJalon, OtdReport, OtdScope, SquadDetail } from "../types";
 import { Collapsible, ErrorBanner, Modal, PickItem, Toggle } from "./ui";
@@ -78,6 +79,125 @@ function OtdStatusBlock({ o, squadId }: { o: OtdReport; squadId?: number }) {
   );
 }
 
+/** La livraison telle que la fenetre la saisit. */
+type Delivery = { mode: "" | "delivered" | "not_delivered"; on: string; note: string };
+
+const deliveryOf = (o: Partial<OtdReport>): Delivery => ({
+  mode: o.declared_status === "not_delivered" ? "not_delivered"
+    : o.declared_status ? "delivered" : "",
+  on: o.declared_on ? String(o.declared_on).slice(0, 10) : "",
+  note: o.declared_note ?? "",
+});
+
+const sameDelivery = (a: Delivery, b: Delivery) =>
+  a.mode === b.mode && (a.mode !== "delivered" || a.on === b.on) && (a.mode === "" || a.note.trim() === b.note.trim());
+
+/** Une livraison complete: « livre » demande sa date. */
+const deliveryValid = (d: Delivery) => d.mode !== "delivered" || !!d.on;
+
+/** Envoie la livraison (PUT /api/otds/{id}/delivery). */
+const saveDelivery = (id: number, d: Delivery) => api.put(`/api/otds/${id}/delivery`, {
+  delivered_on: d.mode === "delivered" && d.on ? `${d.on}T00:00:00Z` : null,
+  not_delivered: d.mode === "not_delivered",
+  note: d.mode ? (d.note.trim() || null) : null,
+});
+
+/** Le jour du dernier jalon termine, quand tous les jalons lies le sont: ce que
+ *  la fenetre propose comme date de livraison, sans l'imposer. */
+function lastDoneDay(o: Partial<OtdReport>): string | null {
+  const js = o.jalons ?? [];
+  if (!js.length || js.some((j) => j.status !== "done")) return null;
+  const days = js.map((j) => (j.done_at ? String(j.done_at).slice(0, 10) : "")).filter(Boolean).sort();
+  return days.length ? days[days.length - 1] : null;
+}
+
+/** Le bloc « Livraison »: livre a une date, non livre, ou rien (statut calcule).
+ *  Le statut qui en resulte s'affiche des la saisie de la date. */
+function DeliveryFields({ d, setD, committed, suggest }:
+  { d: Delivery; setD: (d: Delivery) => void; committed?: string | null; suggest?: string | null }) {
+  const { t, formatDate } = useI18n();
+  const due = committed ? String(committed).slice(0, 10) : "";
+  const lateBy = d.on && due ? Math.round((Date.parse(d.on) - Date.parse(due)) / 86400000) : null;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="stack" style={{ gap: 4 }}>
+        <label className="field-label" htmlFor="otd-delivery">{t("otd.delivery_label")}</label>
+        <select id="otd-delivery" value={d.mode}
+                onChange={(e) => {
+                  const mode = e.target.value as Delivery["mode"];
+                  setD({ ...d, mode, on: mode === "delivered" && !d.on && suggest ? suggest : d.on });
+                }}>
+          <option value="">{t("otd.delivery_none")}</option>
+          <option value="delivered">{t("otd.delivery_done")}</option>
+          <option value="not_delivered">{t("otd.delivery_not")}</option>
+        </select>
+        <span className="small muted">{t("otd.delivery_hint")}</span>
+      </div>
+      {d.mode && (
+        <div className="row">
+          {d.mode === "delivered" && (
+            <div className="col" style={{ maxWidth: 240 }}>
+              <label htmlFor="otd-delivery-on">{t("otd.delivery_on")} *</label>
+              <input id="otd-delivery-on" type="date" value={d.on} onChange={(e) => setD({ ...d, on: e.target.value })} />
+              {lateBy != null && (
+                <span className="small" style={{ color: lateBy > 0 ? "var(--orange)" : "var(--green)" }}>
+                  {lateBy > 0 ? t("otd.delivery_late_by", { n: lateBy }) : t("otd.delivery_on_time")}
+                </span>
+              )}
+              {!d.on && <span className="small" style={{ color: "var(--orange)" }}>{t("otd.delivery_needs_date")}</span>}
+              {suggest && d.on !== suggest && (
+                <button type="button" className="btn-ghost btn-sm" style={{ alignSelf: "flex-start", paddingLeft: 0 }}
+                        onClick={() => setD({ ...d, on: suggest })}>
+                  {t("otd.delivery_suggest", { d: formatDate(suggest) })}
+                </button>
+              )}
+            </div>
+          )}
+          <div className="col">
+            <label htmlFor="otd-delivery-note">{t("otd.delivery_note")}</label>
+            <input id="otd-delivery-note" value={d.note} onChange={(e) => setD({ ...d, note: e.target.value })} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** La petite fenetre « Livraison » d'une ligne: on vient dire qu'on a livre,
+ *  sans rouvrir tout l'engagement. */
+function DeliveryModal({ otd, onClose, onSaved }: { otd: OtdReport; onClose: () => void; onSaved: () => void }) {
+  const { t, formatDate } = useI18n();
+  const suggest = lastDoneDay(otd);
+  const initial = deliveryOf(otd);
+  const [d, setD] = useState<Delivery>(initial.mode ? initial : { mode: "delivered", on: suggest ?? "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const ok = deliveryValid(d) && !busy;
+  async function save() {
+    if (!ok) return;
+    setBusy(true); setErr(null);
+    try { await saveDelivery(otd.id, d); onSaved(); }
+    catch (e) { setErr(errorText(e)); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Modal width={520} title={t("otd.deliver_title", { title: otd.title })} onClose={onClose}
+      footer={<>
+        <button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
+        <button onClick={save} disabled={!ok}>{busy ? t("common.saving") : t("action.save")}</button>
+      </>}>
+      <div className="stack" style={{ gap: 12 }}>
+        {err && <ErrorBanner message={err} />}
+        <div className="small">
+          {t("otd.committed")}{t("common.colon")}<span className="strong">{formatDate(otd.committed_date)}</span>
+        </div>
+        <OtdStatusBlock o={otd} />
+        <DeliveryFields d={d} setD={setD} committed={otd.committed_date} suggest={suggest} />
+      </div>
+    </Modal>
+  );
+}
+
 /** Longueur maximale d'un titre d'OTD, la meme que cote API (schemas.OTD_TITLE_MAX). */
 const OTD_TITLE_MAX = 30;
 
@@ -90,7 +210,10 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
     /** Where these commitments are edited, when not here (the squad page). */
     editTo?: string; editLabel?: string }) {
   const { t, formatDate: fmtDate } = useI18n();
+  const { user } = useAuth();
   const [all, setAll] = useState<OtdReport[] | null>(null);
+  // The commitment whose delivery is being declared.
+  const [delivering, setDelivering] = useState<OtdReport | null>(null);
   const [editing, setEditing] = useState<Partial<OtdReport> | null>(null);
   // A commitment one cannot edit still opens, to read which milestones hold it.
   const [viewing, setViewing] = useState<OtdReport | null>(null);
@@ -126,6 +249,17 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
   const canWrite = (o: Partial<OtdReport>) =>
     scopeOf(o) === "squad" ? !!canOwn : canManage;
 
+  /** Les personnes qui font le reporting de la squad declarent la livraison d'un
+   *  engagement management qui la concerne (routers/otds._assert_can_declare_delivery). */
+  const canDeliver = (o: OtdReport) => canWrite(o) || (!!canOwn && scopeOf(o) === "management" &&
+    (o.squad_id === squad.id || o.jalons.some((j) => j.squad_id === squad.id)
+      || (user != null && o.owner_user_id === user.id)));
+
+  /** Elles choisissent aussi ses jalons quand il est pose sur leur squad, comme
+   *  depuis la fenetre du jalon (roadmap.may_link_otd). */
+  const canLink = (o: OtdReport) => !!canOwn && scopeOf(o) === "management" &&
+    (o.squad_id === squad.id || (user != null && o.owner_user_id === user.id));
+
   const blank = (scope: OtdScope): Partial<OtdReport> => ({
     tribe_id: squad.tribe_id, year: squad.year, title: "", scope,
     squad_id: scope === "squad" ? squad.id : null,
@@ -146,18 +280,19 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
             <SortTh view={v} col="date" style={{ width: 140 }}>{t("otd.committed")}</SortTh>
             <SortTh view={v} col="status" style={{ width: 120 }}>{t("otd.h_status")}</SortTh>
             <SortTh view={v} col="jalons" style={{ width: 190 }}>{t("otd.h_jalons")}</SortTh>
-            <th style={{ width: 110 }} />
+            <th style={{ width: 170 }} />
           </tr>
         </thead>
         <tbody>
           {v.rows.map((o) => {
             const scope = scopeOf(o);
             const writable = canWrite(o);
+            const limited = !writable && canLink(o);
             return (
               <tr key={o.id}>
                 <td>
                   <button className="otd-open" style={{ cursor: "pointer" }}
-                          onClick={() => (writable ? setEditing(o) : setViewing(o))}>
+                          onClick={() => (writable || limited ? setEditing(o) : setViewing(o))}>
                     <span className="strong">{o.title}</span>
                   </button>
                 </td>
@@ -191,6 +326,13 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
                   })()}
                 </td>
                 <td>
+                  <div className="inline" style={{ gap: 4, flexWrap: "wrap" }}>
+                  {canDeliver(o) && !o.cancelled_at && (
+                    <button className="btn-ghost btn-sm" onClick={() => setDelivering(o)}>{t("otd.deliver")}</button>
+                  )}
+                  {limited && (
+                    <button className="btn-ghost btn-sm" onClick={() => setEditing(o)}>{t("otd.h_jalons")}</button>
+                  )}
                   {writable && (
                     <div className="inline" style={{ gap: 4 }}>
                       <button className="btn-ghost btn-sm" onClick={() => setEditing(o)}>{t("action.edit")}</button>
@@ -208,6 +350,7 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
                       )}
                     </div>
                   )}
+                  </div>
                 </td>
               </tr>
             );
@@ -249,8 +392,12 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
         <div className="small muted">{t("otd.panel_empty")}</div>
       ) : otdTable(items)}
 
+      {delivering && (
+        <DeliveryModal otd={delivering} onClose={() => setDelivering(null)}
+                       onSaved={() => { setDelivering(null); refresh(); }} />
+      )}
       {editing && (
-        <OtdDetailModal otd={editing} squad={squad}
+        <OtdDetailModal otd={editing} squad={squad} limited={!canWrite(editing)}
           onClose={() => { setEditing(null); refresh(); }} onSaved={() => { setEditing(null); refresh(); }} t={t} />
       )}
       {viewing && (
@@ -287,9 +434,13 @@ export function OtdPanel({ squad, canManage, canOwn, onChange, editTo, editLabel
  *  La portee ne se choisit pas ici: elle vient du bouton qui a ouvert la fenetre
  *  et ne change plus ensuite, parce que changer la portee d'un engagement change
  *  qui a le droit de l'ecrire. */
-function OtdDetailModal({ otd, squad, onClose, onSaved, t }: any) {
+function OtdDetailModal({ otd, squad, limited, onClose, onSaved, t }: any) {
   const { formatDate: fmtDate } = useI18n();
   const [f, setF] = useState<Partial<OtdReport>>(otd);
+  // Limited: a management commitment opened by the squad's reporting people.
+  // They declare its delivery and pick their squad's milestones, nothing else.
+  const delivery0 = deliveryOf(otd);
+  const [delivery, setDelivery] = useState<Delivery>(delivery0);
   const [cands, setCands] = useState<CandidateJalon[] | null>(null);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -326,22 +477,23 @@ function OtdDetailModal({ otd, squad, onClose, onSaved, t }: any) {
     const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n;
   });
 
+  const blocked = !f.title?.trim() || tooLong || !f.committed_date || needsReason || !deliveryValid(delivery) || busy;
+
   async function save() {
-    if (!f.title?.trim() || tooLong || !f.committed_date || needsReason || busy) return;
+    if (blocked) return;
     setBusy(true);
     setErr(null);
     try {
       const body: any = {
-        title: f.title.trim(),
+        title: (f.title ?? "").trim(),
         description: f.description?.trim() || null,
         committed_date: day(f.committed_date),
         owner_user_id: squad.leader_user_id ?? null,
-        declared_status: f.declared_status || null,
-        declared_on: f.declared_status ? day(f.declared_on) : null,
-        declared_note: f.declared_status ? (f.declared_note?.trim() || null) : null,
       };
       let id = f.id;
-      if (id) await api.put(`/api/otds/${id}`, { ...body, cancelled, cancel_reason: cancelled ? f.cancel_reason?.trim() : null });
+      // Limited: the commitment itself stays with the tribe leader.
+      if (limited) { /* nothing to write on the commitment */ }
+      else if (id) await api.put(`/api/otds/${id}`, { ...body, cancelled, cancel_reason: cancelled ? f.cancel_reason?.trim() : null });
       else {
         id = (await api.post<any>("/api/otds", {
           ...body, tribe_id: squad.tribe_id, year: squad.year,
@@ -355,7 +507,10 @@ function OtdDetailModal({ otd, squad, onClose, onSaved, t }: any) {
       }
       // Milestones that could not be loaded are not "none": saving an empty list
       // then detached every milestone already linked, silently.
-      if (!candsFailed) await api.put(`/api/otds/${id}/jalons`, { jalon_ids: Array.from(sel) });
+      // Only this squad's part: the window lists this squad's milestones, and
+      // replacing the whole set detached the other squads' ones.
+      if (!candsFailed) await api.put(`/api/otds/${id}/jalons`, { jalon_ids: Array.from(sel), squad_id: squad.id });
+      if (id && !sameDelivery(delivery, delivery0)) await saveDelivery(id, delivery);
       onSaved();
     } catch (e) {
       setErr(errorText(e));
@@ -368,12 +523,12 @@ function OtdDetailModal({ otd, squad, onClose, onSaved, t }: any) {
     <Modal width={640} title={f.id ? t("otd.edit") : t(`otd.scope_${scope}`)} onClose={onClose}
       footer={<>
         <button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
-        <button onClick={save} disabled={!f.title?.trim() || tooLong || !f.committed_date || needsReason || busy}>{busy ? t("common.saving") : t("action.save")}</button>
+        <button onClick={save} disabled={blocked}>{busy ? t("common.saving") : t("action.save")}</button>
       </>}>
       <div className="stack" style={{ gap: 16 }}>
         {err && <ErrorBanner message={err} />}
         <div className="banner small">
-          {scope === "squad" ? t("otd.detail_intro_squad") : t("otd.detail_intro")}
+          {limited ? t("otd.mgmt_limited") : scope === "squad" ? t("otd.detail_intro_squad") : t("otd.detail_intro")}
         </div>
 
         <div className="small muted">
@@ -382,6 +537,13 @@ function OtdDetailModal({ otd, squad, onClose, onSaved, t }: any) {
 
         {otd.id && otd.status && <OtdStatusBlock o={otd as OtdReport} squadId={squad.id} />}
 
+        {limited ? (
+          <div className="small">
+            <span className="strong">{f.title}</span>{" "}
+            <span className="muted">{t("otd.committed")}{t("common.colon")}</span><span className="strong">{fmtDate(f.committed_date)}</span>
+            {f.description && <div className="muted">{f.description}</div>}
+          </div>
+        ) : (<>
         <div className="stack" style={{ gap: 4 }}>
           <label className="field-label">{t("otd.title_field")} *</label>
           <input value={f.title ?? ""} placeholder={t("otd.title_ph")} style={{ fontSize: 15 }}
@@ -406,33 +568,11 @@ function OtdDetailModal({ otd, squad, onClose, onSaved, t }: any) {
           <label className="field-label">{t("otd.description")}</label>
           <textarea rows={2} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />
         </div>
+        </>)}
 
         <div className="otd-facts">
-          <div className="stack" style={{ gap: 4 }}>
-            <label className="field-label" htmlFor="otd-declared">{t("otd.declared_label")}</label>
-            <select id="otd-declared" value={f.declared_status ?? ""}
-                    onChange={(e) => set("declared_status", e.target.value || null)}>
-              <option value="">{t("otd.declared_none")}</option>
-              {(["delivered", "delivered_late", "not_delivered"] as const).map((s) => (
-                <option key={s} value={s}>{t(`otd.status.${s}`)}</option>
-              ))}
-            </select>
-            <span className="small muted">{t("otd.declared_hint")}</span>
-          </div>
-          {f.declared_status && (
-            <div className="row">
-              <div className="col" style={{ maxWidth: 220 }}>
-                <label htmlFor="otd-declared-on">{t("otd.declared_on")}</label>
-                <input id="otd-declared-on" type="date" value={f.declared_on ? String(f.declared_on).slice(0, 10) : ""}
-                       onChange={(e) => set("declared_on", e.target.value || null)} />
-              </div>
-              <div className="col">
-                <label htmlFor="otd-declared-note">{t("otd.declared_note")}</label>
-                <input id="otd-declared-note" value={f.declared_note ?? ""} onChange={(e) => set("declared_note", e.target.value)} />
-              </div>
-            </div>
-          )}
-          {f.id && (
+          <DeliveryFields d={delivery} setD={setDelivery} committed={f.committed_date} suggest={lastDoneDay(otd)} />
+          {f.id && !limited && (
             <div className="stack" style={{ gap: 4 }}>
               <Toggle checked={cancelled} onChange={setCancelled}><span className="strong">{t("otd.cancel_label")}</span></Toggle>
               <span className="small muted">{t("otd.cancel_hint")}</span>

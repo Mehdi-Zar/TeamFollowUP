@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Le cycle mensuel du Steerco</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #F5F7FA;
+      --color-ink:     #1E293B;
+      --color-muted:   #556274;
+      --color-accent:  #175CD3;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.75rem;
+    }
+    .lead { font-size: 0.9rem; color: var(--color-muted); max-width: 60rem; margin-bottom: 1.5rem; line-height: 1.5; }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Parcours métier, swimlane</p>
+    <h1>Le cycle mensuel du Steerco</h1>
+    <p class="lead">Une plateforme, une diapositive. On saisit des valeurs brutes, le reste (variation, couleurs SLA, graphiques) est calculé au rendu. Rien ne part au comité tant qu'une plateforme n'est pas validée, et rien ne part automatiquement.</p>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 552" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="cycle-steerco-title cycle-steerco-desc">
+        <title id="cycle-steerco-title">Le cycle mensuel du Steerco</title>
+        <desc id="cycle-steerco-desc">Chaque mois, un rappel le 5, les contributeurs Steerco remplissent les plateformes, le Steerco leader valide puis envoie la présentation, une diapositive par plateforme, au comité de pilotage.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#556274"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#175CD3"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#F5F7FA"/>
+        <line x1="40" y1="80" x2="976" y2="80" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <line x1="40" y1="176" x2="976" y2="176" stroke="rgba(30,41,59,0.12)" stroke-width="1"/>
+        <line x1="40" y1="272" x2="976" y2="272" stroke="rgba(30,41,59,0.12)" stroke-width="1"/>
+        <line x1="40" y1="368" x2="976" y2="368" stroke="rgba(30,41,59,0.12)" stroke-width="1"/>
+        <line x1="40" y1="464" x2="976" y2="464" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <line x1="160" y1="80" x2="160" y2="464" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="52" y="131" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">APPLICATION</text>
+        <text x="52" y="221" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">CONTRIBUTEUR</text>
+        <text x="52" y="233" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">STEERCO</text>
+        <text x="52" y="317" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">STEERCO</text>
+        <text x="52" y="329" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEADER</text>
+        <text x="52" y="419" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">COMITÉ</text>
+        <path d="M 248 152 V 216 Q 248 224 256 224 H 340" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 476 224 H 560 Q 568 224 568 232 V 296" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 500 320 H 416 Q 408 320 408 312 V 248" fill="none" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="636" y1="320" x2="660" y2="320" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="728" y1="296" x2="728" y2="152" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 796 128 H 880 Q 888 128 888 136 V 392" fill="none" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="256" y="178" width="56" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="284" y="187" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">LE 5</text>
+        <rect x="428" y="300" width="60" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="458" y="309" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ROUVRIR</text>
+        <rect x="736" y="218" width="84" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="778" y="227" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SI TOUT VALIDÉ</text>
+        <rect x="896" y="260" width="76" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="934" y="269" fill="#175CD3" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MAIL ET PPTX</text>
+        <rect x="180" y="104" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="180" y="104" width="136" height="48" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <text x="248" y="126" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Rappel mensuel</text>
+        <text x="248" y="140" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">mois précédent ouvert</text>
+        <rect x="660" y="104" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="660" y="104" width="136" height="48" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <text x="728" y="126" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Présentation</text>
+        <text x="728" y="140" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1 diapo par plateforme</text>
+        <rect x="340" y="200" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="340" y="200" width="136" height="48" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="408" y="222" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Remplir le mois</text>
+        <text x="408" y="236" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">assistant ou Excel</text>
+        <rect x="500" y="296" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="500" y="296" width="136" height="48" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="568" y="318" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Valider</text>
+        <text x="568" y="332" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">le mois est figé</text>
+        <rect x="660" y="296" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="660" y="296" width="136" height="48" rx="6" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <text x="728" y="318" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Envoyer</text>
+        <text x="728" y="332" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">à la main, étape 3</text>
+        <rect x="820" y="392" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="820" y="392" width="136" height="48" rx="6" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.30)" stroke-width="1"/>
+        <text x="888" y="414" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Comité de pilotage</text>
+        <text x="888" y="428" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">résumé et PPTX joint</text>
+        <line x1="40" y1="488" x2="976" y2="488" stroke="rgba(30,41,59,0.12)" stroke-width="0.8"/>
+        <text x="40" y="504" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LÉGENDE</text>
+        <rect x="40" y="520" width="16" height="12" rx="2" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="76" y="529" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Action d'une personne</text>
+        <rect x="204" y="520" width="16" height="12" rx="2" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <text x="240" y="529" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Ce que fait l'application</text>
+        <rect x="388" y="520" width="16" height="12" rx="2" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <text x="424" y="529" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Envoi au comité</text>
+        <line x1="524" y1="526" x2="552" y2="526" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="560" y="529" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Retour en brouillon, motif</text>
+        <line x1="712" y1="526" x2="740" y2="526" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="748" y="529" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Ce qui part</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

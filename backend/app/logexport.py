@@ -298,23 +298,41 @@ def _upload_gcs(cfg: dict, entries: list[dict]) -> tuple[bool, str]:
     prefix = (cfg.get("gcs_prefix") or "").strip().strip("/")
     if not bucket:
         raise LogExportError("Nom du bucket GCS manquant.")
-    token, universe = _token_and_universe(cfg, SCOPE_GCS)
-
     ndjson = "\n".join(json.dumps(e, ensure_ascii=False, default=str) for e in entries) + "\n"
     stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
     name = f"{prefix + '/' if prefix else ''}audit-{stamp}.ndjson"
+    _meta, universe = upload_gcs_object(cfg, bucket, name, ndjson.encode("utf-8"), "application/x-ndjson")
+    return True, f"{len(entries)} entrée(s) écrite(s) dans gs://{bucket}/{name} (univers {universe})."
 
+
+def upload_gcs_object(cfg: dict, bucket: str, name: str, data: bytes, content_type: str,
+                      *, if_absent: bool = False, timeout: int = 30) -> tuple[dict, str]:
+    """Write one object to a bucket and return (the object's metadata, universe).
+
+    ``cfg`` carries the Google identity (auth_method and its fields, universe).
+    ``if_absent`` adds ``ifGenerationMatch=0``: the write fails rather than
+    replace an object of the same name, which is all a "create only" role allows
+    anyway. Raises LogExportError with a readable reason.
+    """
+    token, universe = _token_and_universe(cfg, SCOPE_GCS)
+    params = {"uploadType": "media", "name": name}
+    if if_absent:
+        params["ifGenerationMatch"] = "0"
     resp = httpx.post(
         f"{_service_endpoint('storage', universe)}/upload/storage/v1/b/{bucket}/o",
-        params={"uploadType": "media", "name": name},
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/x-ndjson"},
-        content=ndjson.encode("utf-8"),
-        timeout=30,
+        params=params,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": content_type},
+        content=data,
+        timeout=timeout,
         verify=trust.context(),
     )
     if resp.status_code not in (200, 201):
         raise LogExportError(f"Échec de l'envoi GCS ({resp.status_code}): {resp.text[:200]}")
-    return True, f"{len(entries)} entrée(s) écrite(s) dans gs://{bucket}/{name} (univers {universe})."
+    try:
+        meta = resp.json()
+    except ValueError:
+        meta = {}
+    return (meta if isinstance(meta, dict) else {}), universe
 
 
 # --------------------------------------------------------------------------- #

@@ -1583,7 +1583,9 @@ def send_due_weekly_reports(db: Session, now: datetime | None = None) -> int:
     from .modulesconfig import get_modules, is_active
 
     now = now or utcnow()
-    if not is_active(get_modules(db), "review", "weekly_report"):
+    mods = get_modules(db)
+    on = {"report": is_active(mods, "review", "weekly_report"), "cs": is_active(mods, "customer_success")}
+    if not any(on.values()):
         return 0
     smtp = get_smtp(db)
     if not smtp.get("enabled"):
@@ -1594,6 +1596,8 @@ def send_due_weekly_reports(db: Session, now: datetime | None = None) -> int:
     sent = 0
     for cfg in list_diffusions(db):
         if cfg["tribe_id"] is not None and db.get(Tribe, cfg["tribe_id"]) is None:
+            continue
+        if not on.get(cfg.get("content") or "report"):
             continue
         sent += _send_schedule(db, smtp, cfg, now)
     return sent
@@ -1641,6 +1645,10 @@ class _Sender:
         """The document of a mail: data, "what's new" against its baseline, and the
         PowerPoints its kind of mail carries (``mail["docs"]``)."""
         key = mail["key"]
+        if key not in self.docs and mail["kind"] == "cs":
+            from .csrecap import build
+            self.docs[key] = {"data": {"lang": self.lang}, "decks": [], "file": "", "cs": True,
+                              **build(self.db, self.cfg, mail, self.lang, self.now, get_baseline(self.db, key))}
         if key not in self.docs:
             scope = mail["tribe_id"] if mail["kind"] == "tribe" else None
             data = build_report_data(self.db, scope, self.year, self.cfg.get("since_days", 7), self.now,
@@ -1671,6 +1679,10 @@ class _Sender:
             cc = []
         if not to:
             return False
+        if d.get("cs"):
+            from .mail import send_email
+            return send_email(self.smtp, ", ".join(to), d["subject"] + subject_suffix, d["html"], html=True,
+                              cc=cc, lang=self.lang)
         return report_mail(self.db, self.smtp, ", ".join(to), d["subject"] + subject_suffix, d["data"],
                            why=why, file_base=d["file"], changes=d["changes"], cc=cc,
                            week=self.week, decks=d["decks"], sections=mail.get("body"))
@@ -1812,6 +1824,9 @@ def _send_schedule(db: Session, smtp: dict, cfg: dict, now: datetime) -> int:
         return 0
     for key, sig in baselines:
         set_baseline(db, key, sig)
+    if cfg.get("content") == "cs" and sent:
+        from .csrecap import mark_tribe
+        mark_tribe(db, cfg["tribe_id"], now)
     cfg["last_sent_day"] = today
     save_diffusion(db, cfg)
     log_send(db, cfg["id"], "schedule", sent=sent, attempted=attempted, recipients=_addresses(out),
@@ -1868,6 +1883,10 @@ def plan_preview(db: Session, cfg: dict, key: str | None = None) -> dict | None:
         return None
     sender = _Sender(db, {}, cfg, utcnow())
     d = sender.doc(mail, with_pptx=False)
+    if d.get("cs"):
+        return {"key": mail["key"], "subject": d["subject"], "label": mail["label"], "html": d["html"], "docs": [],
+                "to": [r["email"] for r in mail["recipients"] if r["role"] == "to"],
+                "cc": [r["email"] for r in mail["recipients"] if r["role"] == "cc"]}
     rows = [r for blk in d["data"].get("tribes") or [] for r in blk.get("squads") or []]
     path = f"/squads/{rows[0]['squad_id']}" if d["data"].get("squad_scoped") and rows else "/"
     html = render_email(d["data"], changes=d["changes"], link=app_link(db, path),

@@ -13,10 +13,10 @@ chaque cas, y compris le démarrage de l'outil en cours d'année.
 | Dans les temps | bleu | rien ne menace la date |
 | À risque | orange | la date est menacée (voir les raisons ci-dessous) |
 | En retard | rouge | la date est dépassée et tout n'est pas terminé |
-| Livré | vert | tous les jalons sont terminés, au plus tard dans le trimestre de la date |
-| Livré en retard | orange | tous les jalons sont terminés, le dernier dans un trimestre après la date |
+| Livré | vert | livré à une date déclarée au plus tard égale à la date d'engagement, ou tous les jalons terminés au plus tard dans le trimestre de la date |
+| Livré en retard | orange | livré à une date déclarée après la date d'engagement, ou tous les jalons terminés, le dernier dans un trimestre après la date |
 | À cadrer | gris | aucun jalon rattaché : rien ne permet de juger |
-| Non livré | rouge | reporté sur l'année suivante, ou déclaré tel à la main |
+| Non livré | rouge | reporté sur l'année suivante, ou déclaré non livré |
 | Annulé | gris | abandonné ou déscopé, avec un motif |
 
 ## L'ordre des règles
@@ -24,8 +24,12 @@ chaque cas, y compris le démarrage de l'outil en cours d'année.
 La première règle qui s'applique donne le statut.
 
 1. **Annulé** : l'OTD a été annulé (le motif est obligatoire).
-2. **Statut déclaré** : un statut saisi à la main (Livré, Livré en retard, Non
-   livré) l'emporte sur les jalons tant qu'il existe. Le retirer revient au calcul.
+2. **Livraison déclarée** : la personne qui fait le reporting déclare « Livré le
+   JJ/MM/AAAA » ou « Non livré ». Elle l'emporte sur les jalons tant qu'elle
+   existe ; la retirer revient au calcul. Pour une livraison datée, la date
+   décide du statut, **au jour près** : au plus tard à la date d'engagement,
+   « Livré » ; après, « Livré en retard » (`status.delivery_status`). Si la date
+   d'engagement bouge ensuite, le statut suit. Les jalons ne sont pas obligatoires.
 3. **Reporté** : un OTD reporté sur l'année suivante est « Non livré » dans son année.
 4. **Sans jalon** : « À cadrer », puis « En retard » une fois la date passée.
 5. **Tous les jalons terminés** : « Livré », ou « Livré en retard » si le dernier
@@ -56,15 +60,40 @@ l'infobulle du statut et dans la fenêtre de l'OTD, avec la liste des règles
   saisie. Déplacer la date est une replanification : l'OTD est jugé sur la date
   actuelle, et l'écran affiche « Replanifié (+N j) » avec la date initiale.
 
+## Déclarer une livraison
+
+Dans la saisie hebdomadaire (étape OTD) comme dans Mes squads, chaque ligne
+d'OTD a un bouton **Livraison** : une petite fenêtre propose « Livré » avec sa
+date, « Non livré », ou rien (statut calculé), et un commentaire. Elle montre tout
+de suite si la date est à l'heure ou en retard de combien de jours. Quand tous les
+jalons rattachés sont terminés, elle propose la date du dernier jalon terminé,
+modifiable. La fenêtre complète de l'OTD porte le même bloc.
+
+Qui peut déclarer (`PUT /api/otds/{id}/delivery`) :
+
+- un **OTD de squad** : les personnes qui font le reporting de la squad (leader,
+  co-leaders, contributeurs), comme pour le reste de l'engagement ;
+- un **OTD management** : le tribe leader et l'admin, et aussi les personnes qui
+  font le reporting d'une squad qu'il concerne (posé sur la squad, ou tenu par un
+  de ses jalons) et le leader à qui il est assigné. Le management fixe la
+  promesse, la squad sait quand elle a livré. Le titre, la date d'engagement et
+  l'annulation restent au tribe leader.
+
+Pour un OTD management posé sur leur squad, ces mêmes personnes choisissent aussi,
+depuis la fenêtre de l'OTD, les jalons **de leur squad** qui le tiennent
+(`PUT /api/otds/{id}/jalons` avec `squad_id`) : seule la part de leur squad est
+remplacée, celle des autres squads ne bouge pas.
+
 ## Les cas particuliers
 
 ### Démarrer l'outil en cours d'année
 
 Pour un OTD dont l'histoire précède l'outil (par exemple une promesse de mars
 saisie en octobre), on ne rejoue pas ses jalons après coup : on le crée avec sa
-date et on **déclare son statut** (Livré, Livré en retard, Non livré), avec la
-date constatée et un commentaire. Ce statut l'emporte sur les jalons rattachés
-ensuite, et l'écran le signale (« Statut déclaré à la main »). Un OTD encore en
+date et on **déclare sa livraison** (livré à une date, ou non livré), avec un
+commentaire. Elle l'emporte sur les jalons rattachés ensuite, et l'écran le
+signale (« Livraison déclarée »). Un ancien OTD déclaré « Livré » ou « Livré en
+retard » sans date garde le statut écrit. Un OTD encore en
 cours se crée normalement et suit le calcul.
 
 ### Un OTD abandonné ou déscopé

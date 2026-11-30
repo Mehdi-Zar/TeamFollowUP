@@ -26,14 +26,18 @@ Modules). Même modèle que le Steerco (ADR 0018 et 0019).
 | Qui | Ce qu'il peut faire |
 |---|---|
 | **Administrateur** | tout, dans toutes les tribes |
-| **Tribe leader** | responsable CS de sa tribe **par défaut** ; désigne et retire les autres responsables CS |
-| **Responsable CS désigné** (la lead CS) | tout dans la rubrique de sa tribe : projets, journal, points à suivre, récaps, diffusions |
-| **Contributeur CS**, nommé sur un projet | remplit la fiche, le journal et les points à suivre de ses projets ; ne voit ni les autres projets ni les responsables |
+| **Tribe leader** | responsable CS de sa tribe **par défaut** ; désigne et retire les responsables et contributeurs CS |
+| **Responsable CS désigné** (la lead CS) | tout dans la rubrique de sa tribe : projets, journal, points à suivre, étapes, corbeille, sauvegarde ; **désigne d'autres responsables CS et des contributeurs CS** de sa tribe (il ne retire pas le tribe leader) |
+| **Contributeur CS de la tribe** (désigné dans Paramétrage) | **le CRUD complet des projets de la tribe** : créer, modifier, supprimer (corbeille), restaurer depuis la corbeille, nommer les contributeurs d'un projet ; ni les étapes, ni les désignations, ni la sauvegarde, ni l'effacement définitif |
+| **Contributeur d'un projet**, nommé sur la fiche | remplit la fiche, le journal et les points à suivre de ses projets ; ne voit ni les autres projets ni les responsables |
 | **Lecteur** (capacité `customer_success` d'une persona) | le tableau de bord et les fiches de sa tribe, en lecture |
 | Tous les autres | rien : menu absent, API en `403` |
 
-Responsable CS est une **désignation, pas une persona** : elle se cumule avec n'importe
-quel rôle.
+Responsable CS et contributeur CS sont des **désignations, pas des personas** : elles se
+cumulent avec n'importe quel rôle. Paramétrage > Responsables et contributeurs : une
+ligne par personne, avec son **Rôle CS** (Responsable ou Contributeur) modifiable sur
+place ; la ligne d'ajout choisit la personne et son rôle (`cs_leaders.kind`, migration
+0057).
 
 ## 3. Le projet
 
@@ -132,13 +136,27 @@ Routes : `GET /api/cs/export.html` et `GET /api/cs/export.pptx` (code : `app/csr
 ## 5. Le récapitulatif
 
 Le récap reprend la forme du mail : texte d'introduction, tableau « En résumé », puis
-pour chaque projet ses champs clés et les entrées du journal cochées « Dans le récap ».
-Les entrées ajoutées depuis le dernier envoi portent la mention « Nouveau ».
+pour chaque projet ses champs clés, les entrées du journal cochées « Dans le récap » et
+les points ouverts.
 
-- **Copier pour Outlook** (lot 1) : HTML prêt à coller et à retoucher.
-- **Diffusion programmée** (lot 2) : par le mécanisme existant des diffusions, avec
-  mise en page dans le Studio. Une diffusion porte un **filtre** (étapes)
-  et un **chapeau** éditable, celui des points communs.
+Depuis la 4.4.0, il part **comme les autres exports par mail** : c'est une diffusion
+d'Administration > Rapports par mail (voir [30](30-rapports-notifications-et-droits.md)),
+et le bouton « Récap à envoyer » de l'onglet Projets a disparu. À l'étape 1 d'une
+diffusion de tribe, **Ce que la diffusion envoie** propose Rapport hebdomadaire ou
+**Récap Customer Success** (seulement si le module est actif). Pour un récap :
+
+- **Qui reçoit** : les responsables CS de la tribe en destinataires principaux (case à
+  cocher), les autres destinataires (personnes, personas, adresses) en copie ;
+- **Contenu** : le texte d'introduction (repris du texte de la tribe à la création) et
+  les **étapes** des projets repris (par défaut toutes sauf la dernière) ;
+- pas de pièce jointe ; même calendrier, aperçu, test, « Envoyer maintenant » et
+  historique que les autres diffusions ;
+- **« Nouveau »** marque les entrées arrivées depuis le **dernier envoi planifié** de
+  cette diffusion, et « seulement s'il y a du nouveau » compte ces entrées.
+
+Code : `app/csrecap.py` (le mail), `routers/cs.recap_html` (le corps), `app/mailplan.py`
+(`cs_plan`). Les routes `GET /api/cs/recap.html` et `POST /api/cs/recap/mark` sont
+retirées.
 
 ## 6. Reprise de l'existant
 
@@ -162,12 +180,15 @@ Les données de démonstration du dépôt restent fictives et génériques.
 | Droits (responsables, contributeurs, lecteurs) | `backend/app/csaccess.py` |
 | Étapes, seuils, texte du récap (par tribe) | `backend/app/csconfig.py`, `app_settings['cs:<tribe_id>']` |
 | Routes `/api/cs/*` et le récap HTML | `backend/app/routers/cs.py` |
-| Tables | migrations `0052_customer_success` et `0054_cs_simplify`, voir [03](03-data-model.md) |
+| Tables | migrations `0052_customer_success`, `0054_cs_simplify`, `0055_cs_discount` et `0056_cs_backup`, voir [03](03-data-model.md) |
+| Corbeille, fichier de sauvegarde, copie GCS | `backend/app/csbackup.py`, `backend/app/csbackupgcs.py`, voir [38](38-sauvegarde-customer-success.md) |
 | Écran | `frontend/src/pages/CsPage.tsx`, `frontend/src/components/cs/` |
-| Tests | `backend/tests/test_cs.py` |
+| Récap par mail (diffusion) | `backend/app/csrecap.py`, `backend/app/mailplan.py`, `frontend/src/components/ReportsMail.tsx` |
+| Tests | `backend/tests/test_cs.py`, `test_cs_roles.py`, `test_cs_recap_mail.py`, `test_cs_backup.py` |
 
 Pour l'ouvrir : Administration > Modules > Customer Success, puis désigner la lead CS
-dans Customer Success > Responsables (le tribe leader l'est déjà). Les lecteurs passent
+dans Customer Success > Paramétrage (le tribe leader l'est déjà). Le même onglet tient
+la corbeille et la sauvegarde des projets ([38](38-sauvegarde-customer-success.md)). Les lecteurs passent
 par la capacité « Customer Success (lecture) » d'une persona.
 
 La copie pour Outlook passe par une sélection du HTML rendu et non par l'API

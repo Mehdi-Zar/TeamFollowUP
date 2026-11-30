@@ -11,6 +11,7 @@ committees, a social feed, notifications, leaves/absences, audit log and machine
 API keys. Business-rule and constraint details that aren't obvious from the
 column type are documented inline next to each field.
 """
+import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import event
@@ -1105,6 +1106,10 @@ class CsLeader(Base):
     tribe_id: Mapped[int] = mapped_column(ForeignKey("tribes.id", ondelete="CASCADE"),
                                           nullable=False, index=True)
     excluded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # leader: runs Customer Success in the tribe. editor: a CS contributor, who
+    # creates, updates and deletes every project of the tribe, without the
+    # settings or the designations (app/csaccess.py).
+    kind: Mapped[str] = mapped_column(String(16), default="leader", server_default="leader", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
                                                            nullable=True)
@@ -1160,6 +1165,15 @@ class CsProject(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
+                                                           nullable=True)
+    # An identity that survives an export and an import (ADR 0022): a project
+    # restored from a backup file replaces itself instead of coming back twice.
+    uid: Mapped[str] = mapped_column(String(36), nullable=False, unique=True, index=True,
+                                     default=lambda: str(uuid.uuid4()))
+    # The bin: a deleted project keeps everything for csbackup.TRASH_DAYS, then
+    # the scheduler purges it. Every screen and export leaves it out meanwhile.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    deleted_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"),
                                                            nullable=True)
 
     journal: Mapped[list["CsJournalEntry"]] = relationship(

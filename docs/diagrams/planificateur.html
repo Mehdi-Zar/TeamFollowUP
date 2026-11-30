@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Le planificateur intégré</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #F5F7FA;
+      --color-ink:     #1E293B;
+      --color-muted:   #556274;
+      --color-accent:  #175CD3;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1040px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    .caption {
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      color: var(--color-muted);
+      margin-top: 1rem;
+      max-width: 72ch;
+      line-height: 1.5;
+    }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Séquence, tâches de fond</p>
+    <h1>Le planificateur intégré</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 24 1000 816" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="planificateur-title planificateur-desc">
+        <title id="planificateur-title">Planificateur intégré de TeamFollowUP</title>
+        <desc id="planificateur-desc">Au démarrage, une boucle asyncio prend toutes les cinq minutes un verrou PostgreSQL, envoie les diffusions dues puis, une fois par heure, purge, reporte les OTD, prend un instantané et relance le Steerco.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#556274"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#175CD3"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0E7490"/></marker>
+          <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#556274" stroke-width="1.2"/></marker>
+        </defs>
+        <rect x="0" y="24" width="1000" height="816" fill="#F5F7FA"/>
+        <line x1="100" y1="96" x2="100" y2="748" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="300" y1="96" x2="300" y2="748" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="500" y1="96" x2="500" y2="748" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="700" y1="96" x2="700" y2="748" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="900" y1="96" x2="900" y2="748" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <rect x="236" y="176" width="692" height="548" rx="4" fill="rgba(30,41,59,0.02)" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <rect x="236" y="176" width="40" height="16" rx="2" fill="#F5F7FA" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="256" y="188" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">LOOP</text>
+        <text x="316" y="200" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[toutes les 5 min]</text>
+        <rect x="248" y="376" width="480" height="240" rx="4" fill="rgba(30,41,59,0.02)" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <rect x="248" y="376" width="40" height="16" rx="2" fill="#F5F7FA" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="268" y="388" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">OPT</text>
+        <text x="316" y="400" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[premier tick de l'heure]</text>
+        <rect x="296" y="140" width="8" height="572" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="496" y="228" width="8" height="48" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="496" y="644" width="8" height="12" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="696" y="308" width="8" height="48" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="696" y="428" width="8" height="168" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <line x1="104" y1="144" x2="296" y2="144" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+        <rect x="154" y="126" width="92" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="200" y="136" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DÉPART À +20 S</text>
+        <line x1="304" y1="232" x2="496" y2="232" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="356" y="214" width="88" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="400" y="224" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ADVISORY LOCK</text>
+        <line x1="496" y1="272" x2="304" y2="272" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="356" y="254" width="88" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="400" y="264" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VERROU OBTENU</text>
+        <line x1="304" y1="312" x2="696" y2="312" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="550" y="294" width="100" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="304" fill="#175CD3" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DIFFUSIONS DUES</text>
+        <line x1="704" y1="352" x2="896" y2="352" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+        <rect x="780" y="334" width="40" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="800" y="344" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">MAILS</text>
+        <line x1="304" y1="432" x2="696" y2="432" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="556" y="414" width="88" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="424" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AVIS DIFFÉRÉS</text>
+        <line x1="304" y1="472" x2="696" y2="472" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="580" y="454" width="40" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="464" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PURGE</text>
+        <line x1="304" y1="512" x2="696" y2="512" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="554" y="494" width="92" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="504" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">REPORT DES OTD</text>
+        <line x1="304" y1="552" x2="696" y2="552" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="564" y="534" width="72" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="544" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">INSTANTANÉ</text>
+        <line x1="304" y1="592" x2="696" y2="592" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="554" y="574" width="92" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="584" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RAPPEL STEERCO</text>
+        <line x1="304" y1="648" x2="496" y2="648" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="354" y="630" width="92" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="400" y="640" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LIBÉRER VERROU</text>
+        <path d="M 304,676 H 336 Q 344,676 344,684 V 688 Q 344,696 336,696 H 308" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="352" y="679" width="84" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="356" y="689" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.08em">PROCHAIN TICK</text>
+        <rect x="24" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="24" y="40" width="152" height="56" rx="6" fill="rgba(85,98,116,0.10)" stroke="#5B6779" stroke-width="1"/>
+        <rect x="32" y="48" width="44" height="12" rx="2" fill="none" stroke="rgba(91,103,121,0.40)" stroke-width="0.8"/>
+        <text x="54" y="57" fill="#5B6779" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">UVICORN</text>
+        <text x="100" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Démarrage</text>
+        <text x="100" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">on_event startup</text>
+        <rect x="224" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="224" y="40" width="152" height="56" rx="6" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <rect x="232" y="48" width="44" height="12" rx="2" fill="none" stroke="rgba(23,92,211,0.5)" stroke-width="0.8"/>
+        <text x="254" y="57" fill="#175CD3" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ASYNCIO</text>
+        <text x="300" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Boucle du tick</text>
+        <text x="300" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">main.py</text>
+        <rect x="424" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="424" y="40" width="152" height="56" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <rect x="432" y="48" width="52" height="12" rx="2" fill="none" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+        <text x="458" y="57" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STOCKAGE</text>
+        <text x="500" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">PostgreSQL</text>
+        <text x="500" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">verrou 911001</text>
+        <rect x="624" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="624" y="40" width="152" height="56" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <rect x="632" y="48" width="40" height="12" rx="2" fill="none" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+        <text x="652" y="57" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">TÂCHES</text>
+        <text x="700" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Modules métier</text>
+        <text x="700" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">report, maintenance</text>
+        <rect x="824" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="824" y="40" width="152" height="56" rx="6" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.3)" stroke-width="1"/>
+        <rect x="832" y="48" width="44" height="12" rx="2" fill="none" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+        <text x="854" y="57" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EXTERNE</text>
+        <text x="900" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Serveur SMTP</text>
+        <text x="900" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">smtpconfig</text>
+        <line x1="56" y1="776" x2="944" y2="776" stroke="rgba(30,41,59,0.1)" stroke-width="0.8"/>
+        <text x="56" y="792" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LÉGENDE</text>
+        <rect x="56" y="808" width="14" height="10" rx="2" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <text x="76" y="816" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Boucle</text>
+        <rect x="152" y="804" width="32" height="18" rx="2" fill="rgba(30,41,59,0.02)" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="158" y="816" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace">OPT</text>
+        <text x="192" y="816" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Fragment</text>
+        <line x1="272" y1="812" x2="300" y2="812" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="308" y="816" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Appel</text>
+        <line x1="360" y1="812" x2="388" y2="812" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="396" y="816" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Retour</text>
+        <line x1="456" y1="812" x2="484" y2="812" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+        <text x="492" y="816" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Asynchrone</text>
+        <line x1="576" y1="812" x2="604" y2="812" stroke="#175CD3" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="612" y="816" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Tâche de chaque tick</text>
+      </svg>
+    </div>
+    <p class="caption">Le code ne suit plus le rythme horaire décrit dans docs/02 : la boucle se réveille toutes les cinq minutes, à HH:M0:30 et HH:M5:30. À chaque tick, send_due_weekly_reports envoie les diffusions arrivées à leur jour, heure et minute (chacune une seule fois par jour). Au premier tick de l'heure s'ajoutent changenotify.flush_pending, purge_old_records (journal d'audit et fil), carry_over_otds (n'agit qu'en janvier), run_due_snapshot (coupé par défaut) et steercomail.send_due_reminders (une fois par mois et par tribe). Le verrou consultatif 911001 fait qu'une seule réplique travaille ; les autres comptent un tick skipped_not_leader. DISABLE_SCHEDULER=1 coupe la boucle. Source : backend/app/main.py.</p>
+  </div>
+</body>
+</html>

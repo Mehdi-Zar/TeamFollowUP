@@ -18,11 +18,25 @@ EN: dict[str, str] = {
     # Customer Success (ADR 0020).
     "Réservé aux responsables Customer Success de cette tribe": "For this tribe's Customer Success leaders",
     "Projet introuvable": "Project not found",
+    # Customer Success backups (ADR 0022).
+    "Projet introuvable dans la corbeille": "Project not found in the bin",
+    "Confirmation requise (confirm=true)": "Confirmation required (confirm=true)",
+    "Aucun projet choisi": "No project picked",
+    "Fichier trop volumineux (20 Mo au plus)": "File too large (20 MB at most)",
+    "Archive gzip illisible ou tronquée": "Unreadable or truncated gzip archive",
+    "Ce fichier n'est pas une sauvegarde Customer Success": "This file is not a Customer Success backup",
+    "Version de format absente": "Format version missing",
+    "Ce fichier vient d'une version plus récente de l'application": "This file comes from a newer version of the application",
+    "Ce fichier ne contient aucune tribe": "This file holds no tribe",
+    "Indiquez le bucket GCS avant d'activer la sauvegarde": "Enter the GCS bucket before turning the backup on",
     "Ce projet ne vous est ouvert qu'en lecture": "This project is open to you read only",
     "Montant invalide": "Invalid amount",
     "Le projet doit avoir un titre": "The project needs a title",
     "Customer Success ne vous est pas ouvert": "Customer Success is not open to you",
-    "Seuls l'administrateur et le tribe leader désignent les responsables Customer Success": "Only the administrator and the tribe leader designate Customer Success leaders",
+    "Seuls l'administrateur, le tribe leader et les responsables Customer Success désignent": "Only the administrator, the tribe leader and the Customer Success leaders designate",
+    "Réservé aux responsables et contributeurs Customer Success de cette tribe": "For this tribe's Customer Success leaders and contributors",
+    "Désignation inconnue": "Unknown designation",
+    "Le tribe leader est déjà responsable Customer Success": "The tribe leader already leads Customer Success",
     "Entrée introuvable": "Entry not found",
     "Point introuvable": "Point not found",
     "Un lien commence par https:// ou http://": "A link starts with https:// or http://",
@@ -38,7 +52,7 @@ EN: dict[str, str] = {
     "L'entrée est vide": "The entry is empty",
     "Type de point inconnu": "Unknown point type",
     "Le point doit avoir un libellé": "The point needs a label",
-    "Liste de projets invalide": "Invalid project list",
+    "Le module Customer Success est désactivé": "The Customer Success module is off",
     # Rattacher un jalon a un OTD depuis le jalon.
     "Ce jalon est rattaché à un OTD que vous ne gérez pas": "This milestone is linked to an OTD you do not manage",
     "Cet OTD n'est pas celui de cette squad": "This OTD is not this squad's",
@@ -177,6 +191,7 @@ EN: dict[str, str] = {
     "Initiatives et OTD sont gérés par le tribe leader de la tribe":
         "Initiatives and OTDs are managed by the tribe's tribe leader",
     "Cet engagement appartient au leader de sa squad": "This commitment belongs to its squad's leader",
+    "Cet engagement n'est pas posé sur votre squad": "This commitment is not set on your squad",
     "Seul l'administrateur peut déplacer une squad de tribe": "Only an administrator can move a squad to another tribe",
     "Seul un administrateur rétablit un administrateur.": "Only an administrator can restore an administrator.",
     "Seul un administrateur épingle un message global": "Only an administrator can pin a global message",
@@ -335,6 +350,9 @@ def _label(m: re.Match) -> dict:
 
 # Messages built with values. Named groups are reused in the English template.
 PATTERNS: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"^JSON illisible : (?P<err>.*)$", re.S), "Unreadable JSON: {err}"),
+    (re.compile(r"^Ce fichier ne contient pas la tribe (?P<tribe>.+) \(tribes du fichier : (?P<names>.*)\)$", re.S),
+     "This file does not hold the {tribe} tribe (tribes in the file: {names})"),
     (re.compile(r"^Étape encore utilisée par un projet : (?P<names>.*)$", re.S), "Stage still used by a project: {names}"),
     (re.compile(r"^Date invalide \((?P<field>.+)\) : AAAA-MM-JJ attendu$"), "Invalid date ({field}): YYYY-MM-DD expected"),
     (re.compile(r"^Fichier joint refusé \((?P<err>.*)\)$", re.S), "Attached file refused ({err})"),

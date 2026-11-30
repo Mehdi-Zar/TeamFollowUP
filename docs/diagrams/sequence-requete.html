@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Une requête authentifiée, de bout en bout</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #F5F7FA;
+      --color-ink:     #1E293B;
+      --color-muted:   #556274;
+      --color-accent:  #175CD3;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1040px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    .caption {
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      color: var(--color-muted);
+      margin-top: 1rem;
+      max-width: 72ch;
+      line-height: 1.5;
+    }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Séquence, lecture authentifiée</p>
+    <h1>Une requête authentifiée, de bout en bout</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 24 1000 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="sequence-requete-title sequence-requete-desc">
+        <title id="sequence-requete-title">Requête authentifiée GET /api/dashboard</title>
+        <desc id="sequence-requete-desc">Le navigateur appelle le tableau de bord ; les gardes de deps.py vérifient module, session et capacité avant que les sérialiseurs lisent PostgreSQL et renvoient le JSON, ou qu'une erreur 401, 403 ou 404 revienne.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#556274"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#175CD3"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0E7490"/></marker>
+          <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#556274" stroke-width="1.2"/></marker>
+        </defs>
+        <rect x="0" y="24" width="1000" height="680" fill="#F5F7FA"/>
+        <line x1="100" y1="96" x2="100" y2="632" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="300" y1="96" x2="300" y2="632" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="500" y1="96" x2="500" y2="632" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="700" y1="96" x2="700" y2="632" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="900" y1="96" x2="900" y2="632" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="3,3"/>
+        <rect x="72" y="208" width="856" height="400" rx="4" fill="rgba(30,41,59,0.02)" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <rect x="72" y="208" width="40" height="16" rx="2" fill="#F5F7FA" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="92" y="220" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">ALT</text>
+        <text x="84" y="232" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[accès accordé]</text>
+        <line x1="80" y1="488" x2="920" y2="488" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="84" y="512" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[accès refusé]</text>
+        <rect x="296" y="140" width="8" height="448" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="496" y="180" width="8" height="88" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="496" y="536" width="8" height="12" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="696" y="300" width="8" height="128" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <rect x="896" y="340" width="8" height="48" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+        <line x1="104" y1="144" x2="296" y2="144" stroke="#0E7490" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="142" y="126" width="116" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="200" y="136" fill="#0E7490" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GET /API/DASHBOARD</text>
+        <line x1="304" y1="184" x2="496" y2="184" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="354" y="166" width="92" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="400" y="176" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GARDES DEPS.PY</text>
+        <line x1="496" y1="264" x2="304" y2="264" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="382" y="246" width="36" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="400" y="256" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+        <line x1="304" y1="304" x2="696" y2="304" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="558" y="286" width="84" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="296" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SQUAD_CARD()</text>
+        <line x1="704" y1="344" x2="896" y2="344" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="776" y="326" width="48" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="800" y="336" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SELECT</text>
+        <line x1="896" y1="384" x2="704" y2="384" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="776" y="366" width="48" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="800" y="376" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LIGNES</text>
+        <line x1="696" y1="424" x2="304" y2="424" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="548" y="406" width="104" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="600" y="416" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DTO DASHBOARDOUT</text>
+        <line x1="296" y1="464" x2="104" y2="464" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="170" y="446" width="60" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="200" y="456" fill="#175CD3" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">200 JSON</text>
+        <line x1="496" y1="544" x2="304" y2="544" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="356" y="526" width="88" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="400" y="536" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">HTTPEXCEPTION</text>
+        <line x1="296" y1="584" x2="104" y2="584" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="150" y="566" width="100" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="200" y="576" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">401 / 403 / 404</text>
+        <rect x="24" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="24" y="40" width="152" height="56" rx="6" fill="rgba(85,98,116,0.10)" stroke="#5B6779" stroke-width="1"/>
+        <rect x="32" y="48" width="40" height="12" rx="2" fill="none" stroke="rgba(91,103,121,0.40)" stroke-width="0.8"/>
+        <text x="52" y="57" fill="#5B6779" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+        <text x="100" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Navigateur</text>
+        <text x="100" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SPA React</text>
+        <rect x="224" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="224" y="40" width="152" height="56" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <rect x="232" y="48" width="24" height="12" rx="2" fill="none" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+        <text x="244" y="57" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="300" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Routeur FastAPI</text>
+        <text x="300" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">routers/dashboard.py</text>
+        <rect x="424" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="424" y="40" width="152" height="56" rx="6" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <rect x="432" y="48" width="40" height="12" rx="2" fill="none" stroke="rgba(23,92,211,0.5)" stroke-width="0.8"/>
+        <text x="452" y="57" fill="#175CD3" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GARDES</text>
+        <text x="500" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Contrôle d'accès</text>
+        <text x="500" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">deps.py</text>
+        <rect x="624" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="624" y="40" width="152" height="56" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <rect x="632" y="48" width="44" height="12" rx="2" fill="none" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+        <text x="654" y="57" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DOMAINE</text>
+        <text x="700" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Sérialiseurs</text>
+        <text x="700" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">serializers, status</text>
+        <rect x="824" y="40" width="152" height="56" rx="6" fill="#F5F7FA"/>
+        <rect x="824" y="40" width="152" height="56" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <rect x="832" y="48" width="52" height="12" rx="2" fill="none" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+        <text x="858" y="57" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STOCKAGE</text>
+        <text x="900" y="72" fill="#1E293B" font-size="12" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">PostgreSQL</text>
+        <text x="900" y="87" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SQLAlchemy</text>
+        <line x1="56" y1="656" x2="944" y2="656" stroke="rgba(30,41,59,0.1)" stroke-width="0.8"/>
+        <text x="56" y="672" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LÉGENDE</text>
+        <rect x="56" y="688" width="14" height="10" rx="2" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <text x="76" y="696" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Étape focale</text>
+        <rect x="176" y="684" width="32" height="18" rx="2" fill="rgba(30,41,59,0.02)" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="182" y="696" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace">ALT</text>
+        <text x="216" y="696" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Fragment</text>
+        <line x1="296" y1="692" x2="324" y2="692" stroke="#0E7490" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="332" y="696" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Appel HTTP</text>
+        <line x1="408" y1="692" x2="436" y2="692" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="444" y="696" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Appel interne</text>
+        <line x1="528" y1="692" x2="556" y2="692" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="564" y="696" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Retour</text>
+        <line x1="624" y1="692" x2="652" y2="692" stroke="#175CD3" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="660" y="696" fill="#556274" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Réponse nominale</text>
+      </svg>
+    </div>
+    <p class="caption">Trois gardes : require_module("dashboard") posée sur le routeur, require_capability("dashboard") et get_current_user posées sur la route. Module coupé : 404. Session absente, invalide ou expirée : 401. Compte non actif ou persona sans la capacité : 403. Le cookie de session est posé par le SessionMiddleware de Starlette. Source : backend/app/deps.py, routers/dashboard.py, docs/02-architecture.md.</p>
+  </div>
+</body>
+</html>

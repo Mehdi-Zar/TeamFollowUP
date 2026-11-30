@@ -9,6 +9,9 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "../../api";
 import { useI18n } from "../../i18n";
 import { ErrorBanner, Modal, Spinner, EmptyState } from "../../components/ui";
+import { useAuth } from "../../auth";
+import { moduleOn, useConfig } from "../../config";
+import { CsBackupAdmin } from "./csBackup";
 
 type Domain = { total: number; tables: Record<string, number>; implies: string[] };
 type Domains = { domains: Record<string, Domain>; never_erased: string[] };
@@ -24,6 +27,8 @@ const fmtDate = (s: string | null) => (s ? s.slice(0, 16).replace("T", " ") : "-
 /** Admin > Data. Admin only, and every call here is audited server-side. */
 export function DataAdmin() {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const { modules } = useConfig();
   const [cat, setCat] = useState<Domains | null>(null);
   const [snaps, setSnaps] = useState<Snapshot[] | null>(null);
   const [cfg, setCfg] = useState<SnapshotConfig | null>(null);
@@ -247,6 +252,9 @@ export function DataAdmin() {
         </div>
         <div className="small muted">{t("data.auto_manual_kept")}</div>
       </div>
+
+      {/* ---- Customer Success, copy in a GCS bucket --------------------------- */}
+      {moduleOn(modules, "customer_success") && <CsBackupAdmin canEdit={user?.role === "admin"} />}
 
       {/* ---- Confirmation --------------------------------------------------- */}
       {confirming && (

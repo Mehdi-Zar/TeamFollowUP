@@ -11,11 +11,10 @@
 import { Fragment, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../../api";
 import { useI18n } from "../../i18n";
-import { CsSettings, Dashboard, DiscountKind, HEALTHS, Project, fmtAmount, fmtDate, shownSettings } from "../../cs";
+import { BILLINGS, Billing, CsSettings, Dashboard, DiscountKind, HEALTHS, Project, fmtAmount, fmtDate, shownSettings } from "../../cs";
 import { EmptyState, ErrorBanner, Modal, Spinner, Toggle } from "../ui";
 import { Col, SortTh, TableSearch, useTableView } from "../tableView";
 import CsProjectModal, { DiscountInput } from "./CsProjectModal";
-import CsRecapModal from "./CsRecapModal";
 import ExportMenu from "../ExportMenu";
 
 type Quick = "" | "open" | "blocked" | "overdue" | "stale" | "todo" | "invoiced";
@@ -55,7 +54,7 @@ function readView(): ViewCfg {
   return DEFAULT_VIEW;
 }
 
-export default function CsProjects({ tribeId, canRun }: { tribeId: number; canRun: boolean }) {
+export default function CsProjects({ tribeId, canRun, canManage }: { tribeId: number; canRun: boolean; canManage: boolean }) {
   const { t, lang } = useI18n();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [dash, setDash] = useState<Dashboard | null>(null);
@@ -66,7 +65,13 @@ export default function CsProjects({ tribeId, canRun }: { tribeId: number; canRu
   const [creating, setCreating] = useState(false);
   // The project just created: its line is marked and a message offers to complete it.
   const [created, setCreated] = useState<{ id: number; title: string } | null>(null);
-  const [recap, setRecap] = useState(false);
+  // The project just moved to the bin: a message offers to undo.
+  const [binned, setBinned] = useState<{ id: number; title: string } | null>(null);
+  const undoDelete = async () => {
+    if (!binned) return;
+    try { await api.post(`/api/cs/trash/${binned.id}/restore`, {}); setBinned(null); load(); }
+    catch (e) { setErr(errorText(e)); }
+  };
   const [custom, setCustom] = useState(false);
   const [viewCfg, setViewCfg] = useState<ViewCfg>(readView);
   const saveView = (v: ViewCfg) => { setViewCfg(v); localStorage.setItem(VIEW_KEY, JSON.stringify(v)); };
@@ -205,7 +210,7 @@ export default function CsProjects({ tribeId, canRun }: { tribeId: number; canRu
   const ACT_W = 11;
   const totalW = PROJECT_W + ACT_W + shown.reduce((s, c) => s + COLS[c], 0);
   const w = (n: number) => ({ width: `${(100 * n) / totalW}%` });
-  const newBtn = canRun && <button className="btn-sm" onClick={() => setCreating(true)}>{t("cs.new")}</button>;
+  const newBtn = canManage && <button className="btn-sm" onClick={() => setCreating(true)}>{t("cs.new")}</button>;
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -225,10 +230,20 @@ export default function CsProjects({ tribeId, canRun }: { tribeId: number; canRu
         </div>
       )}
 
+      {binned && (
+        <div className="banner between" role="status" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <span>{t("cs.binned", { title: binned.title })}</span>
+          <span className="inline" style={{ gap: 8 }}>
+            {canManage && <button className="btn-sm" onClick={undoDelete}>{t("cs.undo")}</button>}
+            <button className="btn-ghost btn-sm" aria-label={t("action.close")} onClick={() => setBinned(null)}>×</button>
+          </span>
+        </div>
+      )}
+
       {projects.length === 0 ? (
         <div className="stack" style={{ gap: 12 }}>
           {newBtn && <div>{newBtn}</div>}
-          <EmptyState message={canRun ? t("cs.empty_run") : t("cs.empty")} />
+          <EmptyState message={canManage ? t("cs.empty_run") : t("cs.empty")} />
         </div>
       ) : (
         <div className="card stack" style={{ gap: 12 }}>
@@ -244,7 +259,6 @@ export default function CsProjects({ tribeId, canRun }: { tribeId: number; canRu
           <TableSearch view={view} id="cs-projects-search" right={
             <div className="inline" style={{ gap: 8, flexWrap: "wrap", alignItems: "center", marginLeft: "auto" }}>
               <button className="btn-ghost btn-sm" onClick={() => setCustom(true)}>{t("cs.custom.open")}</button>
-              <button className="btn-secondary btn-sm" onClick={() => setRecap(true)}>{t("cs.recap.open")}</button>
               <ExportMenu docs={["cs"]} cs={{ tribeId }} />
               {newBtn}
             </div>
@@ -314,9 +328,8 @@ export default function CsProjects({ tribeId, canRun }: { tribeId: number; canRu
         </div>
       )}
 
-      {openId !== undefined && <CsProjectModal projectId={openId} settings={ui} onClose={() => setOpenId(undefined)} onChanged={load} />}
-      {recap && <CsRecapModal tribeId={tribeId} settings={ui} projects={projects} canRun={canRun}
-                              onClose={() => setRecap(false)} onSaved={load} />}
+      {openId !== undefined && <CsProjectModal projectId={openId} settings={ui} onClose={() => setOpenId(undefined)} onChanged={load}
+                                                  onDeleted={setBinned} />}
       {creating && <CreateModal tribeId={tribeId} onClose={() => setCreating(false)}
                                 onCreated={(p) => { setCreating(false); load(); setCreated({ id: p.id, title: p.title }); }} />}
       {custom && <CustomizeModal value={viewCfg} onClose={() => setCustom(false)}
@@ -331,16 +344,23 @@ function CreateModal({ tribeId, onClose, onCreated }: { tribeId: number; onClose
   const { t } = useI18n();
   const [d, setD] = useState({ title: "", client: "", requesters: "", notes: "", planned: "", price: "" });
   const [disc, setDisc] = useState<{ value: number | null; kind: DiscountKind }>({ value: null, kind: "pct" });
+  // The billing is often not known yet when the request comes in: it is left
+  // out unless switched on, and is set later in the project's Billing step.
+  const [withBilling, setWithBilling] = useState(false);
+  const [billing, setBilling] = useState<Billing>("todo");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const dirty = Object.values(d).some((x) => x.trim());
   async function create() {
     setBusy(true); setErr(null);
+    const price = withBilling && d.price !== "" ? Number(d.price) : null;
     try {
       const p = await api.post<Project>("/api/cs/projects", {
         tribe_id: tribeId, title: d.title, client: d.client || null, requesters: d.requesters || null, notes: d.notes || null,
-        planned_delivery: d.planned || null, build_amount: d.price === "" ? null : Number(d.price),
-        discount_value: d.price === "" ? null : disc.value, discount_kind: disc.kind,
+        planned_delivery: d.planned || null,
+        ...(withBilling ? {
+          build_amount: price, discount_value: price === null ? null : disc.value, discount_kind: disc.kind, billing,
+        } : {}),
       });
       onCreated(p);
     } catch (e) { setErr(errorText(e)); setBusy(false); }
@@ -370,16 +390,38 @@ function CreateModal({ tribeId, onClose, onCreated }: { tribeId: number; onClose
             <textarea rows={4} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} />
           </label>
           <label className="cs-field">
-            <span className="cs-label">{t("cs.f.amount")}</span>
-            <input type="number" min={0} step="0.01" value={d.price} onChange={(e) => setD({ ...d, price: e.target.value })} />
-          </label>
-          <DiscountInput price={d.price === "" ? null : Number(d.price)} value={disc.value} kind={disc.kind}
-                         disabled={d.price === ""} onChange={(value, kind) => setDisc({ value, kind })} />
-          <label className="cs-field">
             <span className="cs-label">{t("cs.f.wanted")}</span>
             <input type="date" value={d.planned} onChange={(e) => setD({ ...d, planned: e.target.value })} />
           </label>
         </div>
+        <section className={`cs-optional${withBilling ? " on" : ""}`} aria-label={t("cs.billing_now")}>
+          <div className="cs-optional-head">
+            <div>
+              <div className="cs-label">{t("cs.billing_now")}</div>
+              <div className="small muted">{t(withBilling ? "cs.billing_now_on" : "cs.billing_now_off")}</div>
+            </div>
+            <Toggle checked={withBilling} onChange={setWithBilling}>
+              <span className="sr-only">{t("cs.billing_now")}</span>
+            </Toggle>
+          </div>
+          {withBilling && (
+            <div className="cs-form">
+              <label className="cs-field">
+                <span className="cs-label">{t("cs.f.amount")}</span>
+                <input type="number" min={0} step="0.01" value={d.price} autoFocus
+                       onChange={(e) => setD({ ...d, price: e.target.value })} />
+              </label>
+              <DiscountInput price={d.price === "" ? null : Number(d.price)} value={disc.value} kind={disc.kind}
+                             disabled={d.price === ""} onChange={(value, kind) => setDisc({ value, kind })} />
+              <label className="cs-field">
+                <span className="cs-label">{t("cs.f.billing")}</span>
+                <select value={billing} onChange={(e) => setBilling(e.target.value as Billing)}>
+                  {BILLINGS.map((b) => <option key={b} value={b}>{t(`cs.bill.${b}`)}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+        </section>
       </div>
     </Modal>
   );

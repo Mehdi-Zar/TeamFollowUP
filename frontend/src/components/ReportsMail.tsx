@@ -8,6 +8,10 @@
 //     (anyone holding the "report" tab) those of their own tribe.
 //   * Change alerts: the change notices (admin only).
 //
+// A tribe's diffusion sends the weekly report or, with the Customer Success
+// module on, the Customer Success recap (app/csrecap.py): the tribe's CS leaders
+// in "To", an opening text and the stages of the projects it takes, no attachment.
+//
 // The server computes who receives which mail (app/mailplan.py) from the
 // settings being edited, so the list and the preview follow every click before
 // saving. A real mail (test, send now) goes from what is saved.
@@ -25,23 +29,27 @@ export const WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DOC_TYPES = ["weekly", "dashboard", "roadmap", "dependencies"] as const;
 
 type Recipient = { email: string; name: string; line: string; role: "to" | "cc" };
-type PlanMail = { key: string; kind: "tribe" | "squad" | "all"; label: string; squad_id: number | null;
+type PlanMail = { key: string; kind: "tribe" | "squad" | "all" | "cs"; label: string; squad_id: number | null;
                   docs: string[]; recipients: Recipient[]; missing: { name: string; line: string }[] };
 type Copy = { type: "persona" | "user" | "email"; value: any; content: "tribe" | "squads"; squad_ids: number[] };
 type LastSend = { at: string; trigger: string; sent: number; attempted: number; failed: string[] };
 type Diffusion = {
-  id: number | null; name: string; tribe_id: number | null; enabled: boolean; weekdays: number[]; hour: number; minute?: number;
+  id: number | null; name: string; tribe_id: number | null; content?: "report" | "cs"; enabled: boolean; weekdays: number[]; hour: number; minute?: number;
   since_days: number; only_when_changes: boolean; last_sent_day?: string; copies: Copy[];
   docs: Record<string, string[]>;
   body?: Record<string, string[]>;
   leader_tribe?: boolean; leader_squads?: boolean; squad_ids?: number[];
   copy_leader?: boolean; copy_co_leaders?: boolean; copy_contributors?: boolean;
+  cs_leaders?: boolean; cs_stages?: string[]; cs_intro?: string;
   _tribe_name?: string | null; _next?: string | null; _last?: LastSend | null; _mails?: number;
   _to?: string[]; _cc?: string[]; _missing?: string[];
 };
 type Board = { diffusions: Diffusion[]; tribes: { id: number; name: string }[]; direction: boolean; smtp: boolean };
 type Choices = { squads: { id: number; name: string }[]; users: { id: number; name: string; email: string | null }[];
-                 personas: { key: string; label: string }[]; tribe_leaders: { id: number; name: string }[] };
+                 personas: { key: string; label: string }[]; tribe_leaders: { id: number; name: string }[];
+                 cs: CsChoices | null };
+/** What a tribe's Customer Success recap offers (null when the module is off). */
+type CsChoices = { stages: { key: string; label: string }[]; default_stages: string[]; intro: string; leaders: string[] };
 type Send = { at: string; trigger: string; sent: number; attempted: number; recipients: number;
               failed: string[]; missing: string[]; error: string | null };
 
@@ -65,14 +73,15 @@ function strip(c: Diffusion): any {
 
 /** A new diffusion of a scope, as the server would create it (reportconfig.defaults). */
 function blank(tribeId: number | null): Diffusion {
-  const base: Diffusion = { id: null, name: "", tribe_id: tribeId, enabled: true, weekdays: [0], hour: 8, minute: 0,
+  const base: Diffusion = { id: null, name: "", tribe_id: tribeId, content: "report", enabled: true, weekdays: [0], hour: 8, minute: 0,
                             since_days: 7, only_when_changes: false, copies: [], docs: { all: ["weekly"] },
                             body: { all: [...BODY_BLOCKS] } };
   if (tribeId === null) return base;
   return { ...base, docs: { tribe: ["weekly"], squad: ["weekly"] },
            body: { tribe: [...BODY_BLOCKS], squad: [...BODY_BLOCKS] },
            leader_tribe: true, leader_squads: false,
-           squad_ids: [], copy_leader: true, copy_co_leaders: false, copy_contributors: false };
+           squad_ids: [], copy_leader: true, copy_co_leaders: false, copy_contributors: false,
+           cs_leaders: true, cs_stages: [], cs_intro: "" };
 }
 
 function useFmt() {
@@ -260,7 +269,8 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
         <dt>{t("mailrep.when")}</dt>
         <dd>{f.days(d.weekdays)}, {f.hour(d.hour, d.minute)}{d.only_when_changes ? ` (${t("mailrep.if_new")})` : ""}</dd>
         <dt>{t("mailrep.what")}</dt>
-        <dd>{docs.length ? docs.map((x) => t(`mailrep.doc_${x}`)).join(", ") : t("mailrep.summary_only")}</dd>
+        <dd>{d.content === "cs" ? t("mailrep.content_cs")
+          : docs.length ? docs.map((x) => t(`mailrep.doc_${x}`)).join(", ") : t("mailrep.summary_only")}</dd>
         <dt>{t("mailrep.to")}</dt>
         <dd>{d._to?.length ? names(t, d._to) : <span className="muted">{t("mailrep.nobody")}</span>}</dd>
         {(d._cc?.length ?? 0) > 0 && (<><dt>{t("mailrep.cc")}</dt><dd>{names(t, d._cc!)}</dd></>)}
@@ -387,6 +397,7 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
   const setAt = (i: number) => { setAtRaw(i); setReached((r) => Math.max(r, i)); };
   const seen = (i: number) => initial.id !== null || i < reached;
   const direction = cfg.tribe_id === null;
+  const isCs = !direction && cfg.content === "cs";
   const set = <K extends keyof Diffusion>(k: K, v: Diffusion[K]) => setCfg((p) => ({ ...p, [k]: v }));
   const draftKey = JSON.stringify(strip(cfg));
   const dirty = draftKey !== JSON.stringify(strip(initial)) || initial.id === null;
@@ -397,8 +408,13 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
     const tid = raw === "all" ? null : Number(raw);
     setChoices(null);
     setCfg((p) => ({ ...blank(tid), name: p.name, enabled: p.enabled, weekdays: p.weekdays, hour: p.hour, minute: p.minute,
-                     only_when_changes: p.only_when_changes }));
+                     only_when_changes: p.only_when_changes, content: tid === null ? "report" : p.content }));
   };
+  // A new recap starts from the tribe's opening text.
+  useEffect(() => {
+    if (choices?.cs && cfg.content === "cs" && cfg.id === null && !cfg.cs_intro) set("cs_intro", choices.cs.intro);
+  }, [choices, cfg.content]);
+  const pickContent = (c: "report" | "cs") => setCfg((p) => ({ ...p, content: c }));
 
   useEffect(() => {
     const q = cfg.tribe_id === null ? "" : `?tribe_id=${cfg.tribe_id}`;
@@ -430,18 +446,26 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
   // What each step holds, shown under it in the menu: the whole set-up at a glance.
   const people = new Set((plan ?? []).flatMap((m) => m.recipients.map((r) => r.email.toLowerCase()))).size;
   const docCount = new Set(Object.values(cfg.docs ?? {}).flat()).size;
+  const csStages = cfg.cs_stages?.length ? cfg.cs_stages : (choices?.cs?.default_stages ?? []);
   const steps: StepItem[] = [
-    { key: "scope", title: t("mailrep.step_scope"), meta: scopeName, done: seen(0) },
+    { key: "scope", title: t("mailrep.step_scope"), done: seen(0),
+      meta: isCs ? `${scopeName}, ${t("mailrep.content_cs")}` : scopeName },
     { key: "when", title: t("mailrep.step_when"), done: seen(1) && cfg.weekdays.length > 0,
       meta: cfg.enabled ? `${f.days(cfg.weekdays)}, ${f.hour(cfg.hour, cfg.minute)}` : t("mailrep.paused") },
     { key: "who", title: t("mailrep.step_who"), done: seen(2) && people > 0,
       meta: plan ? t("mailrep.n_people_mails", { p: people, n: plan.length }) : undefined },
-    { key: "body", title: t("mailrep.step_body"), done: seen(3),
-      meta: t("mailrep.n_blocks", { n: shownBody(cfg, docsKinds).length }) },
-    { key: "what", title: t("mailrep.step_what"), done: seen(4),
-      meta: docCount ? t("mailrep.n_docs", { n: docCount }) : t("mailrep.summary_short") },
+    ...(isCs ? [
+      { key: "csbody", title: t("mailrep.step_body"), done: seen(3),
+        meta: t("mailrep.n_stages", { n: csStages.length }) },
+    ] : [
+      { key: "body", title: t("mailrep.step_body"), done: seen(3),
+        meta: t("mailrep.n_blocks", { n: shownBody(cfg, docsKinds).length }) },
+      { key: "what", title: t("mailrep.step_what"), done: seen(4),
+        meta: docCount ? t("mailrep.n_docs", { n: docCount }) : t("mailrep.summary_short") },
+    ]),
   ];
-  const last = at === steps.length - 1;
+  const step = steps[Math.min(at, steps.length - 1)].key;
+  const last = at >= steps.length - 1;
   const saveBtn = (primary: boolean) => (
     <button type="button" className={primary ? "" : "btn-ghost"} onClick={save} disabled={busy}>
       {busy ? t("common.saving") : t(cfg.id === null ? "mailrep.create" : "action.save")}
@@ -463,14 +487,14 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
       {err && <ErrorBanner message={err} />}
       <div className="mr-edit">
         <StepLayout steps={steps} at={at} onGo={setAt} ariaLabel={t("mailrep.steps")}
-                    desc={t(`mailrep.desc_${steps[at].key}`)}
-                    aside={steps[at].key === "when" ? (
+                    desc={t(`mailrep.desc_${step}`)}
+                    aside={step === "when" ? (
                       <label className="switch">
                         <input type="checkbox" checked={cfg.enabled} onChange={(e) => set("enabled", e.target.checked)} />
                         <span className="track"><span className="knob" /></span>
                         <span className="small">{t(cfg.enabled ? "mailrep.active" : "mailrep.paused")}</span>
                       </label>) : undefined}>
-          {at === 0 && (<div className="mr-step-body">
+          {step === "scope" && (<div className="mr-step-body">
             {cfg.id === null ? (
               <>
                 <label htmlFor="mr-scope">{t("mailrep.scope_label")}</label>
@@ -486,12 +510,29 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
             ) : (
               <div><span className="badge badge-navy">{scopeName}</span></div>
             )}
+            {!direction && choices?.cs && (
+              <>
+                <span className="cs-label strong small">{t("mailrep.content_label")}</span>
+                <div className="mr-options" role="radiogroup" aria-label={t("mailrep.content_label")}>
+                  {(["report", "cs"] as const).map((c) => {
+                    const on = (cfg.content ?? "report") === c;
+                    return (
+                      <label key={c} className={`mr-option${on ? " on" : ""}`}>
+                        <input type="radio" name="mr-content" checked={on} onChange={() => pickContent(c)} />
+                        <span><span className="strong">{t(`mailrep.content_${c}`)}</span><br />
+                          <span className="small muted">{t(`mailrep.content_${c}_hint`)}</span></span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </>
+            )}
             <label htmlFor="mr-name">{t("mailrep.name")}</label>
             <input id="mr-name" value={cfg.name} maxLength={80} placeholder={t("mailrep.default_name")}
                    onChange={(e) => set("name", e.target.value)} />
           </div>)}
 
-          {at === 1 && (<div className="mr-step-body">
+          {step === "when" && (<div className="mr-step-body">
             <div className="mr-when">
               <div className="day-pick" role="group" aria-label={t("reporting.days")}>
                 {WEEKDAY_KEYS.map((k, i) => {
@@ -520,20 +561,45 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
             </Toggle>
           </div>)}
 
-          {at === 2 && (<div className="mr-step-body">
+          {step === "who" && (<div className="mr-step-body">
             {!choices ? <Spinner /> : direction ? (
               <Others cfg={cfg} set={set} choices={choices} direction />
+            ) : isCs ? (
+              <CsRecipients cfg={cfg} set={set} choices={choices} />
             ) : (
               <TribeRecipients cfg={cfg} set={set} choices={choices} />
             )}
           </div>)}
 
-          {at === 3 && (<div className="mr-step-body">
+          {step === "csbody" && (<div className="mr-step-body">
+            <label htmlFor="mr-cs-intro">{t("mailrep.cs_intro")}</label>
+            <textarea id="mr-cs-intro" rows={6} value={cfg.cs_intro ?? ""} placeholder={t("mailrep.cs_intro_ph")}
+                      onChange={(e) => set("cs_intro", e.target.value)} />
+            <div className="mr-group">
+              <div className="mr-group-head">
+                <span className="strong">{t("mailrep.cs_stages")}</span>
+                <span className="small muted">{t("mailrep.cs_stages_hint")}</span>
+              </div>
+              <div className="mr-chips">
+                {(choices?.cs?.stages ?? []).map((s) => {
+                  const on = csStages.includes(s.key);
+                  return (
+                    <button type="button" key={s.key} aria-pressed={on} className={`mr-chip${on ? " on" : ""}`}
+                            onClick={() => set("cs_stages", on ? csStages.filter((x) => x !== s.key) : [...csStages, s.key])}>
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>)}
+
+          {step === "body" && (<div className="mr-step-body">
             <BodyPicker blocks={shownBody(cfg, docsKinds)}
                         onChange={(b) => set("body", Object.fromEntries(docsKinds.map((k) => [k, b])))} />
           </div>)}
 
-          {at === 4 && (<div className="mr-step-body">
+          {step === "what" && (<div className="mr-step-body">
             {docsKinds.map((mk) => {
               const on: string[] = cfg.docs?.[mk] ?? [];
               const used = plan === null || mk === "all" || plan.some((m) => m.kind === mk);
@@ -694,8 +760,34 @@ function TribeRecipients({ cfg, set, choices }: { cfg: Diffusion; set: Setter; c
   );
 }
 
+/** Who receives a Customer Success recap: the tribe's CS leaders, then the others in copy. */
+function CsRecipients({ cfg, set, choices }: { cfg: Diffusion; set: Setter; choices: Choices }) {
+  const { t } = useI18n();
+  const leaders = choices.cs?.leaders ?? [];
+  return (
+    <div className="stack" style={{ gap: 14 }}>
+      <div className="mr-group">
+        <div className="mr-options">
+          <label className={`mr-option${cfg.cs_leaders ? " on" : ""}`}>
+            <input type="checkbox" checked={!!cfg.cs_leaders} onChange={(e) => set("cs_leaders", e.target.checked)} />
+            <span><span className="strong">{t("mailrep.cs_leaders")}</span><br />
+              <span className="small muted">{leaders.length ? leaders.join(", ") : t("mailrep.cs_no_leader")}</span><br />
+              <span className="small muted">{t("mailrep.cs_leaders_hint")}</span></span>
+          </label>
+        </div>
+      </div>
+      <Others cfg={cfg} set={set} choices={choices} flat />
+    </div>
+  );
+}
+
 /** The other recipients: people, personas and addresses, each with what it receives. */
-function Others({ cfg, set, choices, direction = false }: { cfg: Diffusion; set: Setter; choices: Choices; direction?: boolean }) {
+function Others({ cfg, set, choices, direction = false, flat = false }: {
+  cfg: Diffusion; set: Setter; choices: Choices; direction?: boolean;
+  /** One mail for everybody: no choice of what each one receives. */
+  flat?: boolean;
+}) {
+  const single = direction || flat;
   const { t, role: roleLabel } = useI18n();
   const copies = cfg.copies;
   const personaName = (key: string) => {
@@ -724,7 +816,7 @@ function Others({ cfg, set, choices, direction = false }: { cfg: Diffusion; set:
               <div className="mr-person-head">
                 <span className="badge badge-grey">{t(`mailrep.copy_type_${c.type}`)}</span>
                 <span className="strong mr-person-name">{copyName(c)}</span>
-                {!direction && (
+                {!single && (
                   <select className="w-auto mr-person-what" aria-label={t("mailrep.copy_gets")} value={c.content}
                           onChange={(e) => setCopy(i, { content: e.target.value as Copy["content"], squad_ids: [] })}>
                     <option value="tribe">{t("mailrep.content_tribe")}</option>
@@ -734,7 +826,7 @@ function Others({ cfg, set, choices, direction = false }: { cfg: Diffusion; set:
                 <button type="button" className="btn-ghost btn-sm" aria-label={t("action.delete")}
                         onClick={() => set("copies", copies.filter((_, j) => j !== i))}>✕</button>
               </div>
-              {!direction && c.content === "squads" && (
+              {!single && c.content === "squads" && (
                 <div className="mr-chips mr-person-squads">
                   <span className="small muted">{c.squad_ids.length ? "" : t("mailrep.all_squads")}</span>
                   {choices.squads.map((s) => {
@@ -846,7 +938,8 @@ function LivePreview({ cfg, mailKey }: { cfg: Diffusion; mailKey?: string | null
         <div><span className="muted">{t("mailrep.to")}</span> {mail.to.join(", ") || "-"}</div>
         {mail.cc.length > 0 && <div><span className="muted">{t("mailrep.cc")}</span> {mail.cc.join(", ")}</div>}
         <div><span className="muted">{t("mailrep.attached")}</span>{" "}
-          {mail.docs?.length ? mail.docs.map((d: string) => `${t(`mailrep.doc_${d}`)} (PPTX)`).join(", ") : t("mailrep.summary_only")}</div>
+          {mail.docs?.length ? mail.docs.map((d: string) => `${t(`mailrep.doc_${d}`)} (PPTX)`).join(", ")
+            : String(mail.key).endsWith(":cs") ? t("mailrep.no_attachment") : t("mailrep.summary_only")}</div>
       </div>
       <iframe title={mail.subject} srcDoc={mail.html} sandbox="" className="mr-preview" />
     </div>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Success, du projet au récapitulatif</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #F5F7FA;
+      --color-ink:     #1E293B;
+      --color-muted:   #556274;
+      --color-accent:  #175CD3;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.75rem;
+    }
+    .lead { font-size: 0.9rem; color: var(--color-muted); max-width: 60rem; margin-bottom: 1.5rem; line-height: 1.5; }
+    svg { width: 100%; min-width: 1000px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Parcours métier, swimlane</p>
+    <h1>Customer Success, du projet au récapitulatif</h1>
+    <p class="lead">La rubrique remplace OneNote pour la saisie. Un blocage ouvert remonte dans le tableau des projets ; les entrées d'historique cochées « Dans le récap » forment le mail, que l'on copie en HTML et colle dans Outlook.</p>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1000 456" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="customer-success-title customer-success-desc">
+        <title id="customer-success-title">Customer Success, du projet au récapitulatif</title>
+        <desc id="customer-success-desc">Un projet créé par le responsable CS est complété dans une fiche guidée, ses points à faire et son historique alimentent le tableau des projets, l'export et le récapitulatif collé dans Outlook.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#556274"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#175CD3"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#F5F7FA"/>
+        <line x1="40" y1="80" x2="976" y2="80" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <line x1="40" y1="176" x2="976" y2="176" stroke="rgba(30,41,59,0.12)" stroke-width="1"/>
+        <line x1="40" y1="272" x2="976" y2="272" stroke="rgba(30,41,59,0.12)" stroke-width="1"/>
+        <line x1="40" y1="368" x2="976" y2="368" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <line x1="160" y1="80" x2="160" y2="368" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+        <text x="52" y="125" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">RESPONSABLE</text>
+        <text x="52" y="137" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">CS</text>
+        <text x="52" y="221" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">CONTRIBUTEUR</text>
+        <text x="52" y="233" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">CS</text>
+        <text x="52" y="323" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">APPLICATION</text>
+        <path d="M 248 152 V 216 Q 248 224 256 224 H 340" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="476" y1="224" x2="500" y2="224" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="636" y1="224" x2="660" y2="224" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="568" y1="248" x2="568" y2="296" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="500" y1="320" x2="476" y2="320" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="728" y1="248" x2="728" y2="296" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 796 320 H 880 Q 888 320 888 312 V 152" fill="none" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <rect x="256" y="178" width="64" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="288" y="187" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">COMPLÉTER</text>
+        <rect x="576" y="266" width="80" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="616" y="275" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BLOCAGE OUVERT</text>
+        <rect x="736" y="266" width="76" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="774" y="275" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DANS LE RÉCAP</text>
+        <rect x="896" y="226" width="76" height="12" rx="2" fill="#F5F7FA"/>
+        <text x="934" y="235" fill="#175CD3" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HTML À COLLER</text>
+        <rect x="180" y="104" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="180" y="104" width="136" height="48" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="248" y="126" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Nouveau projet</text>
+        <text x="248" y="140" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">un titre suffit</text>
+        <rect x="820" y="104" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="820" y="104" width="136" height="48" rx="6" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.30)" stroke-width="1"/>
+        <text x="888" y="126" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Coller dans Outlook</text>
+        <text x="888" y="140" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">retoucher, envoyer</text>
+        <rect x="340" y="200" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="340" y="200" width="136" height="48" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="408" y="222" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Fiche guidée</text>
+        <text x="408" y="236" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">avancement, facturation</text>
+        <rect x="500" y="200" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="500" y="200" width="136" height="48" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="568" y="222" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">À faire</text>
+        <text x="568" y="236" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">risque, blocage, note</text>
+        <rect x="660" y="200" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="660" y="200" width="136" height="48" rx="6" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="728" y="222" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Historique daté</text>
+        <text x="728" y="236" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">décisions, livraisons</text>
+        <rect x="340" y="296" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="340" y="296" width="136" height="48" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <text x="408" y="318" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Export</text>
+        <text x="408" y="332" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HTML, JPG, PPTX, Slides</text>
+        <rect x="500" y="296" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="500" y="296" width="136" height="48" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <text x="568" y="318" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Tableau des projets</text>
+        <text x="568" y="332" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">bloqués en tête</text>
+        <rect x="660" y="296" width="136" height="48" rx="6" fill="#F5F7FA"/>
+        <rect x="660" y="296" width="136" height="48" rx="6" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <text x="728" y="318" fill="#1E293B" font-size="11" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Récapitulatif</text>
+        <text x="728" y="332" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Copier pour Outlook</text>
+        <line x1="40" y1="392" x2="976" y2="392" stroke="rgba(30,41,59,0.12)" stroke-width="0.8"/>
+        <text x="40" y="408" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LÉGENDE</text>
+        <rect x="40" y="424" width="16" height="12" rx="2" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+        <text x="76" y="433" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Saisie d'une personne</text>
+        <rect x="204" y="424" width="16" height="12" rx="2" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+        <text x="240" y="433" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Ce que produit l'application</text>
+        <rect x="402" y="424" width="16" height="12" rx="2" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.30)" stroke-width="1"/>
+        <text x="438" y="433" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Hors application</text>
+        <rect x="542" y="424" width="16" height="12" rx="2" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+        <text x="578" y="433" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Récap</text>
+        <line x1="630" y1="430" x2="658" y2="430" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="666" y="433" fill="#556274" font-size="9" font-family="'Geist', system-ui, sans-serif">Alimente</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

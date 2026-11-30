@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connexion SSO (OIDC, SAML) et compte de secours</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #F5F7FA;
+      --color-ink:    #1E293B;
+      --color-muted:  #556274;
+      --color-accent: #175CD3;
+      --font-sans:    'Geist', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:    'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1280px; width: 100%; }
+    /* The SVG keeps its readable width; this wrapper scrolls on narrow screens. */
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">TeamFollowUP : séquence</p>
+    <h1>Connexion SSO (OIDC, SAML) et compte de secours</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 980" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="connexion-sso-title connexion-sso-desc">
+        <title id="connexion-sso-title">Connexion SSO (OIDC, SAML) et compte de secours</title>
+        <desc id="connexion-sso-desc">Le navigateur passe par le fournisseur d'identité, TeamFollowUP échange le code, provisionne le compte puis pose un cookie de session, ou refuse en 403.</desc>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#556274"/></marker>
+  <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#175CD3"/></marker>
+  <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0E7490"/></marker>
+  <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#556274" stroke-width="1.2"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#F5F7FA"/>
+<line x1="140" y1="128" x2="140" y2="800" stroke="rgba(30,41,59,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="420" y1="128" x2="420" y2="800" stroke="rgba(30,41,59,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="860" y1="128" x2="860" y2="800" stroke="rgba(30,41,59,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="1140" y1="128" x2="1140" y2="800" stroke="rgba(30,41,59,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+<rect x="88" y="600" width="400" height="188" rx="4" fill="rgba(30,41,59,0.02)" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+<rect x="88" y="600" width="40" height="16" rx="2" fill="#F5F7FA" stroke="rgba(30,41,59,0.22)" stroke-width="1"/>
+<text x="108" y="612" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">ALT</text>
+<text x="100" y="636" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[compte actif, ou créé pending, à valider]</text>
+<line x1="96" y1="696" x2="480" y2="696" stroke="rgba(30,41,59,0.2)" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="100" y="720" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.04em">[refus : révoqué, domaine, secours, email non vérifié]</text>
+<rect x="416" y="168" width="8" height="112" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+<rect x="856" y="304" width="8" height="56" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+<rect x="416" y="384" width="8" height="392" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+<rect x="856" y="424" width="8" height="56" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+<rect x="1136" y="504" width="8" height="56" fill="rgba(30,41,59,0.06)" stroke="#556274" stroke-width="0.8"/>
+<line x1="140" y1="176" x2="416" y2="176" stroke="#0E7490" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<rect x="188" y="156" width="180" height="12" rx="2" fill="#F5F7FA"/>
+<text x="278" y="165" fill="#0E7490" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GET /API/AUTH/OIDC/LOGIN?NEXT=</text>
+<path d="M 424 208 H 448 Q 456 208 456 216 V 224 Q 456 232 448 232 H 426" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="464" y="214" width="144" height="12" rx="2" fill="#F5F7FA"/>
+<text x="470" y="223" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.08em">STATE + PKCE EN SESSION</text>
+<line x1="416" y1="272" x2="142" y2="272" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<rect x="236" y="252" width="92" height="12" rx="2" fill="#F5F7FA"/>
+<text x="282" y="261" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">302 VERS L'IDP</text>
+<line x1="140" y1="312" x2="856" y2="312" stroke="#0E7490" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<rect x="448" y="292" width="104" height="12" rx="2" fill="#F5F7FA"/>
+<text x="500" y="301" fill="#0E7490" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AUTHENTIFICATION</text>
+<line x1="856" y1="352" x2="142" y2="352" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<rect x="452" y="332" width="96" height="12" rx="2" fill="#F5F7FA"/>
+<text x="500" y="341" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">302 CODE, STATE</text>
+<line x1="140" y1="392" x2="416" y2="392" stroke="#0E7490" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<rect x="204" y="372" width="148" height="12" rx="2" fill="#F5F7FA"/>
+<text x="278" y="381" fill="#0E7490" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GET /OIDC/CALLBACK?CODE=</text>
+<line x1="424" y1="432" x2="856" y2="432" stroke="#0E7490" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<rect x="580" y="412" width="120" height="12" rx="2" fill="#F5F7FA"/>
+<text x="640" y="421" fill="#0E7490" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ÉCHANGE CODE + PKCE</text>
+<line x1="856" y1="472" x2="424" y2="472" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<rect x="584" y="452" width="116" height="12" rx="2" fill="#F5F7FA"/>
+<text x="642" y="461" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ID TOKEN, USERINFO</text>
+<line x1="424" y1="512" x2="1136" y2="512" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="728" y="492" width="104" height="12" rx="2" fill="#F5F7FA"/>
+<text x="780" y="501" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">_PROVISION (JIT)</text>
+<line x1="1136" y1="552" x2="424" y2="552" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<rect x="724" y="532" width="116" height="12" rx="2" fill="#F5F7FA"/>
+<text x="782" y="541" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">USER + AUDIT LOGIN</text>
+<line x1="416" y1="680" x2="142" y2="680" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<rect x="200" y="660" width="160" height="12" rx="2" fill="#F5F7FA"/>
+<text x="280" y="669" fill="#175CD3" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">302 NEXT + COOKIE HTTPONLY</text>
+<line x1="416" y1="760" x2="142" y2="760" stroke="#556274" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+<rect x="244" y="740" width="76" height="12" rx="2" fill="#F5F7FA"/>
+<text x="282" y="749" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">403 + MOTIF</text>
+<rect x="44" y="72" width="192" height="56" rx="6" fill="#F5F7FA"/>
+<rect x="44" y="72" width="192" height="56" rx="6" fill="rgba(85,98,116,0.10)" stroke="#5B6779" stroke-width="1"/>
+<rect x="52" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+<text x="66" y="87" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+<text x="140" y="101" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Navigateur</text>
+<text x="140" y="116" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SPA, page /login</text>
+<rect x="324" y="72" width="192" height="56" rx="6" fill="#F5F7FA"/>
+<rect x="324" y="72" width="192" height="56" rx="6" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+<rect x="332" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(23,92,211,0.50)" stroke-width="0.8"/>
+<text x="346" y="87" fill="#175CD3" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+<text x="420" y="101" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">TeamFollowUP</text>
+<text x="420" y="116" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">routers/auth.py</text>
+<rect x="760" y="72" width="200" height="56" rx="6" fill="#F5F7FA"/>
+<rect x="760" y="72" width="200" height="56" rx="6" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.3)" stroke-width="1"/>
+<rect x="768" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+<text x="782" y="87" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">IDP</text>
+<text x="860" y="101" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Fournisseur d'identité</text>
+<text x="860" y="116" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">OIDC (Authlib)</text>
+<rect x="1044" y="72" width="192" height="56" rx="6" fill="#F5F7FA"/>
+<rect x="1044" y="72" width="192" height="56" rx="6" fill="rgba(30,41,59,0.05)" stroke="#556274" stroke-width="1"/>
+<rect x="1052" y="78" width="20" height="12" rx="2" fill="transparent" stroke="rgba(30,41,59,0.3)" stroke-width="0.8"/>
+<text x="1062" y="87" fill="#556274" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+<text x="1140" y="101" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">PostgreSQL</text>
+<text x="1140" y="116" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">users, audit_log</text>
+<line x1="56" y1="840" x2="1224" y2="840" stroke="rgba(30,41,59,0.1)" stroke-width="0.8"/>
+<text x="56" y="860" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">À SAVOIR</text>
+<text x="56" y="884" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Callback : redirect_uri et ACS SAML se déduisent de PUBLIC_BASE_URL (ou X-Forwarded-Proto / Host) : /api/auth/oidc/callback et /api/auth/saml/acs.</text>
+<text x="56" y="904" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">SAML (python3-saml) suit le même chemin : GET /saml/login, l'IdP poste l'assertion signée sur /saml/acs, RelayState porte la page de retour, requête et assertion à usage unique.</text>
+<text x="56" y="924" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Cookie : signé (SessionMiddleware), HttpOnly, SameSite et Secure selon la config ; révoqué par la déconnexion ou un changement de rôle, de statut, de mot de passe.</text>
+<text x="56" y="944" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Compte de secours : POST /api/auth/login, mot de passe Argon2, jamais par SSO ; les échecs sont limités par IP et par compte.</text>
+
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

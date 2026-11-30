@@ -1,5 +1,58 @@
 # Changelog
 
+## 4.4.0 (2026-11-30)
+
+- **Customer Success : ne plus perdre de donnees.** (docs/38, ADR 0022)
+  - **Corbeille.** Supprimer un projet le met a la corbeille avec son journal, ses points
+    et ses contributeurs. Un bandeau propose aussitot d'annuler. Il reste 30 jours dans
+    Parametrage > Corbeille (Restaurer, Effacer definitivement), puis il est efface.
+  - **Fichier de sauvegarde.** Parametrage > Sauvegarde et restauration : Telecharger la
+    sauvegarde donne un JSON compresse de tous les projets de la tribe (corbeille
+    comprise, personnes par e-mail, somme de controle). Restaurer depuis un fichier
+    montre, projet par projet, ce qui serait fait (recreer, sortir de la corbeille,
+    remplacer, identique) et ne restaure que les projets coches. Rien d'autre ne bouge,
+    et une copie complete est prise avant d'ecraser un projet.
+  - **Copie automatique dans un bucket GCS.** Administration > Donnees > Sauvegarde
+    externe Customer Success : envoi planifie (24 h par defaut), fichier relu avant
+    l'envoi, MD5 controle apres, ecriture seule (role Storage Object Creator), rien de
+    renvoye si rien n'a change, alerte par mail apres 48 h sans succes. Authentification
+    Google sans cle par defaut, comme l'export des journaux.
+  - L'onglet Responsables redevient Parametrage : il tient aussi la corbeille et la
+    sauvegarde.
+  - Migration 0056 : `cs_projects.uid`, `deleted_at`, `deleted_by_user_id`.
+- **Customer Success : contributeurs de la tribe.** Un responsable CS designe d'autres
+  responsables CS ou des **contributeurs CS** (Parametrage > Responsables et
+  contributeurs, colonne Role CS). Un contributeur CS cree, modifie et supprime tous les
+  projets de la tribe et les restaure depuis la corbeille ; les etapes, les
+  designations, la sauvegarde et l'effacement definitif restent aux responsables.
+  Migration 0057 : `cs_leaders.kind`.
+- **Customer Success : la facturation n'est plus demandee a la creation.** Nouveau projet
+  propose un encart Renseigner la facturation, desactive par defaut ; active, il ouvre
+  le prix, la remise et l'etat de la facturation.
+- **Le recap Customer Success devient une diffusion.** Le bouton Recap a envoyer de
+  l'onglet Projets est retire. Administration > Rapports par mail : une diffusion de
+  tribe envoie au choix le rapport hebdomadaire ou le Recap Customer Success (responsables
+  CS en destinataires, autres destinataires en copie, texte d'introduction, etapes des
+  projets repris), avec le meme calendrier, apercu, test, envoi immediat et historique.
+  « Nouveau » marque ce qui est arrive depuis le dernier envoi planifie. Routes
+  `/api/cs/recap.html` et `/api/cs/recap/mark` retirees.
+- **OTD : la livraison se declare avec sa date.** (docs/36)
+  - Chaque ligne d'OTD (saisie et Mes squads) a un bouton Livraison : Livre le JJ/MM/AAAA,
+    Non livre, ou rien (statut calcule a partir des jalons), avec un commentaire. La date
+    decide du statut au jour pres : au plus tard a la date d'engagement, Livre ; apres,
+    Livre en retard. Le statut suit si la date d'engagement bouge. Un OTD sans jalon se
+    livre aussi. Quand tous les jalons lies sont termines, la date du dernier est proposee.
+  - Le bloc Statut declare (presente comme une reprise d'historique) devient ce bloc
+    Livraison. Les anciennes declarations datees sont recalculees a partir de leur date.
+  - OTD management : les personnes qui font le reporting d'une squad concernee (leader,
+    co-leaders, contributeurs) declarent sa livraison, et choisissent les jalons de leur
+    squad qui le tiennent quand il est pose sur elle. Titre, date d'engagement et
+    annulation restent au tribe leader. Nouvelle route `PUT /api/otds/{id}/delivery` ;
+    `PUT /api/otds/{id}/jalons` accepte `squad_id` pour ne remplacer que la part de cette
+    squad.
+  - Corrige : enregistrer la fenetre d'un OTD management depuis une squad detachait les
+    jalons des autres squads.
+
 ## 4.3.0 (2026-11-27)
 
 - **Customer Success, plus simple et plus propre.**

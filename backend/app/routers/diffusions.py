@@ -35,6 +35,11 @@ def _scope(db: Session, user: User, tribe_id: int | None) -> int | None:
     return tribe_id
 
 
+def _cs_on(db: Session) -> bool:
+    from ..modulesconfig import get_modules, is_active
+    return is_active(get_modules(db), "customer_success")
+
+
 def _own(db: Session, user: User, diffusion_id: int) -> dict:
     from ..reportconfig import get_diffusion
     cfg = get_diffusion(db, diffusion_id)
@@ -53,9 +58,11 @@ def _clean_payload(db: Session, tid: int | None, payload: dict | None) -> dict:
                if k not in BOOKKEEPING and k != "tribe_id" and not k.startswith("_")}
     if tid is None:
         for k in ("leader_tribe", "leader_squads", "squad_ids", "copy_leader", "copy_co_leaders",
-                  "copy_contributors"):
+                  "copy_contributors", "content", "cs_leaders", "cs_stages", "cs_intro"):
             payload.pop(k, None)
         return payload
+    if payload.get("content") == "cs" and not _cs_on(db):
+        raise HTTPException(status_code=400, detail="Le module Customer Success est désactivé")
     own = set(db.scalars(select(Squad.id).where(Squad.tribe_id == tid)).all())
     people = set(db.scalars(select(User.id).where(User.tribe_id == tid)).all())
 
@@ -150,7 +157,9 @@ def choices(tribe_id: int | None = Query(default=None), db: Session = Depends(ge
             user: User = Depends(get_current_user)):
     """GET /api/admin/diffusions/choices: what the editor offers to pick for a
     scope: its squads and tribe leaders, the people one can name (of the tribe,
-    or every active account for the Direction) and the personas."""
+    or every active account for the Direction) and the personas. For a tribe
+    with the Customer Success module on, ``cs`` holds what its recap offers: the
+    stages, those taken by default, the CS leaders and the tribe's opening text."""
     from ..mailplan import tribe_leaders
     from ..personasconfig import get_personas
     tid = _scope(db, user, tribe_id)
@@ -165,7 +174,21 @@ def choices(tribe_id: int | None = Query(default=None), db: Session = Depends(ge
         "personas": [{"key": p["key"], "label": p.get("label") or p["key"]} for p in get_personas(db)],
         "tribe_leaders": [{"id": u.id, "name": u.display_name, "email": u.email}
                           for u in (tribe_leaders(db, tid) if tid is not None else [])],
+        "cs": _cs_choices(db, tid) if tid is not None and _cs_on(db) else None,
     }
+
+
+def _cs_choices(db: Session, tid: int) -> dict:
+    from .. import csconfig
+    from ..csaccess import LEADER, leaders_of
+    from ..csrecap import default_stages
+    from ..generalconfig import get_general
+    from ..reportcommon import _lang
+    cfg = csconfig.get(db, tid)
+    lang = _lang(get_general(db).get("default_lang"))
+    return {"stages": [{"key": s["key"], "label": csconfig.stage_label(s, lang)} for s in cfg["stages"]],
+            "default_stages": default_stages(db, tid), "intro": cfg["recap_intro"],
+            "leaders": [l["display_name"] for l in leaders_of(db, tid) if l["active"] and l["kind"] == LEADER]}
 
 
 @router.post("")

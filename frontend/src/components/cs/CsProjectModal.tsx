@@ -18,8 +18,10 @@ import { StepLayout } from "../StepLayout";
 
 type StepKey = "project" | "follow" | "billing" | "track";
 
-export default function CsProjectModal({ projectId, settings, onClose, onChanged }: {
+export default function CsProjectModal({ projectId, settings, onClose, onChanged, onDeleted }: {
   projectId: number; settings: CsSettings; onClose: () => void; onChanged: () => void;
+  /** Called once the project is in the bin, so the list can offer to undo. */
+  onDeleted?: (p: { id: number; title: string }) => void;
 }) {
   const { t, lang } = useI18n();
   const id = projectId;
@@ -77,7 +79,7 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
     if (await flush()) onClose();
   }
   async function del() {
-    try { await api.del(`/api/cs/projects/${id}`); onChanged(); onClose(); }
+    try { await api.del(`/api/cs/projects/${id}`); onChanged(); onDeleted?.({ id, title: p?.title ?? "" }); onClose(); }
     catch (e) { setErr(errorText(e)); setConfirmDel(false); }
   }
 
@@ -127,7 +129,7 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
             </div>
           ) : (
             <span className="inline" style={{ gap: 12 }}>
-              {p.can_run && (
+              {p.can_manage && (
                 <button className="btn-ghost btn-sm sq-danger" onClick={() => setConfirmDel(true)}>{t("cs.delete")}</button>
               )}
               <span className="small muted">{ro ? t("cs.read_only") : busy ? t("common.saving") : t("cs.wiz.autosave")}</span>

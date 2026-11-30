@@ -218,6 +218,27 @@ All documents accept `lang=fr|en` (default English). `period` is `YYYY-MM`; ever
 history, SLA average) is the report's calendar year, January to December, so the charts always start
 in January. See [15](15-steerco.md).
 
+### cs (`/api/cs`) - module `customer_success` (off by default)
+See [37](37-customer-success.md). Bin and backups ([38](38-sauvegarde-customer-success.md),
+[ADR 0022](adr/0022-customer-success-backups.md)), CS leaders of the tribe only:
+`DELETE /projects/{id}` moves the project to the bin; `GET /trash?tribe_id=`;
+`POST /trash/{id}/restore`; `DELETE /trash/{id}` (erase for good).
+`GET /backup.json.gz?tribe_id=` (the tribe's backup file, bin included);
+`POST /backup/preview?tribe_id=` (multipart `file`: what an import would do, writes nothing);
+`POST /backup/restore?tribe_id=` (multipart `file`, `uids` comma-separated, `confirm=true`; a data
+snapshot is taken first when a project is overwritten). All audited.
+CS contributors of the tribe (designation `kind: "editor"`) also create, update and delete
+projects and list and restore the bin. `POST /leaders` takes `kind` (`leader` default, or
+`editor`) and is open to the administrator, the tribe leader and the CS leaders.
+The recap mail is a diffusion (`content: "cs"`, see admin below); `GET /recap.html` and
+`POST /recap/mark` are removed.
+
+### admin cs-backup (`/api/admin/cs-backup`) - tab `data`
+The Customer Success copy to a GCS bucket ([38](38-sauvegarde-customer-success.md)).
+`GET /config` (secrets masked), `PUT /config` (administrator only); `GET /status` (last runs, late
+or not, what the file holds now); `POST /run` (send now); `GET /download` (every tribe,
+administrator only). Audited.
+
 ### admin (`/api/admin`) - `require_admin` (users also tribe_leader)
 Users: `GET/POST /users`, `PUT/DELETE /users/{id}`; Settings: `GET/PUT /settings`; Auth config:
 `GET/PUT /auth-config`, `POST /auth-config/test` (probe the IdP: body `{provider: "oidc"|"saml",
@@ -225,7 +246,10 @@ config?: {...}}`; `config` layers unsaved form values over the stored ones so a 
 before it is committed, returns `{ok, checks[], hint}`, read-only);
 Modules: `GET/PUT /modules-config`; **Personas: `GET/PUT /personas`**;
 SMTP: `GET/PUT /smtp-config`, `POST /smtp-config/test`; Diffusions (admin, ou tribe leader pour sa tribe):
-`GET/POST /diffusions`, `GET /diffusions/choices`, `POST /diffusions/plan` et `/diffusions/preview` (sur les
+`GET/POST /diffusions` (a tribe's diffusion takes `content`: `report` or `cs`, the Customer
+Success recap, with `cs_leaders`, `cs_stages`, `cs_intro`), `GET /diffusions/choices` (with `cs`:
+the recap's stages, default stages, CS leaders and opening text, null when the module is off),
+`POST /diffusions/plan` et `/diffusions/preview` (sur les
 reglages en cours, sans ecrire), `GET/PUT/DELETE /diffusions/{id}`, `GET /diffusions/{id}/history`,
 `POST /diffusions/{id}/test` et `/send-now` ([30](30-rapports-notifications-et-droits.md));
 `POST /report-config/send-squad-leaders`; Log export: `GET/PUT /log-export-config`,

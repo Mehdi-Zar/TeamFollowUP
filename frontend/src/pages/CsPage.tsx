@@ -3,7 +3,8 @@
 //
 //   Projets       the dashboard (figures and badges), then one card per project,
 //                 grouped Blocked / In progress / Delivered; a card opens the
-//                 project in a window of the app. The recap mail is built from here.
+//                 project in a window of the app. The recap mail is a diffusion of
+//                 Administration > Reports by email.
 //   Parametrage   the CS leaders, the stages and the thresholds.
 //
 // A CS leader (the tribe leader by default, the designated users, the
@@ -33,16 +34,16 @@ export default function CsPage() {
 
   const tabs = useMemo(() => {
     const out: { key: Tab; label: string }[] = [];
-    if (cs.read || cs.run || cs.contribute) out.push({ key: "projects", label: t("cs.tab.projects") });
-    if (cs.run || cs.designate_tribe_ids.length) out.push({ key: "settings", label: t("cs.tab.settings") });
+    if (cs.read || cs.run || cs.manage || cs.contribute) out.push({ key: "projects", label: t("cs.tab.projects") });
+    if (cs.run || cs.manage || cs.designate_tribe_ids.length) out.push({ key: "settings", label: t("cs.tab.settings") });
     return out;
   }, [cs, t]);
   const asked = params.get("tab") as Tab | null;
   const tab: Tab | undefined = tabs.find((x) => x.key === asked)?.key ?? tabs[0]?.key;
 
   const scopeIds = tab === "projects"
-    ? Array.from(new Set([...cs.read_tribe_ids, ...cs.run_tribe_ids, ...cs.contribute_tribe_ids])).sort((a, b) => a - b)
-    : Array.from(new Set([...cs.run_tribe_ids, ...cs.designate_tribe_ids])).sort((a, b) => a - b);
+    ? Array.from(new Set([...cs.read_tribe_ids, ...cs.run_tribe_ids, ...cs.manage_tribe_ids, ...cs.contribute_tribe_ids])).sort((a, b) => a - b)
+    : Array.from(new Set([...cs.run_tribe_ids, ...cs.manage_tribe_ids, ...cs.designate_tribe_ids])).sort((a, b) => a - b);
   const [tribeId, setTribeId] = useState<number | null>(() => {
     const s = Number(localStorage.getItem(TRIBE_KEY));
     return Number.isFinite(s) && s > 0 ? s : null;
@@ -67,12 +68,13 @@ export default function CsPage() {
   if (!tab) return <EmptyState message={t("cs.closed")} />;
   if (shown === null) return <EmptyState message={t("cs.no_tribe")} />;
   const runs = cs.all_tribes || cs.run_tribe_ids.includes(shown);
+  const manages = cs.all_tribes || cs.manage_tribe_ids.includes(shown);
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      {tab === "projects" && <CsProjects tribeId={shown} canRun={runs} />}
+      {tab === "projects" && <CsProjects tribeId={shown} canRun={runs} canManage={manages} />}
       {tab === "settings" && (
-        <CsSettingsTab tribeId={shown} canRun={runs}
+        <CsSettingsTab tribeId={shown} canRun={runs} canManage={manages}
                        canDesignate={cs.all_tribes || cs.designate_tribe_ids.includes(shown)} />
       )}
     </div>

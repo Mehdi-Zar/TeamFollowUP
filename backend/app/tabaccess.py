@@ -40,6 +40,7 @@ ROUTE_TABS: list[tuple[str, str]] = [
     ("/api/admin/branding", "branding"),
     ("/api/admin/pptx-template", "branding"),
     ("/api/admin/data", "data"),
+    ("/api/admin/cs-backup", "data"),
     ("/api/audit-log", "audit"),
     ("/api/tribes", "tribes"),
     ("/api/squads", "squads"),

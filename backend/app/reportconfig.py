@@ -17,6 +17,12 @@ Two scopes, same calendar fields:
     address (``copies``), each with what it gets: the tribe's document, or the
     mails of the chosen squads.
 
+A tribe's diffusion sends the weekly report (``content`` "report") or the
+Customer Success recap (``content`` "cs", app/csrecap.py): the tribe's CS leaders
+(``cs_leaders``) and the other recipients, the projects of the stages chosen
+(``cs_stages``, empty = every stage but the last), with its opening text
+(``cs_intro``). The Direction's is always the report.
+
 Who receives what is computed in app/mailplan.py. The settings of the earlier
 shapes (one schedule per tribe and one for the Direction, keys ``weekly_report``
 and ``weekly_report:tribe:<id>``) are converted once into diffusions by
@@ -34,6 +40,9 @@ COPY_TYPES = ("persona", "user", "email")
 COPY_CONTENTS = ("tribe", "squads")
 MAX_COPIES = 50
 MAX_NAME = 80
+# What a diffusion sends: the weekly report, or the Customer Success recap (a tribe's).
+CONTENTS = ("report", "cs")
+MAX_INTRO = 20000
 # The documents a mail can carry, as PowerPoint attachments: the weekly report
 # (whose summary is also the mail's body), the dashboard, the roadmap and the
 # dependencies. Chosen per kind of mail: the Direction's ("all"), a tribe's
@@ -59,6 +68,7 @@ def defaults(tribe_id: int | None) -> dict:
         "id": None,
         "name": "",
         "tribe_id": tribe_id,
+        "content": "report",
         "enabled": False,
         # Days of the week to send on (0 = Monday ... 6 = Sunday), Paris time.
         "weekdays": [0],
@@ -90,6 +100,10 @@ def defaults(tribe_id: int | None) -> dict:
             "copy_contributors": False,
             "docs": {"tribe": ["weekly"], "squad": ["weekly"]},
             "body": {"tribe": list(BODY_SECTIONS), "squad": [b for b in BODY_SECTIONS if b != "squads"]},
+            # The Customer Success recap (content "cs").
+            "cs_leaders": True,
+            "cs_stages": [],
+            "cs_intro": "",
         })
     return cfg
 
@@ -274,6 +288,11 @@ def normalize(base: dict, patch: dict | None) -> dict:
         cfg["squad_ids"] = _ints(cfg.get("squad_ids"))
         cfg["docs"] = _clean_docs(cfg.get("docs"), ("tribe", "squad"))
         cfg["body"] = _clean_body(cfg.get("body"), ("tribe", "squad"))
+        cfg["cs_leaders"] = bool(cfg.get("cs_leaders"))
+        raw = cfg.get("cs_stages")
+        cfg["cs_stages"] = list(dict.fromkeys(str(x)[:40] for x in raw if x))[:30] if isinstance(raw, list) else []
+        cfg["cs_intro"] = str(cfg.get("cs_intro") or "")[:MAX_INTRO]
+    cfg["content"] = cfg.get("content") if cfg.get("content") in CONTENTS and not direction else "report"
     return cfg
 
 

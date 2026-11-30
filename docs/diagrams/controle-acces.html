@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contrôle d'accès d'une requête API</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #F5F7FA;
+      --color-ink:    #1E293B;
+      --color-muted:  #556274;
+      --color-accent: #175CD3;
+      --font-sans:    'Geist', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:    'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1280px; width: 100%; }
+    /* The SVG keeps its readable width; this wrapper scrolls on narrow screens. */
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">TeamFollowUP : flowchart</p>
+    <h1>Contrôle d'accès d'une requête API</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 624" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="controle-acces-title controle-acces-desc">
+        <title id="controle-acces-title">Contrôle d'accès d'une requête API</title>
+        <desc id="controle-acces-desc">Une requête passe quatre barrières dans l'ordre : module actif, session et compte valides, capacité du persona, droit sur la tribe ou la squad visée ; chaque refus a son code HTTP.</desc>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#556274"/></marker>
+  <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#175CD3"/></marker>
+  <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0E7490"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#F5F7FA"/>
+<g transform="translate(0,-96)">
+<line x1="148" y1="220" x2="200" y2="220" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="148" y="200" width="52" height="12" rx="2" fill="#F5F7FA"/>
+<text x="174" y="209" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">REQUÊTE</text>
+<line x1="376" y1="220" x2="420" y2="220" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="384" y="200" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="400" y="209" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OUI</text>
+<line x1="596" y1="220" x2="640" y2="220" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="604" y="200" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="620" y="209" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OUI</text>
+<line x1="816" y1="220" x2="860" y2="220" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="824" y="200" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="840" y="209" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OUI</text>
+<line x1="1036" y1="220" x2="1088" y2="220" stroke="#175CD3" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<rect x="1048" y="200" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="1064" y="209" fill="#175CD3" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OUI</text>
+<line x1="288" y1="272" x2="288" y2="400" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="296" y="316" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="302" y="325" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">NON</text>
+<line x1="508" y1="272" x2="508" y2="400" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="516" y="316" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="522" y="325" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">NON</text>
+<path d="M 728 272 V 332 Q 728 340 736 340 H 796 Q 804 340 804 348 V 400" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="736" y="296" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="742" y="305" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">NON</text>
+<path d="M 948 272 V 332 Q 948 340 940 340 H 880 Q 872 340 872 348 V 400" fill="none" stroke="#556274" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="956" y="296" width="32" height="12" rx="2" fill="#F5F7FA"/>
+<text x="962" y="305" fill="#5B6779" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" letter-spacing="0.08em">NON</text>
+<text x="288" y="152" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">require_module</text>
+<text x="508" y="152" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">get_current_user</text>
+<text x="728" y="152" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">require_capability</text>
+<text x="948" y="152" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">assert_can_edit_squad</text>
+<rect x="28" y="196" width="120" height="48" rx="20" fill="#F5F7FA"/>
+<rect x="28" y="196" width="120" height="48" rx="20" fill="rgba(85,98,116,0.10)" stroke="#5B6779" stroke-width="1"/>
+<text x="88" y="218" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Requête</text>
+<text x="88" y="232" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/api/...</text>
+<polygon points="288,168 376,220 288,272 200,220" fill="#F5F7FA"/>
+<polygon points="288,168 376,220 288,272 200,220" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+<text x="288" y="224" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Module actif ?</text>
+<polygon points="508,168 596,220 508,272 420,220" fill="#F5F7FA"/>
+<polygon points="508,168 596,220 508,272 420,220" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+<text x="508" y="224" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Session valide ?</text>
+<polygon points="728,168 816,220 728,272 640,220" fill="#F5F7FA"/>
+<polygon points="728,168 816,220 728,272 640,220" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+<text x="728" y="224" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Capacité du persona ?</text>
+<polygon points="948,168 1036,220 948,272 860,220" fill="#F5F7FA"/>
+<polygon points="948,168 1036,220 948,272 860,220" fill="#ffffff" stroke="#1E293B" stroke-width="1"/>
+<text x="948" y="224" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Droit sur l'objet ?</text>
+<rect x="1088" y="192" width="160" height="56" rx="20" fill="#F5F7FA"/>
+<rect x="1088" y="192" width="160" height="56" rx="20" fill="rgba(23,92,211,0.08)" stroke="#175CD3" stroke-width="1"/>
+<text x="1168" y="217" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Route exécutée</text>
+<text x="1168" y="232" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lecture limitée à la tribe</text>
+<rect x="200" y="400" width="176" height="56" rx="20" fill="#F5F7FA"/>
+<rect x="200" y="400" width="176" height="56" rx="20" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.3)" stroke-width="1"/>
+<text x="288" y="425" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">404</text>
+<text x="288" y="440" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Service désactivé</text>
+<rect x="420" y="400" width="176" height="56" rx="20" fill="#F5F7FA"/>
+<rect x="420" y="400" width="176" height="56" rx="20" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.3)" stroke-width="1"/>
+<text x="508" y="425" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">401 ou 403</text>
+<text x="508" y="440" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">session, compte pending</text>
+<rect x="738" y="400" width="200" height="56" rx="20" fill="#F5F7FA"/>
+<rect x="738" y="400" width="200" height="56" rx="20" fill="rgba(30,41,59,0.03)" stroke="rgba(30,41,59,0.3)" stroke-width="1"/>
+<text x="838" y="425" fill="#1E293B" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">403</text>
+<text x="838" y="440" fill="#556274" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Accès non autorisé</text>
+<line x1="56" y1="520" x2="1224" y2="520" stroke="rgba(30,41,59,0.1)" stroke-width="0.8"/>
+<text x="56" y="540" fill="#556274" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">À SAVOIR</text>
+<text x="56" y="564" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Session valide : cookie signé, version de session à jour, pas d'inactivité trop longue (401) ; compte pending ou disabled : 403 access_pending, access_disabled.</text>
+<text x="56" y="584" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Admin : toutes les capacités, toujours. Un module coupé répond 404 à tout le monde, admin compris, comme une route qui n'existe pas.</text>
+<text x="56" y="604" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Diriger une squad ou y contribuer ouvre reporting (et Mes squads pour un leader) quel que soit le persona ; le droit sur l'objet suit la tribe et la squad.</text>
+<text x="56" y="624" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Clé d'API (Authorization: Bearer) : le scope de la clé remplace la capacité, les personas ne s'appliquent pas. « Voir en tant que » : toute écriture refusée (403).</text>
+<text x="56" y="644" fill="#1E293B" font-size="11" font-family="'Geist', system-ui, sans-serif">Le frontend masque les menus avec les mêmes capacités ; seul le serveur fait foi (deps.py, personasconfig.can).</text>
+</g>
+
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

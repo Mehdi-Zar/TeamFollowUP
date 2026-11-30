@@ -29,6 +29,7 @@ Risks, Future Evolution**.
 | [0019](0019-steerco-contributors.md) | Des contributeurs Steerco, plateforme par plateforme | Accepted |
 | [0020](0020-customer-success-module.md) | Customer Success, un module à part pour suivre les projets livrés | Accepted |
 | [0021](0021-remote-work-is-not-an-absence.md) | Le télétravail n'est pas une absence : une vue « Sur site / À distance » | Accepted |
+| [0022](0022-customer-success-backups.md) | Customer Success : corbeille, fichier restaurable projet par projet, copie GCS en écriture seule | Accepted |
 
 ## Dependency map
 
