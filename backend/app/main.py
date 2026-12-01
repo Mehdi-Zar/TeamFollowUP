@@ -48,6 +48,7 @@ from .routers import (
     steerco,
     cs,
     csbackup,
+    csfinance,
     tribes,
 )
 
@@ -167,7 +168,7 @@ errors.install(app)
 
 for r in (auth, tribes, squads, dashboard, org, orgexport, roadmap, roadmapview, kpis,
           members, snapshots, feed, notifications, admin, diffusions, audit, reports,
-          initiatives, otds, access, leaves, presence, committees, steerco, cs, csbackup, data, directory, scim, exports):
+          initiatives, otds, access, leaves, presence, committees, steerco, cs, csfinance, csbackup, data, directory, scim, exports):
     app.include_router(r.router)
 # SCIM answers its errors in its own format (application/scim+json).
 scim.install(app)

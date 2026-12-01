@@ -232,6 +232,16 @@ projects and list and restore the bin. `POST /leaders` takes `kind` (`leader` de
 `editor`) and is open to the administrator, the tribe leader and the CS leaders.
 The recap mail is a diffusion (`content: "cs"`, see admin below); `GET /recap.html` and
 `POST /recap/mark` are removed.
+Finances (CS leaders only, every change audited, ADR 0023): `GET/PUT /projects/{id}/finance`
+(schedule, expenses, days, cost and margin; PUT takes `days_estimated`, `days_spent`),
+`POST /projects/{id}/lines` (an instalment: `kind` build/run, `label`, `amount`, `planned_on`,
+`status`, `invoice_ref`), `POST /projects/{id}/lines/run` (`amount`, `start` YYYY-MM, `months`),
+`PUT/DELETE /lines/{id}`, `POST /projects/{id}/expenses`, `PUT/DELETE /expenses/{id}`,
+`GET /finance?tribe_id=&year=` (the year: figures, to invoice, unpaid, months, projects),
+`PUT /finance/settings?tribe_id=` (`day_rate`, `margin_target`, `year`, `revenue_target`,
+`expense_budget`), `GET /finance.xlsx?tribe_id=&year=&lang=`. A project carries `lines_count`;
+with more than one instalment its `billing` follows the schedule and `PUT /projects/{id}`
+refuses another one (400).
 
 ### admin cs-backup (`/api/admin/cs-backup`) - tab `data`
 The Customer Success copy to a GCS bucket ([38](38-sauvegarde-customer-success.md)).

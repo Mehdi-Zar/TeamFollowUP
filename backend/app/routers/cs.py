@@ -150,6 +150,25 @@ def _apply(db: Session, p: CsProject, payload: dict, cfg: dict) -> None:
         p.notes = (str(payload.get("notes") or "").strip()[:20000]) or None
 
 
+def _schedule(p: CsProject, payload: dict, old_net: Decimal | None) -> None:
+    """The billing schedule follows the card (app/csfinance.py): a price gets its
+    default instalment, which follows a new price; the billing status chosen on
+    the card goes to the only instalment. With several, the status is the
+    schedule's (Finances), and the card cannot set another one."""
+    from .. import csfinance as fin
+    asked = payload.get("billing") if "billing" in payload else None
+    fin.sync_build(p, old_net, asked or p.billing, _today())
+    if asked:
+        lines = p.billing_lines
+        if len(lines) == 1:
+            if lines[0].status != asked:
+                fin.set_status(lines[0], asked, _today())
+        elif len(lines) > 1 and asked != fin.derived_billing(p):
+            raise HTTPException(status_code=400,
+                                detail="Facturation en plusieurs échéances : changez le statut dans l'échéancier")
+    p.billing = fin.derived_billing(p) or p.billing
+
+
 # --------------------------------------------------------------------------
 # Computed facts and serialization
 # --------------------------------------------------------------------------
@@ -220,6 +239,9 @@ def _project_out(db: Session, user: User, p: CsProject, cfg: dict, full: bool = 
         "discount_kind": p.discount_kind,
         "net_amount": float(p.net_amount) if p.net_amount is not None else None,
         "billing": p.billing, "cost_code": p.cost_code,
+        # How many instalments: with more than one, the card's billing status is
+        # read only (the schedule, in Finances, sets it).
+        "lines_count": len(p.billing_lines),
         "links": p.links or [], "notes": p.notes,
         "updated_at": p.updated_at.isoformat() if p.updated_at else None,
         "can_edit": acc.can_edit(db, user, p),
@@ -468,9 +490,10 @@ def dashboard(tribe_id: int | None = Query(None), db: Session = Depends(get_db),
         "delivered_year": sum(1 for p, _ in rows if p.actual_delivery and p.actual_delivery.year == year),
         "year": year,
         # The money, by where its billing stands (any stage: a delivered project can
-        # still be waiting for its invoice or its payment).
-        # The net price, after the discount: what is actually invoiced.
-        **{f"{b}_total": float(sum((p.net_amount or 0) for p, _ in rows if p.billing == b)) for b in BILLING},
+        # still be waiting for its invoice or its payment): the instalments of the
+        # schedule, build and run (app/csfinance.py).
+        **{f"{b}_total": float(sum((Decimal(str(l.amount)) for p, _ in rows for l in p.billing_lines
+                                    if l.status == b), Decimal("0"))) for b in BILLING},
         "overdue_items": sum(f["overdue_items"] for _, f in rows),
         "overdue_projects": sum(1 for _, f in rows if f["overdue_items"]),
         "stale": sum(1 for _, f in rows if f["stale"]),
@@ -490,8 +513,9 @@ def create_project(payload: dict = Body(...), tribe_id: int | None = Query(None)
         raise HTTPException(status_code=400, detail="Le projet doit avoir un titre")
     p = CsProject(tribe_id=tid, title="", stage=cfg["stages"][0]["key"],
                   links=[], created_by_user_id=user.id, created_at=_now(),
-                  updated_at=_now())
+                  updated_at=_now(), billing="todo", discount_kind="pct")
     _apply(db, p, payload, cfg)
+    _schedule(p, payload, None)
     db.add(p)
     db.flush()
     if "contributor_user_ids" in payload:
@@ -518,7 +542,9 @@ def update_project(project_id: int, payload: dict = Body(...), db: Session = Dep
     contributors' alone."""
     p = _editable(db, user, project_id)
     cfg = csconfig.get(db, p.tribe_id)
+    old_net = p.net_amount
     _apply(db, p, payload, cfg)
+    _schedule(p, payload, old_net)
     if "contributor_user_ids" in payload:
         acc.ensure_manages(db, user, p.tribe_id)
         _set_contributors(db, user, p, payload.get("contributor_user_ids"))

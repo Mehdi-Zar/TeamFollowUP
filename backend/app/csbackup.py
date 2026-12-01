@@ -31,10 +31,13 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from . import csconfig
-from .models import CsContributor, CsItem, CsJournalEntry, CsLeader, CsProject, Tribe, User
+from .models import (AppSetting, CsBillingLine, CsContributor, CsExpense, CsItem, CsJournalEntry, CsLeader,
+                     CsProject, Tribe, User)
 
 FORMAT = "teamfollowup.customer-success"
-SCHEMA_VERSION = 1
+# 2: the finances (the schedule, the expenses, the days, the tribe's figures).
+# A version 1 file still reads: its price becomes one instalment.
+SCHEMA_VERSION = 2
 TRASH_DAYS = 30
 
 # What a file may weigh: a tribe's projects are a few hundred KB at most.
@@ -126,6 +129,14 @@ def project_doc(p: CsProject, emails: dict[int, str]) -> dict:
                    "opened_on": _iso(i.opened_on), "done": bool(i.done), "done_on": _iso(i.done_on),
                    "created_at": _iso(i.created_at)}
                   for i in sorted(p.items, key=lambda i: i.id or 0)],
+        "days_estimated": _num(p.days_estimated), "days_spent": _num(p.days_spent),
+        "billing_lines": [{"kind": l.kind, "label": l.label, "amount": _num(l.amount),
+                           "planned_on": _iso(l.planned_on), "status": l.status,
+                           "invoiced_on": _iso(l.invoiced_on), "paid_on": _iso(l.paid_on),
+                           "invoice_ref": l.invoice_ref}
+                          for l in sorted(p.billing_lines, key=lambda l: l.id or 0)],
+        "expenses": [{"label": e.label, "amount": _num(e.amount), "spent_on": _iso(e.spent_on)}
+                     for e in sorted(p.expenses, key=lambda e: e.id or 0)],
     }
 
 
@@ -158,10 +169,12 @@ def build(db: Session, tribe_ids: list[int] | None = None) -> dict:
             continue
         cfg = csconfig.get(db, t.id)
         docs = [project_doc(p, emails) for p in projects]
+        from . import csfinance
         tribes.append({
             "id": t.id, "name": t.name,
             "settings": {"stages": cfg["stages"], "stale_days": cfg["stale_days"],
                          "recap_intro": cfg["recap_intro"]},
+            "finance": csfinance.get_settings(db, t.id),
             "leaders": [{"email": emails.get(r.user_id), "excluded": bool(r.excluded),
                          "kind": r.kind or "leader"}
                         for r in leaders if emails.get(r.user_id)],
@@ -258,8 +271,8 @@ def _section(doc: dict, tribe: Tribe) -> dict:
 _NOT_COMPARED = ("id", "updated_at", "deleted_at", "deleted_by")
 
 
-def _comparable(d: dict) -> dict:
-    return {k: v for k, v in d.items() if k not in _NOT_COMPARED}
+def _comparable(d: dict, keys=None) -> dict:
+    return {k: v for k, v in d.items() if k not in _NOT_COMPARED and (keys is None or k in keys)}
 
 
 def _projects_of(section: dict) -> list[dict]:
@@ -295,8 +308,9 @@ def plan(db: Session, doc: dict, tid: int) -> dict:
         elif cur.tribe_id != tid:
             action = "conflict"
         else:
-            mine = _comparable(project_doc(cur, emails))
+            # Only what the file holds: an older file has no finances to compare.
             theirs = _comparable(d)
+            mine = _comparable(project_doc(cur, emails), set(theirs))
             changes = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
             if cur.deleted_at is not None:
                 action = "restore"
@@ -419,6 +433,9 @@ def apply(db: Session, user: User, doc: dict, tid: int, uids: list[str]) -> dict
                     it.done_on = _parse_d(i.get("done_on")) or it.done_on
                 it.created_at = _parse_dt(i.get("created_at")) or now
                 items.append(it)
+            lines = [_line(x) for x in d.get("billing_lines") or [] if isinstance(x, dict)]
+            expenses = [_expense(x) for x in d.get("expenses") or [] if isinstance(x, dict)]
+            days = {k: api._amount(d.get(k)) for k in ("days_estimated", "days_spent")}
         except HTTPException as exc:
             report["skipped"].append({"title": title, "reason": str(exc.detail)})
             continue
@@ -438,8 +455,18 @@ def apply(db: Session, user: User, doc: dict, tid: int, uids: list[str]) -> dict
         p.updated_at = now
         p.journal = entries
         p.items = items
+        p.days_estimated, p.days_spent = days["days_estimated"], days["days_spent"]
+        p.expenses = expenses
+        if "billing_lines" in d:
+            p.billing_lines = lines
+        else:
+            # A version 1 file: its price and billing status make one instalment.
+            from .csfinance import sync_build
+            p.billing_lines = []
+            sync_build(p, None, p.billing)
         _restore_contributors(db, user, p, d.get("contributors") or [], by_email, report, title)
         report[kind].append(title)
+    _restore_finance_settings(db, tid, section)
     db.flush()
     # One line per unknown person and project, not one per journal entry.
     report["warnings"] = list(dict.fromkeys(report["warnings"]))
@@ -468,3 +495,28 @@ def _restore_contributors(db: Session, user: User, p: CsProject, emails: list, b
     for uid in wanted:
         if uid not in have:
             p.contributors.append(CsContributor(user_id=uid, created_at=_now()))
+
+
+def _line(x: dict) -> CsBillingLine:
+    """One instalment of the file, checked as the API checks it."""
+    from .routers import csfinance as api
+    line = CsBillingLine()
+    api._apply_line(line, {k: x.get(k) for k in ("kind", "label", "amount", "planned_on", "status",
+                                                 "invoiced_on", "paid_on", "invoice_ref") if k in x},
+                    creating=True)
+    return line
+
+
+def _expense(x: dict) -> CsExpense:
+    from .routers import csfinance as api
+    e = CsExpense()
+    api._apply_expense(e, {k: x.get(k) for k in ("label", "amount", "spent_on") if k in x}, creating=True)
+    return e
+
+
+def _restore_finance_settings(db: Session, tid: int, section: dict) -> None:
+    """The file's day rate and yearly figures, when this tribe has none yet:
+    a restore never overwrites figures typed here since."""
+    from . import csfinance
+    if isinstance(section.get("finance"), dict) and db.get(AppSetting, csfinance._key(tid)) is None:
+        csfinance.save_settings(db, tid, csfinance.normalize(section["finance"]))

@@ -57,7 +57,8 @@ DOMAINS: dict[str, dict] = {
         "implies": [],
     },
     "customer_success": {
-        "tables": ["cs_items", "cs_journal", "cs_contributors", "cs_projects", "cs_leaders"],
+        "tables": ["cs_items", "cs_journal", "cs_contributors", "cs_billing_lines", "cs_expenses", "cs_projects",
+                   "cs_leaders"],
         "implies": [],
     },
     "committees": {"tables": ["committees"], "implies": []},

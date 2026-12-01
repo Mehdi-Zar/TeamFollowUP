@@ -21,6 +21,11 @@ from sqlalchemy.orm import Session
 from .models import CsJournalEntry, CsProject, Tribe
 
 SUBJECT = {"fr": "Customer Success, {tribe} : point du {d}", "en": "Customer Success, {tribe}: update of {d}"}
+FINANCE = {
+    "fr": "Finances {year} : facturé {invoiced}, encaissé {paid}, reste à facturer {left}",
+    "en": "Finances {year}: invoiced {invoiced}, paid {paid}, left to invoice {left}",
+}
+TARGET = {"fr": " (objectif {v})", "en": " (target {v})"}
 FOOT = {
     "fr": "Vous recevez ce mail par une diffusion de l'application (Administration, Rapports par mail).",
     "en": "You receive this mail from a diffusion of the application (Administration, Reports by email).",
@@ -78,6 +83,8 @@ def build(db: Session, cfg: dict, mail: dict, lang: str, now: datetime, baseline
     since = _since(baseline)
     intro = cfg.get("cs_intro") or ""
     html = recap_html(db, None, tid, lang, stages, intro=intro, since=since)
+    if cfg.get("cs_finance"):
+        html += finance_line(db, tid, lang, now)
     html += (f'<p style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:9pt;color:#556274">'
              f'{escape(FOOT[lang])}</p>')
     tribe = db.get(Tribe, tid)
@@ -88,6 +95,27 @@ def build(db: Session, cfg: dict, mail: dict, lang: str, now: datetime, baseline
     return {"html": html, "subject": SUBJECT[lang].format(tribe=tribe.name if tribe else "", d=day),
             "changes": {"first": since is None, "count": count},
             "sig": {"marked_at": now.astimezone(timezone.utc).isoformat()}}
+
+
+def finance_line(db: Session, tribe_id: int, lang: str, now: datetime) -> str:
+    """The year's figures in one sentence (option "cs_finance" of the diffusion)."""
+    from html import escape
+    from . import csconfig, csfinance
+    from .report import local_now
+    from .routers.cs import _amount_txt
+    from decimal import Decimal
+    today = local_now(now).date()
+    t = csfinance.overview(db, tribe_id, today.year, today,
+                           csconfig.closed_keys(csconfig.get(db, tribe_id)))["tiles"]
+
+    def money(v):
+        return _amount_txt(Decimal(str(v or 0)), lang)
+    text = FINANCE[lang].format(year=today.year, invoiced=money(t["invoiced"]), paid=money(t["paid"]),
+                                left=money((t["planned"] or 0) + (t["undated"] or 0)))
+    if t["revenue_target"]:
+        text += TARGET[lang].format(v=money(t["revenue_target"]))
+    return (f'<p style="margin:16px 0 0;font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1D2939">'
+            f'<b>{escape(text)}</b></p>')
 
 
 def mark_tribe(db: Session, tribe_id: int, now: datetime) -> None:

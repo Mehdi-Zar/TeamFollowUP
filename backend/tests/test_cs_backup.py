@@ -108,7 +108,7 @@ def test_file_is_self_describing_and_stable(client, seeded):
     login(client, "tribe@test")
     _project(client, seeded["t1"], contributor_user_ids=[seeded["member_id"]])
     doc = json.loads(gzip.decompress(_file(client, seeded["t1"])))
-    assert doc["format"] == csbackup.FORMAT and doc["schema_version"] == 1
+    assert doc["format"] == csbackup.FORMAT and doc["schema_version"] == csbackup.SCHEMA_VERSION
     assert doc["counts"] == {"tribes": 1, "projects": 1, "in_bin": 0, "journal": 1, "items": 1}
     p = doc["tribes"][0]["projects"][0]
     assert p["build_amount"] == "1234.50" and p["contributors"] == ["member@test"]

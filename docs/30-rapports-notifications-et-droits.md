@@ -150,7 +150,9 @@ Avec le module Customer Success actif, une diffusion **de tribe** peut envoyer l
 **recap Customer Success** au lieu du rapport hebdomadaire (champ `content` : `report`
 ou `cs` ; la Direction envoie toujours le rapport). Un seul mail : les responsables CS
 de la tribe en « A » (`cs_leaders`), les autres destinataires en copie ; le contenu est
-le texte d'introduction (`cs_intro`) et les etapes des projets repris (`cs_stages`,
+le texte d'introduction (`cs_intro`), une ligne optionnelle des chiffres de l'annee
+(`cs_finance`, facture, encaisse, reste a facturer, decochee par defaut) et les etapes
+des projets repris (`cs_stages`,
 vide = toutes sauf la derniere). Pas de piece jointe. L'etape Contenu remplace les
 etapes Contenu du mail et Pieces jointes. Detail : [37](37-customer-success.md),
 section 5 ; code `app/csrecap.py`.

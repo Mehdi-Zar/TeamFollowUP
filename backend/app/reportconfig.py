@@ -104,6 +104,8 @@ def defaults(tribe_id: int | None) -> dict:
             "cs_leaders": True,
             "cs_stages": [],
             "cs_intro": "",
+            # A line of the year's figures (invoiced, paid, to invoice) under the recap.
+            "cs_finance": False,
         })
     return cfg
 
@@ -292,6 +294,7 @@ def normalize(base: dict, patch: dict | None) -> dict:
         raw = cfg.get("cs_stages")
         cfg["cs_stages"] = list(dict.fromkeys(str(x)[:40] for x in raw if x))[:30] if isinstance(raw, list) else []
         cfg["cs_intro"] = str(cfg.get("cs_intro") or "")[:MAX_INTRO]
+        cfg["cs_finance"] = bool(cfg.get("cs_finance"))
     cfg["content"] = cfg.get("content") if cfg.get("content") in CONTENTS and not direction else "report"
     return cfg
 

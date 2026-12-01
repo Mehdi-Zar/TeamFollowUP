@@ -43,6 +43,9 @@ export type Project = {
   build_amount: number | null; billing: Billing; cost_code: string | null;
   /** A discount on the price, in percent or in euros; net_amount is the price after it. */
   discount_value: number | null; discount_kind: DiscountKind; net_amount: number | null;
+  /** How many instalments the schedule holds: with more than one, the billing
+   *  status is the schedule's (read only on the card). */
+  lines_count: number;
   links: Link[]; notes: string | null; updated_at: string | null;
   can_edit: boolean; can_run: boolean;
   /** A CS leader or CS contributor of the tribe: create, update, delete. */
@@ -121,3 +124,57 @@ export const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+
+// ---------------------------------------------------------------------------
+// Finances (docs/37 section 6, backend app/csfinance.py). The CS leaders only.
+// ---------------------------------------------------------------------------
+
+export type LineKind = "build" | "run";
+export type BillingLine = {
+  id: number; kind: LineKind; label: string; amount: number; planned_on: string | null;
+  status: Billing; invoiced_on: string | null; paid_on: string | null; invoice_ref: string | null;
+};
+export type Expense = { id: number; label: string; amount: number; spent_on: string | null };
+
+/** Sold, scheduled, invoiced, paid, cost and margin (one project or one line of the year). */
+export type Money = {
+  sold: number; build: number; run: number; unscheduled: number | null;
+  to_invoice: number; invoiced: number; paid: number;
+  days: number; labour: number | null; expense_total: number; cost: number;
+  margin: number | null; margin_pct: number | null; rate_missing: boolean;
+};
+
+export type ProjectFinance = Money & {
+  project_id: number; build_amount: number | null; net_amount: number | null;
+  days_estimated: number | null; days_spent: number | null;
+  day_rate: number | null; margin_target: number;
+  lines: BillingLine[]; expenses: Expense[];
+};
+
+export type FinanceSettings = {
+  day_rate: number | null; margin_target: number;
+  years: Record<string, { revenue_target: number | null; expense_budget: number | null }>;
+  revenue_target: number | null; expense_budget: number | null;
+};
+
+type Who = { project_id: number; project: string; client: string | null; cost_code: string | null };
+export type FinanceOverview = {
+  tribe_id: number; year: number; today: string; late_days: number;
+  settings: FinanceSettings;
+  tiles: {
+    landing: number; revenue_target: number | null; invoiced: number; planned: number; undated: number;
+    paid: number; pending: number; margin: number | null; margin_pct: number | null; margin_target: number;
+    expenses: number; expense_budget: number | null; rate_missing: boolean;
+  };
+  months: { month: number; invoiced: number; paid: number; planned: number; expenses: number }[];
+  to_invoice: (Who & BillingLine & { late: boolean })[];
+  unpaid: (Who & BillingLine & { days: number | null })[];
+  projects: (Money & { id: number; title: string; client: string | null; stage: string; cost_code: string | null; in_year: boolean })[];
+};
+
+/** A percentage as "12,5 %" (fr) or "12.5%" (en). */
+export function fmtPct(v: number | null | undefined, lang: string): string {
+  if (v === null || v === undefined) return "";
+  const n = new Intl.NumberFormat(lang === "en" ? "en-GB" : "fr-FR", { maximumFractionDigits: 1 }).format(v);
+  return lang === "en" ? `${n}%` : `${n} %`;
+}

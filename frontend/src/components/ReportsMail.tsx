@@ -40,7 +40,7 @@ type Diffusion = {
   body?: Record<string, string[]>;
   leader_tribe?: boolean; leader_squads?: boolean; squad_ids?: number[];
   copy_leader?: boolean; copy_co_leaders?: boolean; copy_contributors?: boolean;
-  cs_leaders?: boolean; cs_stages?: string[]; cs_intro?: string;
+  cs_leaders?: boolean; cs_stages?: string[]; cs_intro?: string; cs_finance?: boolean;
   _tribe_name?: string | null; _next?: string | null; _last?: LastSend | null; _mails?: number;
   _to?: string[]; _cc?: string[]; _missing?: string[];
 };
@@ -81,7 +81,7 @@ function blank(tribeId: number | null): Diffusion {
            body: { tribe: [...BODY_BLOCKS], squad: [...BODY_BLOCKS] },
            leader_tribe: true, leader_squads: false,
            squad_ids: [], copy_leader: true, copy_co_leaders: false, copy_contributors: false,
-           cs_leaders: true, cs_stages: [], cs_intro: "" };
+           cs_leaders: true, cs_stages: [], cs_intro: "", cs_finance: false };
 }
 
 function useFmt() {
@@ -592,6 +592,11 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
                 })}
               </div>
             </div>
+            <label className={`mr-option${cfg.cs_finance ? " on" : ""}`}>
+              <input type="checkbox" checked={!!cfg.cs_finance} onChange={(e) => set("cs_finance", e.target.checked)} />
+              <span><span className="strong">{t("mailrep.cs_finance")}</span><br />
+                <span className="small muted">{t("mailrep.cs_finance_hint")}</span></span>
+            </label>
           </div>)}
 
           {step === "body" && (<div className="mr-step-body">

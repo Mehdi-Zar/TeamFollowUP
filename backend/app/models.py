@@ -1159,6 +1159,10 @@ class CsProject(Base):
         off = price * d / 100 if self.discount_kind == "pct" else d
         return max(Decimal("0"), price - off).quantize(Decimal("0.01"))
     cost_code: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # What the project costs the team (app/csfinance.py): days planned and spent,
+    # valued at the tribe's internal day rate, plus the external expenses.
+    days_estimated: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    days_spent: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
     # uncapped | capped; the cap itself is free text (an amount, a quota).
     links: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -1183,6 +1187,52 @@ class CsProject(Base):
         back_populates="project", cascade="all, delete-orphan", order_by="CsItem.id")
     contributors: Mapped[list["CsContributor"]] = relationship(
         back_populates="project", cascade="all, delete-orphan")
+    billing_lines: Mapped[list["CsBillingLine"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan",
+        order_by="(CsBillingLine.planned_on.is_(None), CsBillingLine.planned_on, CsBillingLine.id)")
+    expenses: Mapped[list["CsExpense"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan",
+        order_by="(CsExpense.spent_on.desc(), CsExpense.id.desc())")
+
+
+class CsBillingLine(Base):
+    """One instalment of a project's billing schedule (app/csfinance.py, docs/37).
+
+    ``kind``: build (a share of the project's price) or run (a recurring monthly
+    amount). ``status``: todo (to invoice), invoiced, paid; ``invoiced_on`` and
+    ``paid_on`` say when. Internal clients: amounts excl. VAT, no tax.
+    """
+    __tablename__ = "cs_billing_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("cs_projects.id", ondelete="CASCADE"),
+                                            nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="build")
+    label: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    planned_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="todo")
+    invoiced_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    invoice_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped["CsProject"] = relationship(back_populates="billing_lines")
+
+
+class CsExpense(Base):
+    """An external expense of a project: a licence, a subcontractor, hardware."""
+    __tablename__ = "cs_expenses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("cs_projects.id", ondelete="CASCADE"),
+                                            nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(255), nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    spent_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped["CsProject"] = relationship(back_populates="expenses")
 
 
 class CsContributor(Base):

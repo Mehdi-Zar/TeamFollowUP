@@ -58,7 +58,7 @@ def _clean_payload(db: Session, tid: int | None, payload: dict | None) -> dict:
                if k not in BOOKKEEPING and k != "tribe_id" and not k.startswith("_")}
     if tid is None:
         for k in ("leader_tribe", "leader_squads", "squad_ids", "copy_leader", "copy_co_leaders",
-                  "copy_contributors", "content", "cs_leaders", "cs_stages", "cs_intro"):
+                  "copy_contributors", "content", "cs_leaders", "cs_stages", "cs_intro", "cs_finance"):
             payload.pop(k, None)
         return payload
     if payload.get("content") == "cs" and not _cs_on(db):

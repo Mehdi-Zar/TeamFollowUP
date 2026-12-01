@@ -18,6 +18,16 @@ EN: dict[str, str] = {
     # Customer Success (ADR 0020).
     "Réservé aux responsables Customer Success de cette tribe": "For this tribe's Customer Success leaders",
     "Projet introuvable": "Project not found",
+    # Customer Success finances (ADR 0023).
+    "Nombre de jours invalide": "Invalid number of days",
+    "Type d'échéance inconnu": "Unknown instalment type",
+    "Période du run invalide": "Invalid run period",
+    "Échéance introuvable": "Instalment not found",
+    "La dépense doit avoir un libellé": "The expense needs a label",
+    "Dépense introuvable": "Expense not found",
+    "Année invalide": "Invalid year",
+    "Facturation en plusieurs échéances : changez le statut dans l'échéancier":
+        "Billing in several instalments: change the status in the schedule",
     # Customer Success backups (ADR 0022).
     "Projet introuvable dans la corbeille": "Project not found in the bin",
     "Confirmation requise (confirm=true)": "Confirmation required (confirm=true)",

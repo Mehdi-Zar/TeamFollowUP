@@ -27,8 +27,8 @@ Modules). Même modèle que le Steerco (ADR 0018 et 0019).
 |---|---|
 | **Administrateur** | tout, dans toutes les tribes |
 | **Tribe leader** | responsable CS de sa tribe **par défaut** ; désigne et retire les responsables et contributeurs CS |
-| **Responsable CS désigné** (la lead CS) | tout dans la rubrique de sa tribe : projets, journal, points à suivre, étapes, corbeille, sauvegarde ; **désigne d'autres responsables CS et des contributeurs CS** de sa tribe (il ne retire pas le tribe leader) |
-| **Contributeur CS de la tribe** (désigné dans Paramétrage) | **le CRUD complet des projets de la tribe** : créer, modifier, supprimer (corbeille), restaurer depuis la corbeille, nommer les contributeurs d'un projet ; ni les étapes, ni les désignations, ni la sauvegarde, ni l'effacement définitif |
+| **Responsable CS désigné** (la lead CS) | tout dans la rubrique de sa tribe : projets, journal, points à suivre, **finances**, étapes, corbeille, sauvegarde ; **désigne d'autres responsables CS et des contributeurs CS** de sa tribe (il ne retire pas le tribe leader) |
+| **Contributeur CS de la tribe** (désigné dans Paramétrage) | **le CRUD complet des projets de la tribe** : créer, modifier, supprimer (corbeille), restaurer depuis la corbeille, nommer les contributeurs d'un projet ; ni les finances, ni les étapes, ni les désignations, ni la sauvegarde, ni l'effacement définitif |
 | **Contributeur d'un projet**, nommé sur la fiche | remplit la fiche, le journal et les points à suivre de ses projets ; ne voit ni les autres projets ni les responsables |
 | **Lecteur** (capacité `customer_success` d'une persona) | le tableau de bord et les fiches de sa tribe, en lecture |
 | Tous les autres | rien : menu absent, API en `403` |
@@ -158,7 +158,71 @@ Code : `app/csrecap.py` (le mail), `routers/cs.recap_html` (le corps), `app/mail
 (`cs_plan`). Les routes `GET /api/cs/recap.html` et `POST /api/cs/recap/mark` sont
 retirées.
 
-## 6. Reprise de l'existant
+## 6. Les finances
+
+Depuis la 4.5.0, l'onglet **Finances** pilote l'argent de l'équipe, qui vend ses
+prestations à des **clients internes** refacturés sur leur code d'imputation : montants
+HT, pas de TVA. C'est un outil de pilotage, pas une comptabilité : pas d'écriture, pas
+de facture produite, l'ERP garde ce rôle (ADR 0023).
+
+**Qui le voit.** Les responsables CS seulement (le tribe leader, les responsables
+désignés, l'administrateur). Les contributeurs CS, les contributeurs d'un projet et les
+lecteurs ne voient ni l'onglet, ni l'échéancier, ni les coûts, ni la marge ; ils
+gardent le prix, la remise, le code d'imputation et le statut de facturation de la
+fiche, comme avant.
+
+### 6.1 Un projet (étape Facturation)
+
+- **Échéancier.** Le prix net (après remise) réparti en échéances : type (Build ou Run),
+  libellé, montant, date prévue, statut (à facturer, facturé, payé), référence de la
+  facture. Passer une échéance à facturé ou payé la date du jour, sauf date saisie.
+  Fixer un prix crée une échéance par défaut, pour tout le prix ; tant qu'elle est seule,
+  à facturer et égale à l'ancien prix, elle suit le prix. Un échéancier découpé à la
+  main ne bouge plus. Un écart entre le prix et les échéances Build est signalé.
+- **Run mensuel.** Un montant par mois, à partir d'un mois, sur une durée (60 mois au
+  plus) : une échéance par mois, prévue le 1er, modifiable ensuite comme les autres.
+- **Le statut de facturation du projet suit l'échéancier** : à facturer tant qu'une
+  échéance l'est, puis facturé tant qu'une attend son paiement, puis payé. Avec une
+  seule échéance, le statut choisi sur la fiche s'y applique ; avec plusieurs, il n'est
+  plus modifiable sur la fiche.
+- **Coût.** Jours prévus et jours passés, valorisés au taux journalier interne de la
+  tribe, plus les dépenses externes (licences, sous-traitance, matériel). Un projet
+  ouvert compte au moins les jours prévus, un projet clos les jours passés.
+- **Marge** = vendu (prix net, ou les échéances Build si elles le dépassent, plus le
+  run) moins le coût. Orange sous l'objectif de marge, rouge sous zéro.
+
+### 6.2 L'année (onglet Finances)
+
+- **Quatre chiffres** : l'atterrissage de l'année (ce qui est facturé plus ce qui est
+  prévu d'ici décembre) face à l'objectif de chiffre d'affaires, le facturé, l'encaissé
+  (et ce qui attend son paiement), la marge des projets de l'année face à son objectif.
+- **À facturer ce mois-ci** : les échéances prévues d'ici la fin du mois (en retard en
+  rouge) et celles sans date, chacune marquée facturée en un clic.
+- **Facturé, non payé depuis plus de 30 jours** : les relances, chacune marquée payée en
+  un clic.
+- **Mois par mois** : facturé, encaissé, à facturer (prévu), dépenses, avec le budget de
+  dépenses de l'année.
+- **Projets** : vendu, facturé, encaissé, à facturer, coût et marge ; un projet s'ouvre
+  sur son étape Facturation.
+- **Objectifs et taux** : l'objectif de chiffre d'affaires et le budget de dépenses de
+  l'année, le taux journalier interne et l'objectif de marge
+  (`app_settings['csfin:<tribe_id>']`).
+- **Export Excel** pour la compta : l'échéancier, les dépenses, les projets et les mois.
+
+Une échéance compte dans le mois où elle est facturée (prévue, tant qu'elle est à
+facturer), son paiement dans le mois où il est encaissé, une dépense dans le mois de sa
+date.
+
+**Dans le récap par mail**, une diffusion peut ajouter une ligne des chiffres de l'année
+(facturé, encaissé, reste à facturer, objectif) : case **Ajouter les chiffres de
+l'année**, décochée par défaut, car les destinataires en copie la lisent aussi.
+
+**Reprise** : la migration 0058 donne à chaque projet qui avait un prix une échéance
+Build du prix net, avec son statut de facturation, prévue à sa date de livraison. Le
+fichier de sauvegarde (format 2) porte l'échéancier, les dépenses, les jours et les
+réglages de la tribe ; un fichier au format 1 se relit toujours.
+
+## 7. Reprise de l'existant
 
 - Saisie à l'écran (lot 1), le journal accepte des dates passées.
 - **Import Excel** (lot 2) : un classeur modèle (onglets Projets et Journal), à
@@ -166,25 +230,27 @@ retirées.
 
 Les données de démonstration du dépôt restent fictives et génériques.
 
-## 7. Découpage
+## 8. Découpage
 
 | Lot | Version | Contenu |
 |---|---|---|
 | 1 | 4.2.0 | module, désignations et droits, fiche complète (hors champs personnalisés), étapes paramétrables, journal, points à suivre, tableau de bord et tableau des projets, Copier pour Outlook |
 | 2 | 4.3.0 | Kanban, frise, champs personnalisés, import Excel, diffusions programmées et Studio |
+| 3 | 4.5.0 | finances : échéancier, run, coût et marge, budget de l'année, export Excel |
 
-## 8. Où c'est dans le code (lot 1)
+## 9. Où c'est dans le code
 
 | Quoi | Où |
 |---|---|
 | Droits (responsables, contributeurs, lecteurs) | `backend/app/csaccess.py` |
 | Étapes, seuils, texte du récap (par tribe) | `backend/app/csconfig.py`, `app_settings['cs:<tribe_id>']` |
 | Routes `/api/cs/*` et le récap HTML | `backend/app/routers/cs.py` |
-| Tables | migrations `0052_customer_success`, `0054_cs_simplify`, `0055_cs_discount` et `0056_cs_backup`, voir [03](03-data-model.md) |
+| Tables | migrations `0052_customer_success`, `0054_cs_simplify`, `0055_cs_discount`, `0056_cs_backup`, `0057_cs_designation_kind` et `0058_cs_finance`, voir [03](03-data-model.md) |
+| Finances (échéancier, coût, année, Excel) | `backend/app/csfinance.py`, `backend/app/routers/csfinance.py`, `frontend/src/components/cs/CsFinance.tsx`, `CsProjectFinance.tsx` |
 | Corbeille, fichier de sauvegarde, copie GCS | `backend/app/csbackup.py`, `backend/app/csbackupgcs.py`, voir [38](38-sauvegarde-customer-success.md) |
 | Écran | `frontend/src/pages/CsPage.tsx`, `frontend/src/components/cs/` |
 | Récap par mail (diffusion) | `backend/app/csrecap.py`, `backend/app/mailplan.py`, `frontend/src/components/ReportsMail.tsx` |
-| Tests | `backend/tests/test_cs.py`, `test_cs_roles.py`, `test_cs_recap_mail.py`, `test_cs_backup.py` |
+| Tests | `backend/tests/test_cs.py`, `test_cs_roles.py`, `test_cs_recap_mail.py`, `test_cs_backup.py`, `test_cs_finance.py` |
 
 Pour l'ouvrir : Administration > Modules > Customer Success, puis désigner la lead CS
 dans Customer Success > Paramétrage (le tribe leader l'est déjà). Le même onglet tient
@@ -195,10 +261,12 @@ La copie pour Outlook passe par une sélection du HTML rendu et non par l'API
 presse-papiers asynchrone : l'application est servie en HTTP derrière le TLS de
 l'infrastructure, et cette API n'existe que dans un contexte sécurisé.
 
-## 9. Hors périmètre (décidé)
+## 10. Hors périmètre (décidé)
 
 - fiches client ou contact (texte libre à la place), notion d'offre ;
 - registre RAID complet (impact, probabilité) : remplacé par les points à suivre ;
 - notifications et mails d'alerte : le tableau de bord suffit ;
 - pièces jointes : des liens seulement ;
-- lecture d'un mail collé par un LLM.
+- lecture d'un mail collé par un LLM ;
+- comptabilité légale (TVA, écritures, grand livre) et production des factures : l'ERP
+  s'en charge, les finances ne font que piloter (ADR 0023).

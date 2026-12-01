@@ -15,20 +15,26 @@ import {
 } from "../../cs";
 import { ErrorBanner, Modal, Spinner } from "../ui";
 import { StepLayout } from "../StepLayout";
+import CsProjectFinance from "./CsProjectFinance";
 
-type StepKey = "project" | "follow" | "billing" | "track";
+export type StepKey = "project" | "follow" | "billing" | "track";
+const STEPS: StepKey[] = ["project", "follow", "billing", "track"];
 
-export default function CsProjectModal({ projectId, settings, onClose, onChanged, onDeleted }: {
+export default function CsProjectModal({ projectId, settings, onClose, onChanged, onDeleted, initialStep }: {
   projectId: number; settings: CsSettings; onClose: () => void; onChanged: () => void;
   /** Called once the project is in the bin, so the list can offer to undo. */
   onDeleted?: (p: { id: number; title: string }) => void;
+  /** The step to open on (Finances opens a project on its Billing step). */
+  initialStep?: StepKey;
 }) {
   const { t, lang } = useI18n();
   const id = projectId;
   const [p, setP] = useState<Project | null>(null);
   const [f, setF] = useState<Project | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(() => Math.max(0, STEPS.indexOf(initialStep ?? "project")));
+  // Bumped when the card's price was saved, so the schedule below reloads.
+  const [finKey, setFinKey] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -56,7 +62,9 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
       const body = {
         title: f.title, notes: f.notes, client: f.client, requesters: f.requesters,
         stage: f.stage, health: f.health, planned_delivery: f.planned_delivery, actual_delivery: f.actual_delivery,
-        build_amount: f.build_amount, billing: f.billing, cost_code: f.cost_code,
+        build_amount: f.build_amount, cost_code: f.cost_code,
+        // Only when changed here: with a schedule, the status follows its instalments.
+        ...(p && f.billing !== p.billing ? { billing: f.billing } : {}),
         discount_value: f.discount_value, discount_kind: f.discount_kind,
         links: f.links.filter((l) => l.url.trim()),
       };
@@ -68,7 +76,7 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
     finally { setBusy(false); }
   }
 
-  const steps: StepKey[] = ["project", "follow", "billing", "track"];
+  const steps = STEPS;
   const last = steps.length - 1;
   const current = steps[Math.min(at, last)];
   async function go(i: number) {
@@ -180,8 +188,8 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
           </div>
         )}
 
-        {current === "billing" && (
-          <div className="cs-form">
+        {current === "billing" && (<div className="stack" style={{ gap: 24 }}>
+          <div className="cs-form" onBlur={() => { if (dirty) flush().then((ok) => ok && setFinKey((k) => k + 1)); }}>
             <Field label={t("cs.f.amount")}>
               <input type="number" min={0} step="0.01" value={f.build_amount ?? ""} disabled={ro}
                      onChange={(e) => set("build_amount", e.target.value === "" ? null : Number(e.target.value))} />
@@ -189,13 +197,26 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
             <DiscountInput price={f.build_amount} value={f.discount_value} kind={f.discount_kind} disabled={ro}
                            onChange={(v, k) => { set("discount_value", v); set("discount_kind", k); }} />
             {txt("cost_code", t("cs.f.cost_code"))}
-            <Field label={t("cs.f.billing")}>
-              <select value={f.billing} disabled={ro} onChange={(e) => set("billing", e.target.value as Project["billing"])}>
-                {BILLINGS.map((b) => <option key={b} value={b}>{t(`cs.bill.${b}`)}</option>)}
-              </select>
-            </Field>
+            {/* A CS leader sets the status in the schedule below; with several
+                instalments, nobody sets it on the card. */}
+            {!p.can_run && (
+              <Field label={t("cs.f.billing")} hint={p.lines_count > 1 ? t("csf.status_by_schedule") : undefined}>
+                <select value={f.billing} disabled={ro || p.lines_count > 1} onChange={(e) => set("billing", e.target.value as Project["billing"])}>
+                  {BILLINGS.map((b) => <option key={b} value={b}>{t(`cs.bill.${b}`)}</option>)}
+                </select>
+              </Field>
+            )}
           </div>
-        )}
+          {p.can_run && (
+            <CsProjectFinance key={finKey} projectId={id} onChanged={() => {
+              onChanged();
+              api.get<Project>(`/api/cs/projects/${id}`).then((next) => {
+                setP(next);
+                setF((x) => (x ? { ...x, billing: next.billing, lines_count: next.lines_count } : x));
+              }).catch(() => {});
+            }} />
+          )}
+        </div>)}
 
         {current === "track" && <TrackPart p={p} onChanged={reload} />}
       </StepLayout>

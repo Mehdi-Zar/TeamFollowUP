@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.5.0 (2026-12-01)
+
+- **Customer Success : les finances.** (docs/37 section 6, ADR 0023) Nouvel onglet
+  Finances, reserve aux responsables CS. Clients internes : montants HT, sans TVA.
+  - **Echeancier par projet** (etape Facturation) : le prix net reparti en echeances
+    Build, chacune a facturer, facturee ou payee, avec sa date et sa reference de
+    facture. Un prix cree une echeance par defaut qui le suit tant qu'elle n'est pas
+    decoupee. **Run mensuel** : une echeance par mois sur la duree choisie. Le statut de
+    facturation du projet suit l'echeancier.
+  - **Cout et marge** : jours prevus et passes au taux journalier interne de la tribe,
+    plus les depenses externes ; marge en orange sous l'objectif, en rouge sous zero.
+  - **L'annee** : atterrissage face a l'objectif de chiffre d'affaires, facture,
+    encaisse, marge ; a facturer ce mois-ci et factures non payees depuis plus de 30
+    jours, marques en un clic ; mois par mois avec le budget de depenses ; projets.
+    Objectifs et taux par tribe.
+  - **Export Excel** pour la compta (echeancier, depenses, projets, mois).
+  - Recap par mail : case Ajouter les chiffres de l'annee, decochee par defaut.
+  - Le fichier de sauvegarde passe au format 2 (echeancier, depenses, jours, reglages)
+    et relit le format 1.
+  - Migration 0058 : `cs_billing_lines`, `cs_expenses`, `cs_projects.days_estimated` et
+    `days_spent` ; chaque prix existant devient une echeance avec son statut.
+
 ## 4.4.0 (2026-11-30)
 
 - **Customer Success : ne plus perdre de donnees.** (docs/38, ADR 0022)

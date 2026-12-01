@@ -40,19 +40,23 @@ Un JSON compressé (`.json.gz`), lisible par une personne une fois décompressé
 ```json
 {
   "format": "teamfollowup.customer-success",
-  "schema_version": 1,
+  "schema_version": 2,
   "app_version": "4.4.0",
   "exported_at": "2026-11-30T02:00:00+00:00",
   "counts": {"tribes": 1, "projects": 12, "in_bin": 1, "journal": 240, "items": 35},
   "tribes": [{
     "id": 1, "name": "Cloud Platform",
     "settings": {"stages": [...], "stale_days": 14, "recap_intro": "..."},
+    "finance": {"day_rate": 600.0, "margin_target": 15.0, "years": {"2026": {...}}},
     "leaders": [{"email": "...", "excluded": false}],
     "projects": [{
       "uid": "3f0c...", "title": "...", "client": "...", "stage": "build",
       "build_amount": "12000.00", "contributors": ["prenom.nom@..."],
       "journal": [{"date": "2026-10-01", "kind": "decision", "text": "...", "created_by": "..."}],
       "items": [{"kind": "action", "label": "...", "due": "2026-12-01", "done": false}],
+      "billing_lines": [{"kind": "build", "amount": "6000.00", "status": "invoiced", "invoiced_on": "2026-10-02"}],
+      "expenses": [{"label": "Licence", "amount": "800.00", "spent_on": "2026-09-15"}],
+      "days_estimated": "12.00", "days_spent": "9.50",
       "deleted_at": null
     }]
   }],

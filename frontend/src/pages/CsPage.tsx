@@ -5,6 +5,7 @@
 //                 grouped Blocked / In progress / Delivered; a card opens the
 //                 project in a window of the app. The recap mail is a diffusion of
 //                 Administration > Reports by email.
+//   Finances      the schedule, the costs and the year's budget (CS leaders only).
 //   Parametrage   the CS leaders, the stages and the thresholds.
 //
 // A CS leader (the tribe leader by default, the designated users, the
@@ -20,8 +21,9 @@ import { useSetPageChrome } from "../components/pageChrome";
 import { EmptyState } from "../components/ui";
 import CsProjects from "../components/cs/CsProjects";
 import CsSettingsTab from "../components/cs/CsSettings";
+import CsFinance from "../components/cs/CsFinance";
 
-type Tab = "projects" | "settings";
+type Tab = "projects" | "finance" | "settings";
 const TRIBE_KEY = "cs.tribe";
 
 export default function CsPage() {
@@ -35,6 +37,8 @@ export default function CsPage() {
   const tabs = useMemo(() => {
     const out: { key: Tab; label: string }[] = [];
     if (cs.read || cs.run || cs.manage || cs.contribute) out.push({ key: "projects", label: t("cs.tab.projects") });
+    // The money: the CS leaders only (the tribe leader, the designated leaders, the administrator).
+    if (cs.run) out.push({ key: "finance", label: t("cs.tab.finance") });
     if (cs.run || cs.manage || cs.designate_tribe_ids.length) out.push({ key: "settings", label: t("cs.tab.settings") });
     return out;
   }, [cs, t]);
@@ -43,6 +47,7 @@ export default function CsPage() {
 
   const scopeIds = tab === "projects"
     ? Array.from(new Set([...cs.read_tribe_ids, ...cs.run_tribe_ids, ...cs.manage_tribe_ids, ...cs.contribute_tribe_ids])).sort((a, b) => a - b)
+    : tab === "finance" ? [...cs.run_tribe_ids].sort((a, b) => a - b)
     : Array.from(new Set([...cs.run_tribe_ids, ...cs.manage_tribe_ids, ...cs.designate_tribe_ids])).sort((a, b) => a - b);
   const [tribeId, setTribeId] = useState<number | null>(() => {
     const s = Number(localStorage.getItem(TRIBE_KEY));
@@ -73,6 +78,7 @@ export default function CsPage() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       {tab === "projects" && <CsProjects tribeId={shown} canRun={runs} canManage={manages} />}
+      {tab === "finance" && <CsFinance tribeId={shown} />}
       {tab === "settings" && (
         <CsSettingsTab tribeId={shown} canRun={runs} canManage={manages}
                        canDesignate={cs.all_tribes || cs.designate_tribe_ids.includes(shown)} />
