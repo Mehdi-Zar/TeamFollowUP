@@ -48,6 +48,7 @@ understand, run, operate and extend the product **without further explanation**.
 | 36 | [Statut des OTD : règles et cas particuliers](36-statut-des-otd.md) | Tribe leaders, squad leaders |
 | 37 | [Customer Success : suivre les projets livrés](37-customer-success.md) | Équipe CS, tribe leaders, admins |
 | 38 | [Customer Success : corbeille, sauvegarde et copie GCS](38-sauvegarde-customer-success.md) | Équipe CS, admins, infra GCP |
+| 39 | [Licence](39-licence.md) | Éditeur, admins |
 | - | [Guide des menus (captures, regenerable)](Guide-des-menus.html) | Tout le monde |
 | - | [Architecture Decision Records (ADR)](adr/README.md) | Engineers / Architects |
 

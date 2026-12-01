@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.7.0 (2026-12-01)
+
+- **Licence par tribe.** (docs/39, ADR 0024) Une licence signee fixe le nombre de tribes
+  et une date de fin, verifiee hors ligne. Au-dela du nombre, la creation d'une tribe
+  (ecran ou import) est refusee ; rien d'existant n'est coupe. A l'echeance, 30 jours de
+  grace, puis lecture seule pour tous sauf l'administrateur (lecture et exports restent
+  ouverts). Sans licence : une tribe. Administration > Maintenance > Licence pour
+  l'installer ; bandeau pour l'administrateur quand elle demande son action. Outil
+  d'emission cote editeur : `backend/scripts/licence_tool.py`. Nouvelles routes
+  `GET` et `PUT /api/admin/licence`. Application Windows `Licences TeamFollowUP.exe`
+  (projet a part, hors du depot) pour emettre, verifier et renouveler les licences.
+
 ## 4.6.0 (2026-12-01)
 
 - **Steerco : un seul endroit pour les acces.** (docs/15, ADR 0019) Parametrage >

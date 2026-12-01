@@ -15,6 +15,13 @@ has an entry, so a new message cannot be forgotten.
 import re
 
 EN: dict[str, str] = {
+    # Licence (licensing.py).
+    "Licence invalide : format non reconnu": "Invalid licence: unrecognised format",
+    "Licence invalide : signature incorrecte": "Invalid licence: wrong signature",
+    "Licence invalide : contenu illisible": "Invalid licence: unreadable content",
+    "Licence invalide : nombre de tribes manquant": "Invalid licence: number of tribes missing",
+    "Licence expirée : l'application est en lecture seule. Contactez votre administrateur.":
+        "Licence expired: the application is read-only. Contact your administrator.",
     # Customer Success (ADR 0020).
     "Réservé aux responsables Customer Success de cette tribe": "For this tribe's Customer Success leaders",
     "Projet introuvable": "Project not found",
@@ -362,6 +369,9 @@ def _label(m: re.Match) -> dict:
 
 # Messages built with values. Named groups are reused in the English template.
 PATTERNS: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"^Licence : (?P<n>\d+) tribe\(s\) au maximum\. Contactez l'éditeur pour étendre la licence\.$"),
+     "Licence: {n} tribe(s) at most. Contact the publisher to extend the licence."),
+    (re.compile(r"^Licence invalide : date « (?P<f>.+) » illisible$"), "Invalid licence: unreadable date \"{f}\""),
     (re.compile(r"^JSON illisible : (?P<err>.*)$", re.S), "Unreadable JSON: {err}"),
     (re.compile(r"^Ce fichier ne contient pas la tribe (?P<tribe>.+) \(tribes du fichier : (?P<names>.*)\)$", re.S),
      "This file does not hold the {tribe} tribe (tribes in the file: {names})"),

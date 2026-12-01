@@ -147,6 +147,11 @@ def import_org(db: Session, data: dict) -> dict:
                          + ", ".join(f"« {t} »" for t in too_long) + ".")
     tribe = db.scalar(select(Tribe).where(Tribe.name == tribe_def["name"]))
     if tribe is None:
+        from . import licensing
+        if licensing.ENFORCED:
+            lic = licensing.status(db)
+            if lic["tribes_used"] + 1 > lic["tribes_allowed"]:
+                raise ValueError(licensing.quota_message(lic["tribes_allowed"]))
         tribe = Tribe(name=tribe_def["name"], description=tribe_def.get("description"), display_order=1)
         db.add(tribe)
         db.flush()

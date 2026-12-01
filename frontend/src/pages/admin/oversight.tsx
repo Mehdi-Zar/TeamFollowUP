@@ -8,7 +8,8 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "../../api";
 import { useI18n } from "../../i18n";
-import { AuditEntry, AuditPage } from "../../types";
+import { AuditEntry, AuditPage, LicenceStatus } from "../../types";
+import { useAuth } from "../../auth";
 import { ErrorBanner, Spinner } from "../../components/ui";
 
 import { useAppRestart, useErr, useLoadState } from "./shared";
@@ -258,7 +259,67 @@ export function LogExportAdmin() {
  *  container/Kubernetes deployment the restart works by exiting the process so the
  *  orchestrator recreates it with the new config; when no supervisor is present the
  *  panel warns that the app would stay down. Admin only. */
+/** Administration > Exploitation, section Licence: what the installed licence
+ *  allows, the tribes used against it, and where to paste a new one. The real
+ *  administrator only (the routes are strict admin). */
+function LicencePanel() {
+  const { t, formatDate } = useI18n();
+  const [st, setSt] = useState<LicenceStatus | null>(null);
+  const [tok, setTok] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    api.get<LicenceStatus>("/api/admin/licence").then(setSt).catch((e) => setErr(errorText(e)));
+  }, []);
+
+  async function install() {
+    setBusy(true); setErr(null); setDone(false);
+    try { setSt(await api.put<LicenceStatus>("/api/admin/licence", { token: tok.trim() })); setTok(""); setDone(true); }
+    catch (e) { setErr(errorText(e)); }
+    finally { setBusy(false); }
+  }
+
+  if (!st) return err ? <ErrorBanner message={err} /> : null;
+  const tone = st.state === "expired" ? "badge-red"
+    : st.state === "grace" || st.state === "expiring" || st.state === "none" ? "badge-orange" : "badge-green";
+  const rows: Array<[string, string]> = [
+    [t("licence.field.customer"), st.customer ?? "-"],
+    [t("licence.field.tribes"), t("licence.tribes_count", { used: st.tribes_used, allowed: st.tribes_allowed })],
+    [t("licence.field.expires"), st.expires ? formatDate(st.expires) : st.state === "none" ? "-" : t("licence.no_end")],
+    [t("licence.field.id"), st.id ?? "-"],
+  ];
+  return (
+    <div className="card stack" style={{ gap: 10 }}>
+      <div className="between">
+        <h2 style={{ margin: 0 }}>{t("licence.title")}</h2>
+        <span className={`badge ${tone}`}>{t(`licence.state.${st.state}`)}</span>
+      </div>
+      <div className="small muted">{t(`licence.hint.${st.state}`, {
+        allowed: st.tribes_allowed, days: st.days_left ?? 0,
+        grace: st.grace_until ? formatDate(st.grace_until) : "",
+      })}</div>
+      {st.over_quota && <div className="banner" style={{ borderLeft: "4px solid var(--orange)" }}>{t("licence.over_quota")}</div>}
+      {rows.map(([label, val]) => (
+        <div key={label} className="between" style={{ padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
+          <span className="small muted">{label}</span>
+          <span className="small strong">{val}</span>
+        </div>
+      ))}
+      <label className="stack" style={{ gap: 4 }}>
+        <span className="small strong">{t("licence.install_label")}</span>
+        <textarea rows={3} value={tok} onChange={(e) => setTok(e.target.value)} placeholder="TFU1...."
+                  style={{ fontFamily: "monospace", fontSize: 12 }} />
+      </label>
+      {err && <ErrorBanner message={err} />}
+      {done && <div className="small">{t("licence.installed")}</div>}
+      <div><button className="btn-sm" disabled={busy || !tok.trim()} onClick={install}>{t("licence.install")}</button></div>
+    </div>
+  );
+}
+
 export function OpsAdmin() {
+  const { user, isPreview } = useAuth();
   const { t, formatDateTime } = useI18n();
   const [rt, setRt] = useState<any | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -324,6 +385,8 @@ export function OpsAdmin() {
           ))}
         </div>
       )}
+
+      {user?.role === "admin" && !isPreview && <LicencePanel />}
 
       <div className="card stack" style={{ gap: 4 }}>
         <div className="between" style={{ marginBottom: 8 }}>

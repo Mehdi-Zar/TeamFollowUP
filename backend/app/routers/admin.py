@@ -677,6 +677,35 @@ def trust_download_ca(ca_id: str, db: Session = Depends(get_db), admin: User = D
     return PlainTextResponse(pem, headers={"Content-Disposition": f'attachment; filename="ca-{ca_id}.pem"'})
 
 
+# ----- Licence (Admin -> Exploitation) ----------------------------------------
+# The tribes this installation may run and until when (app/licensing.py). Strict
+# admin: no persona tab opens it.
+
+@router.get("/licence")
+def read_licence(db: Session = Depends(get_db), admin: User = Depends(require_strict_admin)):
+    """GET /api/admin/licence : the installed licence and the usage against it
+    (tribes used / allowed, end date, state). Administrators only."""
+    from ..licensing import status
+    return status(db)
+
+
+@router.put("/licence")
+def install_licence(payload: dict = Body(...), db: Session = Depends(get_db),
+                    admin: User = Depends(require_strict_admin)):
+    """PUT /api/admin/licence ``{"token": "TFU1...."}`` : install a licence issued
+    by the publisher. 400 when the token is not a valid licence. Audited."""
+    from ..licensing import LicenceError, install, status
+    try:
+        data = install(db, str(payload.get("token") or ""))
+    except LicenceError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    record_audit(db, admin.id, "licence.install", entity="licence", entity_id=data.get("id"),
+                 detail={"customer": data.get("customer"), "tribes": data.get("tribes"),
+                         "expires": data.get("expires")})
+    db.commit()
+    return status(db)
+
+
 # ----- Ops / Maintenance (Admin -> Ops) --------------------------------------
 # Runtime diagnostics + a self-restart button. Environment configuration is read
 # at boot, so applying a change needs a restart; rather than shell in, an admin

@@ -599,6 +599,23 @@ export interface PublicConfig {
   modules: ModulesConfig;
   /** Couleurs, logos, typographie et densite (voir app/branding.py). */
   branding?: Branding;
+  /** Licence finie depuis plus que sa periode de grace: lecture seule (licensing.py). */
+  licence_read_only?: boolean;
+}
+
+/** GET /api/admin/licence (app/licensing.py status). */
+export interface LicenceStatus {
+  state: "none" | "valid" | "expiring" | "grace" | "expired";
+  id: string | null;
+  customer: string | null;
+  tribes_allowed: number;
+  tribes_used: number;
+  issued: string | null;
+  expires: string | null;
+  grace_until: string | null;
+  days_left: number | null;
+  over_quota: boolean;
+  read_only: boolean;
 }
 
 /** A single in-app notification (new feed post or a reply to the user). */

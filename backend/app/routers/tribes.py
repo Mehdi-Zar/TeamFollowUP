@@ -120,6 +120,8 @@ def create_tribe(payload: TribeCreate, db: Session = Depends(get_db), admin: Use
     Optional ``leader_user_id`` promotes an existing user to tribe leader of the
     new tribe (404 if unknown; the break-glass account cannot be made a tribe
     leader). Audited."""
+    from ..licensing import assert_can_add_tribe
+    assert_can_add_tribe(db)
     data = payload.model_dump()
     leader_user_id = data.pop("leader_user_id", None)
     tribe = Tribe(**data)

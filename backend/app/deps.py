@@ -109,6 +109,12 @@ def get_current_user_any_status(request: Request, db: Session = Depends(get_db))
             and not _read_only_allowed(request.url.path):
         raise HTTPException(status_code=403,
                             detail="Lecture seule : passez en mode « Agir en tant que » pour modifier")
+    # Licence ended past its grace period: read-only for everyone but the real
+    # administrator, who can still install a new licence (licensing.py).
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not _read_only_allowed(request.url.path)             and not (user.role == ADMIN and impersonator_id is None):
+        from .licensing import EXPIRED_MESSAGE, is_read_only
+        if is_read_only(db):
+            raise HTTPException(status_code=403, detail=EXPIRED_MESSAGE)
     return user
 
 

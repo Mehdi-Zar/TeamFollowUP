@@ -18,7 +18,7 @@ import { useColorMode } from "../colorMode";
 import { IdleLogout } from "./IdleLogout";
 import { useI18n } from "../i18n";
 import { useConfig, moduleOn } from "../config";
-import { Capability, ModuleKey, Role } from "../types";
+import { Capability, LicenceStatus, ModuleKey, Role } from "../types";
 import { canSeeAdmin } from "../perms";
 import NotificationBell from "./NotificationBell";
 import { GettingStartedGuide } from "../pages/GettingStartedPage";
@@ -98,7 +98,18 @@ export default function Layout() {
     window.addEventListener("app:save-error", on);
     return () => window.removeEventListener("app:save-error", on);
   }, []);
-  const { app_name, modules, branding, lang_switch, version } = useConfig();
+  const { app_name, modules, branding, lang_switch, version, licence_read_only } = useConfig();
+  // La licence (licensing.py): l'administrateur est prevenu de ce qui demande son
+  // action (fin proche, grace, expiration, tribes au-dela du compte); les autres
+  // apprennent seulement pourquoi rien ne s'enregistre plus.
+  const realAdmin = user?.role === "admin" && !isPreview;
+  const [licence, setLicence] = useState<LicenceStatus | null>(null);
+  useEffect(() => {
+    if (!realAdmin) { setLicence(null); return; }
+    api.poll<LicenceStatus>("/api/admin/licence")
+      .then(setLicence).catch(() => setLicence(null));
+  }, [realAdmin]);
+  const licenceAlert = licence && (licence.over_quota || ["expiring", "grace", "expired"].includes(licence.state));
   const [people, setPeople] = useState<{ id: number; display_name: string; role: string }[]>([]);
   // Only a real admin (not already impersonating) may pick someone to view as.
   const canImpersonate = user?.role === "admin" && !isPreview;
@@ -362,6 +373,21 @@ export default function Layout() {
           <div className="no-print banner banner-red between" role="alert" style={{ margin: "8px 16px", alignItems: "center" }}>
             <span className="small">{t("common.save_failed", { msg: saveError })}</span>
             <button className="btn-ghost btn-sm" onClick={() => setSaveError(null)} aria-label={t("action.close")}>✕</button>
+          </div>
+        )}
+        {realAdmin && licenceAlert && licence && (
+          <div className="no-print banner" role="status"
+               style={{ margin: "8px 16px", borderLeft: `4px solid var(--${licence.state === "expired" ? "red" : "orange"})` }}>
+            <span className="small">
+              {t("licence.banner_admin", { state: licence.over_quota && licence.state !== "expired"
+                ? t("licence.over_quota") : t(`licence.state.${licence.state}`) })}{" "}
+              <Link to="/admin?section=ops">{t("licence.title")}</Link>
+            </span>
+          </div>
+        )}
+        {!realAdmin && licence_read_only && (
+          <div className="no-print banner banner-red" role="status" style={{ margin: "8px 16px" }}>
+            <span className="small">{t("licence.banner_read_only")}</span>
           </div>
         )}
         <IdleLogout />

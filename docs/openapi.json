@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.6.0"
+    "version": "4.7.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -4075,6 +4075,66 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/licence": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read Licence",
+        "description": "GET /api/admin/licence : the installed licence and the usage against it\n(tribes used / allowed, end date, state). Administrators only.",
+        "operationId": "read_licence_api_admin_licence_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Install Licence",
+        "description": "PUT /api/admin/licence ``{\"token\": \"TFU1....\"}`` : install a licence issued\nby the publisher. 400 when the token is not a valid licence. Audited.",
+        "operationId": "install_licence_api_admin_licence_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",

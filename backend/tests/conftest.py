@@ -43,6 +43,12 @@ def _override_get_db():
 
 app.dependency_overrides[get_db] = _override_get_db
 
+# Les fixtures creent leurs tribes librement: la licence n'est appliquee que dans
+# les tests qui la testent (test_licence, qui la rallume).
+import app.licensing as _licensing  # noqa: E402
+
+_licensing.ENFORCED = False
+
 
 @pytest.fixture()
 def db():

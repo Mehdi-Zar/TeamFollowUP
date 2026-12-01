@@ -31,6 +31,7 @@ Risks, Future Evolution**.
 | [0021](0021-remote-work-is-not-an-absence.md) | Le télétravail n'est pas une absence : une vue « Sur site / À distance » | Accepted |
 | [0022](0022-customer-success-backups.md) | Customer Success : corbeille, fichier restaurable projet par projet, copie GCS en écriture seule | Accepted |
 | [0023](0023-customer-success-finances.md) | Customer Success : des finances pour piloter, pas une comptabilité | Accepted |
+| [0024](0024-licence-par-tribe.md) | Licence par tribe, vérifiée hors ligne | Accepted |
 
 ## Dependency map
 
