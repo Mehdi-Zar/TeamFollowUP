@@ -15,8 +15,10 @@ les laisser dehors oblige le Steerco leader a recopier ce qu'on lui envoie.
 ## Decision
 
 1. **Un contributeur Steerco** est nomme **sur une plateforme**, par un Steerco leader
-   de la tribe (ou l'administrateur), dans la fiche de la plateforme
-   (`Parametrage > Les plateformes`). Table `steerco_contributors (user_id,
+   de la tribe (ou l'administrateur). Depuis 4.6, il se nomme dans
+   `Parametrage > Acces au Steerco`, le meme tableau que les Steerco leaders et les
+   lecteurs, et doit etre une personne active de la tribe ; la fiche de la
+   plateforme ne fait que le montrer. Table `steerco_contributors (user_id,
    platform_id)`, cumulable avec n'importe quel role et sur plusieurs plateformes.
 2. Il **remplit le mois** de ses plateformes, a l'ecran ou par Excel, et rien d'autre :
    il ne valide pas, ne rouvre pas, n'envoie pas la presentation, ne voit pas le

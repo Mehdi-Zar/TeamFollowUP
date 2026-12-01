@@ -231,6 +231,8 @@ EN: dict[str, str] = {
     "Réservé aux Steerco leaders et aux contributeurs de cette plateforme":
         "Reserved for the Steerco leaders and the contributors of this platform",
     "Contributeur introuvable": "Contributor not found",
+    "Plateformes invalides": "Invalid platforms",
+    "Une plateforme n'appartient pas à cette tribe": "A platform does not belong to this tribe",
     "Vous ne gérez pas le télétravail de cette personne": "You do not manage the remote work of this person",
     "Période trop longue (93 jours au plus)": "Period too long (93 days at most)",
     "Lieu inconnu (remote ou onsite)": "Unknown place (remote or onsite)",

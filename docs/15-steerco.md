@@ -34,8 +34,11 @@ que l'utilisateur peut faire (`steerco: {read, run, run_tribe_ids, read_tribe_id
 designate_tribe_ids, contribute, contribute_platform_ids, contribute_tribe_ids}`).
 
 Les **contributeurs Steerco** sont dans la table `steerco_contributors` (`user_id`,
-`platform_id`). Un Steerco leader les choisit dans la fiche de la plateforme
-(Parametrage > Les plateformes > Modifier, section « Contributeurs Steerco »). Dans
+`platform_id`). Un Steerco leader les nomme dans **Parametrage > Acces au Steerco**,
+avec leurs plateformes (`PUT /api/steerco/contributors/{user_id}`, `{tribe_id,
+platform_ids}`, liste vide pour retirer). Un contributeur est une personne active de la
+tribe, comme un Steerco leader ; l'administrateur reste libre. La fiche de la
+plateforme montre ses contributeurs en lecture et renvoie a cette section. Dans
 Reporting du mois, un contributeur ne voit que la liste de ses plateformes, avec
 Remplir et l'import Excel ; un Steerco leader valide ensuite. Le mot « Steerco » les
 distingue de la persona Contributor des squads.
@@ -73,13 +76,15 @@ lecteur voit la liste et les diapositives, sans les etapes.
 **Parametrage.** Une liste **Parametrage du Steerco** donne, dans l'ordre ou on les
 fait la premiere fois, chaque reglage avec son etat et un bouton vers sa section :
 
-1. **Les Steerco leaders** (voir 1) ;
+1. **Acces au Steerco** : un seul tableau, une ligne par personne (nom, role, role
+   Steerco, plateformes). Les Steerco leaders ont toutes les plateformes ; chaque
+   contributeur a les siennes, cochees directement dans sa ligne. Une ligne qu'on ne
+   peut pas modifier est en lecture. Dessous, les personas qui lisent le Steerco
+   (capacite « Steerco (lecture) », Administration > Personas), avec le lien ;
 2. **Les indicateurs communs (KPI et SLA)** que reprend chaque plateforme ;
 3. **Les plateformes (une diapositive chacune)** : leurs lignes, leurs squads
    concernees, le **type de graphique KPI**, et **Modifier la mise en page (Studio)** ;
-4. **Le rappel et les destinataires** de la presentation ;
-5. **Les lecteurs (facultatif)** : ce reglage vit dans Administration > Personas
-   (capacite « Steerco (lecture) ») ; la section l'explique et y mene.
+4. **Le rappel et les destinataires** de la presentation.
 
 Les deux reglages tenus ailleurs (la lecture, par persona ; la mise en page, dans le
 Studio) sont nommes ici avec leur chemin. Le module lui-meme s'allume dans
@@ -406,6 +411,7 @@ retirer ou reordonner un element ne decale pas les valeurs des autres.
 |---|---|
 | Plateformes, modele, saisie, historique, import, validation, reouverture, rappel, envoi | Steerco leaders de la tribe (tribe leader par defaut, designes, administrateur) |
 | Designer ou retirer un Steerco leader | administrateur, tribe leader de la tribe |
+| Nommer ou retirer un contributeur, choisir ses plateformes | Steerco leaders de la tribe |
 | Retirer au tribe leader sa designation par defaut | administrateur |
 | Lire la consolidation et les documents (`/entries`, `onepager.html`, `document.*`) | Steerco leaders, et personas ayant la capacite `steerco` (leur tribe) |
 | Mettre en page la diapositive d'une plateforme dans le Studio | Steerco leaders de sa tribe, et qui a la capacite `exports` sur ce perimetre |
@@ -413,6 +419,7 @@ retirer ou reordonner un element ne decale pas les valeurs des autres.
 Toute ecriture est **auditee** (`platform.create`, `platform.update`,
 `platform.delete`, `steerco.upsert`, `steerco.history`, `steerco.import`,
 `steerco.validate`, `steerco.reopen`, `steerco.leader.add`, `steerco.leader.remove`,
+`steerco.contributor.set`,
 `steerco.mail`, `steerco.send`).
 
 ## 11. Ou est le code

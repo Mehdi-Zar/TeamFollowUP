@@ -981,3 +981,69 @@ def test_the_reminder_reaches_a_contributor_with_their_platforms_only(db, seeded
     email = db.get(User, seeded["sl_b_id"]).email
     theirs = [h for to, h in sent if to == email]
     assert len(theirs) == 1 and "Mine" in theirs[0] and "Other" not in theirs[0]
+
+
+# ---- one access section: leaders, contributors per platform, readers ------------
+
+def test_one_section_lists_leaders_contributors_and_readers(client, db, seeded):
+    """Steerco > Parametres > Acces : the leaders, each contributor once with the
+    platforms they hold, and the personas that read, in one response."""
+    _enable(client)
+    a = _platform(db, seeded, name="A")
+    b = _platform(db, seeded, name="B")
+    login(client, seeded["tribe"])
+    r = client.put(f"/api/steerco/contributors/{seeded['sl_b_id']}",
+                   json={"tribe_id": seeded["t1"], "platform_ids": [a, b]})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert [(c["user_id"], c["platform_ids"]) for c in out["contributors"]] == [(seeded["sl_b_id"], sorted([a, b]))]
+    assert {p["name"] for p in out["platforms"]} == {"A", "B"}
+    assert out["can_name_contributors"] is True and out["can_designate"] is True
+    assert isinstance(out["readers"], list)
+    # The same person, one platform less: only B is closed to them.
+    r = client.put(f"/api/steerco/contributors/{seeded['sl_b_id']}",
+                   json={"tribe_id": seeded["t1"], "platform_ids": [a]})
+    assert r.json()["contributors"][0]["platform_ids"] == [a]
+    # Empty: no longer a contributor.
+    r = client.put(f"/api/steerco/contributors/{seeded['sl_b_id']}",
+                   json={"tribe_id": seeded["t1"], "platform_ids": []})
+    assert r.json()["contributors"] == []
+    # The platform's own list agrees.
+    assert client.get(f"/api/steerco/leaders?tribe_id={seeded['t1']}").json()["contributors"] == []
+
+
+def test_a_designated_leader_names_contributors_but_not_leaders(client, db, seeded):
+    _enable(client)
+    pid = _platform(db, seeded, name="A")
+    login(client, seeded["tribe"])
+    assert client.post("/api/steerco/leaders", json={"tribe_id": seeded["t1"],
+                                                     "user_id": seeded["sl_a_id"]}).status_code == 201
+    login(client, seeded["sl_a"])
+    r = client.put(f"/api/steerco/contributors/{seeded['sl_b_id']}",
+                   json={"tribe_id": seeded["t1"], "platform_ids": [pid]})
+    assert r.status_code == 200, r.text
+    assert r.json()["can_designate"] is False and r.json()["can_name_contributors"] is True
+    assert client.post("/api/steerco/leaders", json={"tribe_id": seeded["t1"],
+                                                     "user_id": seeded["sl_b_id"]}).status_code == 403
+    # A contributor names nobody.
+    login(client, seeded["sl_b"])
+    assert client.put(f"/api/steerco/contributors/{seeded['member_id']}",
+                      json={"tribe_id": seeded["t1"], "platform_ids": [pid]}).status_code == 403
+
+
+def test_a_contributor_is_an_active_person_of_the_tribe(client, db, seeded):
+    from app.models import User
+    _enable(client)
+    pid = _platform(db, seeded, name="A")
+    other = db.query(User).filter(User.email == seeded["tribe2"]).one()
+    login(client, seeded["tribe"])
+    for path, body in ((f"/api/steerco/contributors/{other.id}", {"tribe_id": seeded["t1"], "platform_ids": [pid]}),
+                       (f"/api/steerco/platforms/{pid}", {"contributor_user_ids": [other.id]})):
+        assert client.put(path, json=body).status_code == 400
+    # A platform of another tribe is refused.
+    foreign = Platform(tribe_id=seeded["t2"], name="Far", display_order=1, steerco_enabled=True,
+                       template=default_template())
+    db.add(foreign)
+    db.commit()
+    assert client.put(f"/api/steerco/contributors/{seeded['sl_b_id']}",
+                      json={"tribe_id": seeded["t1"], "platform_ids": [foreign.id]}).status_code == 400

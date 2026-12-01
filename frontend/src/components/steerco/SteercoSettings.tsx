@@ -3,16 +3,15 @@
 // done and what is left, each line leading to its section. The month's work (enter,
 // validate, send) is never here: it is in "Le mois".
 //
-// What is set elsewhere is named here too, with the way there: who may READ the
-// Steerco is a persona capability (Administration > Personas), and the slide's
-// layout is designed in the export Studio.
+// Who has access is one section: the Steerco leaders, the contributors with their
+// platforms, and the personas that read (set in Administration > Personas, linked
+// from there). The slide's layout is designed in the export Studio.
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api";
-import { useAuth } from "../../auth";
 import { useI18n } from "../../i18n";
 import { Platform } from "../../steerco";
-import { LeadersSection, MailSettings } from "./SteercoLeaders";
+import { AccessSection, MailSettings } from "./SteercoLeaders";
 import { PlatformList, TribeModelEditor } from "./SteercoPlatforms";
 
 type Status = { leaders: number; model: boolean; platforms: number; recipients: number };
@@ -32,7 +31,6 @@ export default function SteercoSettings({ tribeId, canRun, canDesignate }: {
   tribeId: number; canRun: boolean; canDesignate: boolean;
 }) {
   const { t } = useI18n();
-  const { adminTabs } = useAuth();
   const [st, setSt] = useState<Status | null>(null);
 
   const refresh = useCallback(() => {
@@ -61,7 +59,6 @@ export default function SteercoSettings({ tribeId, canRun, canDesignate }: {
       text: st ? t("steerco.setup.platforms_state", { n: st.platforms }) : "" },
     { id: "sc-mail", show: canRun, done: !!st && st.recipients > 0,
       text: st ? t("steerco.setup.mail_state", { n: st.recipients }) : "" },
-    { id: "sc-readers", show: true, done: true, optional: true, text: t("steerco.setup.readers_state") },
   ].filter((s) => s.show);
   const left = steps.filter((s) => !s.done).length;
 
@@ -94,7 +91,7 @@ export default function SteercoSettings({ tribeId, canRun, canDesignate }: {
       </div>
 
       <Section id="sc-leaders" n={++n} title={t("steerco.setup.step.sc-leaders")}>
-        {canDesignate || canRun ? <LeadersSection tribeId={tribeId} onChanged={refresh} /> : null}
+        {canDesignate || canRun ? <AccessSection tribeId={tribeId} onChanged={refresh} /> : null}
       </Section>
       {canRun && (
         <>
@@ -109,12 +106,6 @@ export default function SteercoSettings({ tribeId, canRun, canDesignate }: {
           </Section>
         </>
       )}
-      <Section id="sc-readers" n={++n} title={t("steerco.setup.step.sc-readers")}>
-        <div className="small">{t("steerco.setup.readers_hint")}</div>
-        {adminTabs.includes("personas")
-          ? <div><Link className="btn-secondary btn-sm" to="/admin?section=personas">{t("steerco.setup.open_personas")}</Link></div>
-          : <div className="small muted">{t("steerco.setup.readers_ask_admin")}</div>}
-      </Section>
     </div>
   );
 }

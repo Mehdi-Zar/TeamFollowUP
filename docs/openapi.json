@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.5.0"
+    "version": "4.6.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -9065,6 +9065,59 @@
         },
         "responses": {
           "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/steerco/contributors/{user_id}": {
+      "put": {
+        "tags": [
+          "steerco"
+        ],
+        "summary": "Set Contributor Platforms",
+        "description": "Set the platforms of the tribe a person contributes to\n(``{\"tribe_id\", \"platform_ids\"}``, an empty list removes them). A Steerco leader\nof the tribe; the platforms of other tribes are not touched. Audited.",
+        "operationId": "set_contributor_platforms_api_steerco_contributors__user_id__put",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {

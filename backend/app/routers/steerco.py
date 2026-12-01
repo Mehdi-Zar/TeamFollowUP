@@ -226,15 +226,26 @@ def _edit_platform(db: Session, user: User, platform_id: int) -> Platform:
     return platform
 
 
+def _check_contributor(user: User, target: User | None, tribe_id: int) -> None:
+    """A contributor is an active person of the platform's tribe, like a Steerco
+    leader: naming someone of another tribe would open them this tribe's figures.
+    The administrator is free, as for the leaders."""
+    if target is None or (target.status or "active") != "active":
+        raise HTTPException(status_code=400, detail="Contributeur introuvable")
+    if user.role != "admin" and target.tribe_id != tribe_id:
+        raise HTTPException(status_code=400, detail="Cette personne n'appartient pas à votre tribe")
+
+
 def _set_contributors(db: Session, user: User, p: Platform, ids) -> None:
-    """Replace the platform's contributors with the users ``ids``. Steerco leaders."""
+    """Replace the platform's contributors with the users ``ids``. Steerco leaders.
+    Only someone newly named is checked: a contributor named before the check
+    existed stays until removed."""
+    have = {r.user_id: r for r in p.steerco_contributors}
     wanted = []
     for uid in dict.fromkeys(int(x) for x in (ids or [])):
-        target = db.get(User, uid)
-        if target is None:
-            raise HTTPException(status_code=400, detail="Contributeur introuvable")
+        if uid not in have:
+            _check_contributor(user, db.get(User, uid), p.tribe_id)
         wanted.append(uid)
-    have = {r.user_id: r for r in p.steerco_contributors}
     for uid, row in have.items():
         if uid not in wanted:
             p.steerco_contributors.remove(row)
@@ -488,9 +499,42 @@ def _leaders_tribe(db: Session, user: User, tribe_id: int | None) -> int:
     return int(tid)
 
 
+def _contributors_out(db: Session, tid: int) -> list[dict]:
+    """Each contributor of the tribe's platforms, once, with the platforms they hold."""
+    rows = (db.query(SteercoContributor).join(Platform, Platform.id == SteercoContributor.platform_id)
+            .filter(Platform.tribe_id == tid).all())
+    by_user: dict[int, dict] = {}
+    for r in rows:
+        if r.user is None:
+            continue
+        d = by_user.setdefault(r.user_id, {"user_id": r.user_id, "display_name": r.user.display_name,
+                                           "email": r.user.email, "role": r.user.role,
+                                           "platform_ids": []})
+        d["platform_ids"].append(r.platform_id)
+    for d in by_user.values():
+        d["platform_ids"].sort()
+    return sorted(by_user.values(), key=lambda d: (d["display_name"] or "").lower())
+
+
+def _readers_out(db: Session) -> list[dict]:
+    """The personas that read the Steerco (capability ``steerco``)."""
+    from ..personasconfig import get_personas
+    return [{"key": p["key"], "label": p["label"]} for p in get_personas(db)
+            if p["key"] != "admin" and p["caps"].get("steerco")]
+
+
 def _leaders_out(db: Session, user: User, tid: int) -> dict:
+    """Everything the "Access to the Steerco" section shows: the leaders, the
+    contributors with their platforms, the personas that read, and what the
+    caller may change."""
+    platforms = (db.query(Platform).filter(Platform.tribe_id == tid)
+                 .order_by(Platform.display_order, Platform.name).all())
     return {"tribe_id": tid, "leaders": acc.leaders_of(db, tid),
+            "contributors": _contributors_out(db, tid),
+            "platforms": [{"id": p.id, "name": p.name, "steerco_enabled": p.steerco_enabled} for p in platforms],
+            "readers": _readers_out(db),
             "can_designate": acc.can_designate(user, tid),
+            "can_name_contributors": acc.runs(db, user, tid),
             "can_exclude_default": user.role == "admin"}
 
 
@@ -536,6 +580,37 @@ def designate_leader(payload: dict = Body(...), db: Session = Depends(get_db),
         row.excluded = False
     record_audit(db, user.id, "steerco.leader.add", entity="user", entity_id=target.id,
                  detail={"tribe_id": tid, "name": target.display_name})
+    db.commit()
+    return _leaders_out(db, user, tid)
+
+
+@router.put("/contributors/{user_id}")
+def set_contributor_platforms(user_id: int, payload: dict = Body(...), db: Session = Depends(get_db),
+                              user: User = Depends(get_current_user)):
+    """Set the platforms of the tribe a person contributes to
+    (``{"tribe_id", "platform_ids"}``, an empty list removes them). A Steerco leader
+    of the tribe; the platforms of other tribes are not touched. Audited."""
+    tid = _leaders_tribe(db, user, payload.get("tribe_id"))
+    acc.ensure_runs(db, user, tid)
+    try:
+        wanted = {int(x) for x in (payload.get("platform_ids") or [])}
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Plateformes invalides")
+    platforms = {p.id: p for p in db.query(Platform).filter(Platform.tribe_id == tid).all()}
+    if not wanted <= set(platforms):
+        raise HTTPException(status_code=400, detail="Une plateforme n'appartient pas à cette tribe")
+    target = db.get(User, user_id)
+    have = {r.platform_id: r for r in db.query(SteercoContributor).filter(
+        SteercoContributor.user_id == user_id, SteercoContributor.platform_id.in_(list(platforms) or [-1]))}
+    if wanted - set(have):
+        _check_contributor(user, target, tid)
+    for pid, row in have.items():
+        if pid not in wanted:
+            db.delete(row)
+    for pid in wanted - set(have):
+        db.add(SteercoContributor(user_id=user_id, platform_id=pid, created_by_user_id=user.id))
+    record_audit(db, user.id, "steerco.contributor.set", entity="user", entity_id=user_id,
+                 detail={"tribe_id": tid, "platform_ids": sorted(wanted)})
     db.commit()
     return _leaders_out(db, user, tid)
 

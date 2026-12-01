@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.6.0 (2026-12-01)
+
+- **Steerco : un seul endroit pour les acces.** (docs/15, ADR 0019) Parametrage >
+  Acces au Steerco remplace Les Steerco leaders et Les lecteurs : un tableau, une ligne
+  par personne (role Steerco, plateformes). Les Steerco leaders ont toutes les
+  plateformes ; les contributeurs ont les leurs, cochees dans leur ligne. L'administrateur
+  et le tribe leader designent les leaders ; les Steerco leaders nomment les
+  contributeurs. Les personas qui lisent sont rappelees dessous, avec le lien. La fiche
+  d'une plateforme ne nomme plus les contributeurs, elle les montre. Nouvelle route
+  `PUT /api/steerco/contributors/{user_id}`.
+  - Corrige : un contributeur pouvait etre une personne d'une autre tribe ou un compte
+    desactive.
+
 ## 4.5.0 (2026-12-01)
 
 - **Customer Success : les finances.** (docs/37 section 6, ADR 0023) Nouvel onglet
@@ -21,7 +34,6 @@
     et relit le format 1.
   - Migration 0058 : `cs_billing_lines`, `cs_expenses`, `cs_projects.days_estimated` et
     `days_spent` ; chaque prix existant devient une echeance avec son statut.
-
 ## 4.4.0 (2026-11-30)
 
 - **Customer Success : ne plus perdre de donnees.** (docs/38, ADR 0022)
