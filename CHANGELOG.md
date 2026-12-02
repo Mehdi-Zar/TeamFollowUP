@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.9.1 (2026-12-02)
+
+- **Corrections d'affichage.** Un interrupteur suivi d'un long libellé (la relance du
+  reporting) n'est plus écrasé : les petites formes de taille fixe (interrupteurs,
+  pastilles, cases, boutons de l'heure) ne rétrécissent plus. Une case à cocher étirée
+  sur quatre écrans d'administration redevient carrée. Sur la carte d'une diffusion,
+  la relance s'ouvre par le lien « Qui serait relancé ? » et les boutons tiennent sur
+  une ligne.
+
 ## 4.9.0 (2026-12-02)
 
 - **Relance du reporting.** (docs/40) Le rapport d'une tribe peut relancer, un matin

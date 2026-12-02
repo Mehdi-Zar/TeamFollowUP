@@ -51,7 +51,7 @@ squad ne parle que de cette squad. Pas de relance dans le cycle, pas d'encadré.
 - Si le serveur de mail refuse tout, la relance est retentée au tick suivant.
 - Chaque relance apparaît dans l'historique de la diffusion (« relance »).
 
-Sur la carte de la diffusion, le bouton **Relance** montre qui serait relancé maintenant,
+Sur la carte de la diffusion, la ligne « Relance » donne son jour et son heure ; le lien **Qui serait relancé ?** montre qui serait relancé maintenant,
 et permet de **Relancer maintenant** (journalisé `report.reminder_now`). Une relance à la
 main compte pour celle du jour.
 

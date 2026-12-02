@@ -370,7 +370,8 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
         {remindable && (<><dt>{t("mailrep.reminder")}</dt>
           <dd>{d.reminder_enabled
             ? `${t(`mailrep.dayname.${WEEKDAY_KEYS[d.reminder_weekday ?? 3]}`)}, ${f.hour(d.reminder_hour ?? 8, d.reminder_minute ?? 0)}`
-            : <span className="muted">{t("mailrep.reminder_off")}</span>}</dd></>)}
+            : <span className="muted">{t("mailrep.reminder_off")}</span>}
+            {" "}<button type="button" className="mr-link mr-link-accent" onClick={() => setRemind(true)}>{t("mailrep.reminder_open")}</button></dd></>)}
       </dl>
       {(d._missing?.length ?? 0) > 0 && (
         <div className="small mr-warn">{t("mailrep.no_address", { names: d._missing!.join(", ") })}</div>
@@ -396,9 +397,6 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
         <button type="button" className="btn-ghost btn-sm" onClick={() => setPreview(true)} disabled={empty}>
           {t("mailrep.preview")}
         </button>
-        {remindable && (
-          <button type="button" className="btn-ghost btn-sm" onClick={() => setRemind(true)}>{t("mailrep.reminder_open")}</button>
-        )}
         <button type="button" className="btn-ghost btn-sm" onClick={test} disabled={busy || empty || !smtp}
                 title={!smtp ? t("mailrep.no_smtp") : undefined}>{t("mailrep.test_me")}</button>
         {confirm === "send" ? (
