@@ -924,6 +924,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
   display: flex; flex-direction: column; gap: 2px;
 }
 .admin-nav-head { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: var(--title); padding: 8px 12px 6px; }
+.admin-nav-search { margin: 2px 8px 6px; width: calc(100% - 16px); box-sizing: border-box; }
+.admin-nav-empty { padding: 6px 12px; }
+.admin-nav-item.cursor:not(.active) { background: var(--ice-soft); color: var(--title); }
+.admin-nav-hit { display: flex; flex-direction: column; gap: 1px; text-align: left; background: none; border: 0;
+  border-radius: 8px; padding: 6px 12px; color: var(--text); font-size: 12.5px; cursor: pointer; line-height: 1.35; }
+.admin-nav-hit:hover, .admin-nav-hit.cursor { background: var(--ice-soft); }
+.admin-nav-hit mark { background: var(--ice-blue); color: var(--title); border-radius: 3px; padding: 0 1px; }
+.admin-nav-hit-tab { font-size: 11px; color: var(--grey); }
+/* The text found by the menu search, once its screen is open: marked a moment. */
+.admin-hit { background: var(--ice-blue); border-radius: 6px; box-shadow: 0 0 0 4px var(--ice-blue);
+  transition: background .6s ease, box-shadow .6s ease; }
 .admin-nav-group { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
 .admin-nav-group + .admin-nav-group { border-top: 1px solid var(--line); }
 .admin-nav-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--grey); padding: 6px 12px 3px; }

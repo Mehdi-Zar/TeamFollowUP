@@ -41,6 +41,9 @@ type Diffusion = {
   leader_tribe?: boolean; leader_squads?: boolean; squad_ids?: number[];
   copy_leader?: boolean; copy_co_leaders?: boolean; copy_contributors?: boolean;
   cs_leaders?: boolean; cs_stages?: string[]; cs_intro?: string; cs_finance?: boolean;
+  // The reporting reminder of a tribe's report (app/reportreminder.py).
+  reminder_enabled?: boolean; reminder_weekday?: number; reminder_hour?: number; reminder_minute?: number;
+  reminder_contributors?: boolean; reminder_text?: string; last_reminder_day?: string;
   _tribe_name?: string | null; _next?: string | null; _last?: LastSend | null; _mails?: number;
   _to?: string[]; _cc?: string[]; _missing?: string[];
 };
@@ -81,7 +84,94 @@ function blank(tribeId: number | null): Diffusion {
            body: { tribe: [...BODY_BLOCKS], squad: [...BODY_BLOCKS] },
            leader_tribe: true, leader_squads: false,
            squad_ids: [], copy_leader: true, copy_co_leaders: false, copy_contributors: false,
-           cs_leaders: true, cs_stages: [], cs_intro: "", cs_finance: false };
+           cs_leaders: true, cs_stages: [], cs_intro: "", cs_finance: false,
+           reminder_enabled: false, reminder_weekday: 3, reminder_hour: 8, reminder_minute: 0,
+           reminder_contributors: false, reminder_text: "" };
+}
+
+/** Who the reminder of a diffusion would reach now (GET .../reminder). */
+type ReminderPlan = {
+  since: string; last_reminder_day: string | null;
+  people: { user_id: number; name: string; email: string; squads: { squad_id: number; name: string; last: string | null }[] }[];
+  unreached: { squad_id: number; name: string; last: string | null }[];
+};
+
+/** The reminder of a tribe's report: who it would reach now, and "remind now". */
+function ReminderModal({ d, smtp, onClose, onSent }: {
+  d: Diffusion; smtp: boolean; onClose: () => void; onSent: (text: string, ok: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const f = useFmt();
+  const [plan, setPlan] = useState<ReminderPlan | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get<ReminderPlan>(`/api/admin/diffusions/${d.id}/reminder`).then(setPlan).catch((e) => setErr(errorText(e)));
+  }, [d.id]);
+  async function send() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await api.post<any>(`/api/admin/diffusions/${d.id}/reminder/send-now`, {});
+      const parts = [t("mailrep.reminder_sent", { n: r.sent })];
+      if (r.failed?.length) parts.push(t("mailrep.refused", { names: r.failed.join(", ") }));
+      onSent(parts.join(", "), !r.failed?.length);
+    } catch (e) { setErr(errorText(e)); setBusy(false); setConfirm(false); }
+  }
+  const last = (iso: string | null) => (iso ? t("mailrep.reminder_last", { d: f.date(iso) }) : t("mailrep.reminder_never"));
+  const footer = (
+    <>
+      {confirm ? (
+        <>
+          <button type="button" className="btn-sm" onClick={send} disabled={busy}>{t("mailrep.reminder_confirm")}</button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setConfirm(false)}>{t("action.cancel")}</button>
+        </>
+      ) : (
+        <button type="button" className="btn-sm" onClick={() => setConfirm(true)}
+                disabled={!plan || plan.people.length === 0 || !smtp}
+                title={!smtp ? t("mailrep.no_smtp") : undefined}>{t("mailrep.reminder_now")}</button>
+      )}
+      <button type="button" className="btn-ghost btn-sm" onClick={onClose}>{t("action.close")}</button>
+    </>
+  );
+  return (
+    <Modal width={720} title={t("mailrep.reminder_of", { name: defaultName(t, d) })} onClose={onClose} footer={footer}>
+      {err && <ErrorBanner message={err} />}
+      {!plan ? (!err && <Spinner />) : (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            {d.reminder_enabled
+              ? t("mailrep.reminder_planned", { day: t(`mailrep.dayname.${WEEKDAY_KEYS[d.reminder_weekday ?? 3]}`),
+                                                hour: f.hour(d.reminder_hour ?? 8, d.reminder_minute ?? 0) })
+              : t("mailrep.reminder_is_off")}
+            {" "}{t("mailrep.reminder_since", { d: f.date(plan.since) })}
+          </p>
+          {plan.people.length === 0 && plan.unreached.length === 0 ? (
+            <div className="small">{t("mailrep.reminder_none")}</div>
+          ) : (
+            <table className="mr-hist">
+              <thead><tr><th>{t("mailrep.reminder_person")}</th><th>{t("mailrep.reminder_squads")}</th></tr></thead>
+              <tbody>
+                {plan.people.map((p) => (
+                  <tr key={p.user_id}>
+                    <td className="small"><span className="strong">{p.name}</span><br /><span className="muted">{p.email}</span></td>
+                    <td className="small">
+                      {p.squads.map((s) => <div key={s.squad_id}>{s.name} <span className="muted">({last(s.last)})</span></div>)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {plan.unreached.length > 0 && (
+            <div className="small mr-warn" style={{ marginTop: 10 }}>
+              {t("mailrep.reminder_unreached", { names: plan.unreached.map((s) => s.name).join(", ") })}
+            </div>
+          )}
+        </>
+      )}
+    </Modal>
+  );
 }
 
 function useFmt() {
@@ -209,7 +299,9 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
   const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState(false);
   const [hist, setHist] = useState(false);
+  const [remind, setRemind] = useState(false);
   const [confirm, setConfirm] = useState<"send" | "delete" | null>(null);
+  const remindable = d.tribe_id !== null && d.content !== "cs";
   const docs = Array.from(new Set(Object.values(d.docs ?? {}).flat()));
   const empty = (d._mails ?? 0) === 0;
 
@@ -275,6 +367,10 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
         <dd>{d._to?.length ? names(t, d._to) : <span className="muted">{t("mailrep.nobody")}</span>}</dd>
         {(d._cc?.length ?? 0) > 0 && (<><dt>{t("mailrep.cc")}</dt><dd>{names(t, d._cc!)}</dd></>)}
         {(d._mails ?? 0) > 1 && (<><dt>{t("mailrep.mails")}</dt><dd>{t("mailrep.n_mails", { n: d._mails! })}</dd></>)}
+        {remindable && (<><dt>{t("mailrep.reminder")}</dt>
+          <dd>{d.reminder_enabled
+            ? `${t(`mailrep.dayname.${WEEKDAY_KEYS[d.reminder_weekday ?? 3]}`)}, ${f.hour(d.reminder_hour ?? 8, d.reminder_minute ?? 0)}`
+            : <span className="muted">{t("mailrep.reminder_off")}</span>}</dd></>)}
       </dl>
       {(d._missing?.length ?? 0) > 0 && (
         <div className="small mr-warn">{t("mailrep.no_address", { names: d._missing!.join(", ") })}</div>
@@ -300,6 +396,9 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
         <button type="button" className="btn-ghost btn-sm" onClick={() => setPreview(true)} disabled={empty}>
           {t("mailrep.preview")}
         </button>
+        {remindable && (
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setRemind(true)}>{t("mailrep.reminder_open")}</button>
+        )}
         <button type="button" className="btn-ghost btn-sm" onClick={test} disabled={busy || empty || !smtp}
                 title={!smtp ? t("mailrep.no_smtp") : undefined}>{t("mailrep.test_me")}</button>
         {confirm === "send" ? (
@@ -329,6 +428,8 @@ function DiffusionCard({ d, smtp, onEdit, onChanged }: {
         </Modal>
       )}
       {hist && <HistoryModal d={d} onClose={() => setHist(false)} />}
+      {remind && <ReminderModal d={d} smtp={smtp} onClose={() => setRemind(false)}
+                                onSent={(text, ok) => { setRemind(false); setNote({ ok, text }); onChanged(); }} />}
     </article>
   );
 }
@@ -559,6 +660,47 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
               <span><span className="strong">{t("mailrep.only_changes")}</span><br />
                 <span className="small muted" style={{ fontWeight: 400 }}>{t("mailrep.only_changes_hint")}</span></span>
             </Toggle>
+            {!direction && !isCs && (
+              <div className="mr-group">
+                <Toggle checked={!!cfg.reminder_enabled} onChange={(v) => set("reminder_enabled", v)}>
+                  <span><span className="strong">{t("mailrep.reminder_on")}</span><br />
+                    <span className="small muted" style={{ fontWeight: 400 }}>{t("mailrep.reminder_hint")}</span></span>
+                </Toggle>
+                {cfg.reminder_enabled && (<>
+                  <div className="mr-when">
+                    <div className="day-pick" role="radiogroup" aria-label={t("mailrep.reminder_day")}>
+                      {WEEKDAY_KEYS.map((k, i) => {
+                        const on = (cfg.reminder_weekday ?? 3) === i;
+                        return (
+                          <button type="button" key={k} role="radio" aria-checked={on} className={`day-chip${on ? " on" : ""}`}
+                                  onClick={() => set("reminder_weekday", i)}>
+                            {t(`reporting.day.${k}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mr-hour">
+                      <span className="strong small">{t("mailrep.at")}</span>
+                      <Stepper value={cfg.reminder_hour ?? 8} max={23} step={1} label={t("mailrep.hours")}
+                               onChange={(v) => set("reminder_hour", v)} />
+                      <span className="mr-time-sep" aria-hidden>{lang === "fr" ? "h" : ":"}</span>
+                      <Stepper value={cfg.reminder_minute ?? 0} max={55} step={5} label={t("mailrep.minutes")}
+                               onChange={(v) => set("reminder_minute", v)} />
+                    </div>
+                  </div>
+                  <label className={`mr-option${cfg.reminder_contributors ? " on" : ""}`}>
+                    <input type="checkbox" checked={!!cfg.reminder_contributors}
+                           onChange={(e) => set("reminder_contributors", e.target.checked)} />
+                    <span><span className="strong">{t("mailrep.reminder_contrib")}</span><br />
+                      <span className="small muted">{t("mailrep.reminder_contrib_hint")}</span></span>
+                  </label>
+                  <label htmlFor="mr-reminder-text">{t("mailrep.reminder_text")}</label>
+                  <textarea id="mr-reminder-text" rows={3} value={cfg.reminder_text ?? ""}
+                            placeholder={t("mailrep.reminder_text_ph")}
+                            onChange={(e) => set("reminder_text", e.target.value)} />
+                </>)}
+              </div>
+            )}
           </div>)}
 
           {step === "who" && (<div className="mr-step-body">

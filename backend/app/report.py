@@ -1683,8 +1683,11 @@ class _Sender:
             from .mail import send_email
             return send_email(self.smtp, ", ".join(to), d["subject"] + subject_suffix, d["html"], html=True,
                               cc=cc, lang=self.lang)
+        # The squads still not updated after this cycle's reminder come first.
+        from .reportreminder import late_note
+        note = late_note(self.db, self.cfg, mail, self.now, self.lang) if why != "test" else ""
         return report_mail(self.db, self.smtp, ", ".join(to), d["subject"] + subject_suffix, d["data"],
-                           why=why, file_base=d["file"], changes=d["changes"], cc=cc,
+                           why=why, file_base=d["file"], changes=d["changes"], cc=cc, notice_html=note,
                            week=self.week, decks=d["decks"], sections=mail.get("body"))
 
 

@@ -326,6 +326,7 @@ EN: dict[str, str] = {
     "Generation PPTX indisponible (python-pptx non installe)": "PPTX export unavailable (python-pptx not installed)",
     "Génération PPTX indisponible (python-pptx non installé)": "PPTX export unavailable (python-pptx not installed)",
     "SMTP désactivé": "SMTP is disabled",
+    "La relance ne concerne que le rapport d'une tribe": "The reminder only applies to a tribe's report",
     "L'envoi de l'email a échoué (vérifiez la configuration SMTP)":
         "The email could not be sent (check the SMTP settings)",
     "SMTP non configuré (activez-le dans l'Administration)": "SMTP is not configured (turn it on in Administration)",

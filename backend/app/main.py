@@ -335,6 +335,12 @@ async def _start_weekly_progress_scheduler():
                     if got_lock:
                         db = SessionLocal()
                         try:
+                            # The reporting reminders first: on a day both are due,
+                            # the reminder must leave before the report (docs/40).
+                            from .reportreminder import send_due_reminders as send_report_reminders
+                            reminded = send_report_reminders(db)
+                            if reminded:
+                                logging.getLogger("trt.report").info("Reporting reminders emailed: %s", reminded)
                             sent = send_due_weekly_reports(db)
                             if sent:
                                 logging.getLogger("trt.report").info("Weekly reports emailed: %s", sent)

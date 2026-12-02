@@ -308,3 +308,59 @@ def send_now(diffusion_id: int, db: Session = Depends(get_db), user: User = Depe
                  detail={"tribe_id": cfg["tribe_id"], "sent": res["sent"]})
     db.commit()
     return res
+
+
+# ----- Reporting reminder (app/reportreminder.py, docs/40) ---------------------
+
+def _reminder_cfg(db: Session, user: User, diffusion_id: int) -> dict:
+    from ..reportreminder import applies
+    cfg = _own(db, user, diffusion_id)
+    if not applies(cfg):
+        raise HTTPException(status_code=400, detail="La relance ne concerne que le rapport d'une tribe")
+    return cfg
+
+
+@router.get("/{diffusion_id}/reminder")
+def reminder_preview(diffusion_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """GET /api/admin/diffusions/{id}/reminder: who the reminder would reach now,
+    with their squads not up to date since the last report sent (``since``), and
+    the squads nobody can be reminded for (``unreached``)."""
+    from ..reportreminder import cutoff, plan
+    from ..models import utcnow
+    cfg = _reminder_cfg(db, user, diffusion_id)
+    now = utcnow()
+    people, unreached = [], []
+    for p in plan(db, cfg, now):
+        rows = [{"squad_id": r["squad"].id, "name": r["squad"].name,
+                 "last": r["last"].isoformat() if r["last"] else None} for r in p["squads"]]
+        if p["user"] is None:
+            unreached = rows
+        else:
+            people.append({"user_id": p["user"].id, "name": p["name"], "email": p["email"], "squads": rows})
+    return {"since": cutoff(db, cfg, now).isoformat(), "people": people, "unreached": unreached,
+            "last_reminder_day": cfg.get("last_reminder_day") or None}
+
+
+@router.post("/{diffusion_id}/reminder/send-now")
+def reminder_send_now(diffusion_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """POST /api/admin/diffusions/{id}/reminder/send-now: send the reminder now,
+    out of its calendar (as saved). 400 when SMTP is off. Audited; the scheduled
+    reminder of the day still goes out unless this one counts for it (same day)."""
+    from ..models import utcnow
+    from ..report import local_now
+    from ..reportconfig import save_diffusion
+    from ..reportreminder import send_reminder
+    from ..smtpconfig import get_smtp
+    cfg = _reminder_cfg(db, user, diffusion_id)
+    smtp = get_smtp(db)
+    if not smtp.get("enabled"):
+        raise HTTPException(status_code=400, detail="SMTP désactivé")
+    now = utcnow()
+    res = send_reminder(db, smtp, cfg, now, trigger="reminder")
+    if res["sent"]:
+        cfg["last_reminder_day"] = local_now(now).date().isoformat()
+        save_diffusion(db, cfg)
+    record_audit(db, user.id, "report.reminder_now", entity="report_diffusion", entity_id=str(diffusion_id),
+                 detail={"tribe_id": cfg["tribe_id"], "sent": res["sent"], "missing": res["missing"]})
+    db.commit()
+    return res

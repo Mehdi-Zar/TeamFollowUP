@@ -49,6 +49,7 @@ understand, run, operate and extend the product **without further explanation**.
 | 37 | [Customer Success : suivre les projets livrés](37-customer-success.md) | Équipe CS, tribe leaders, admins |
 | 38 | [Customer Success : corbeille, sauvegarde et copie GCS](38-sauvegarde-customer-success.md) | Équipe CS, admins, infra GCP |
 | 39 | [Licence](39-licence.md) | Éditeur, admins |
+| 40 | [Relance du reporting](40-relance-reporting.md) | Tribe leaders, admins |
 | - | [Guide des menus (captures, regenerable)](Guide-des-menus.html) | Tout le monde |
 | - | [Architecture Decision Records (ADR)](adr/README.md) | Engineers / Architects |
 

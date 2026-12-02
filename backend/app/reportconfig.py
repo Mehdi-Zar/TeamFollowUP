@@ -55,7 +55,7 @@ BODY_SECTIONS = ("changes", "kpis", "squads", "key_messages", "late_otds", "kpi_
 DEFAULT_BODY = {"tribe": ["changes", "kpis", "squads"], "all": ["changes", "kpis", "squads"],
                 "squad": ["changes", "kpis", "key_messages", "late_otds", "kpi_watch", "milestones"]}
 # Scheduler bookkeeping: never taken from a screen.
-BOOKKEEPING = ("last_sent_day", "last_sent_week", "v", "id")
+BOOKKEEPING = ("last_sent_day", "last_sent_week", "last_reminder_day", "v", "id")
 
 
 def key_of(diffusion_id: int) -> str:
@@ -107,6 +107,9 @@ def defaults(tribe_id: int | None) -> dict:
             # A line of the year's figures (invoiced, paid, to invoice) under the recap.
             "cs_finance": False,
         })
+        # The reporting reminder to the squads not up to date (app/reportreminder.py).
+        from .reportreminder import REMINDER_DEFAULTS
+        cfg.update(REMINDER_DEFAULTS)
     return cfg
 
 
@@ -295,6 +298,8 @@ def normalize(base: dict, patch: dict | None) -> dict:
         cfg["cs_stages"] = list(dict.fromkeys(str(x)[:40] for x in raw if x))[:30] if isinstance(raw, list) else []
         cfg["cs_intro"] = str(cfg.get("cs_intro") or "")[:MAX_INTRO]
         cfg["cs_finance"] = bool(cfg.get("cs_finance"))
+        from .reportreminder import clean as clean_reminder
+        clean_reminder(cfg)
     cfg["content"] = cfg.get("content") if cfg.get("content") in CONTENTS and not direction else "report"
     return cfg
 
@@ -308,6 +313,8 @@ def save_diffusion(db: Session, cfg: dict) -> dict:
     out = normalize(base, cfg)
     if "last_sent_day" in cfg:
         out["last_sent_day"] = str(cfg.get("last_sent_day") or "")
+    if "last_reminder_day" in cfg and out.get("tribe_id") is not None:
+        out["last_reminder_day"] = str(cfg.get("last_reminder_day") or "")
     row = db.get(AppSetting, key_of(out["id"]))
     payload = json.dumps({k: v for k, v in out.items() if k != "id"})
     if row is None:

@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.9.0 (2026-12-02)
+
+- **Relance du reporting.** (docs/40) Le rapport d'une tribe peut relancer, un matin
+  choisi (jeudi 8h00 par défaut), le squad leader et les co-leaders des squads sans mise à
+  jour depuis le dernier envoi : un mail par personne, avec ses squads en retard et l'heure
+  d'envoi du soir. Contributeurs en option. Le tribe leader n'est pas relancé : le rapport
+  du soir commence par « Non mises à jour malgré la relance : ... ». Bouton Relance sur la
+  carte de la diffusion (qui serait relancé, relancer maintenant), historique et audit.
+- **Recherche dans l'administration.** Un champ en haut du menu cherche dans les titres
+  des écrans et dans leur contenu (libellés, aides, colonnes) ; le résultat ouvre l'écran
+  et y surligne le texte trouvé.
+
 ## 4.8.0 (2026-12-02)
 
 - **Une licence par tribe, au nom de la tribe.** (docs/39, ADR 0025, remplace l'ADR 0024)

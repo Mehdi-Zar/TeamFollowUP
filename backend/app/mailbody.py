@@ -388,6 +388,7 @@ _WHY = {
         "steerco_pack": "Un Steerco leader vous a envoyé la présentation Steerco depuis l'application.",
         "steerco_reminder_contrib": "Vous recevez ce mail car un Steerco leader vous a confié la saisie de ces plateformes.",
         "backup": "Vous recevez ce mail car vous administrez l'application. L'alerte se règle dans Administration, Données.",
+        "report_reminder": "Vous recevez ce mail car vous menez une de ces squads. La relance se règle avec le rapport de la tribe, dans le menu Rapports par mail.",
     },
     "en": {
         "schedule": "You receive this mail because the scheduled report includes you. It is set in the Reports by email menu.",
@@ -403,6 +404,7 @@ _WHY = {
         "steerco_pack": "A Steerco leader sent you the Steerco presentation from the application.",
         "steerco_reminder_contrib": "You receive this email because you are a Steerco contributor for these platforms. A Steerco leader designated you.",
         "backup": "You receive this mail because you administer the application. The alert is set in Administration, Data.",
+        "report_reminder": "You receive this mail because you lead one of these squads. The reminder is set with the tribe's report, in the Reports by email menu.",
     },
 }
 

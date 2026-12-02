@@ -16,7 +16,7 @@
  * The server is always authoritative: the SPA merely hides what a role cannot
  * use, and every panel's own API calls are re-checked server-side.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, errorText } from "../api";
 import { useI18n } from "../i18n";
@@ -39,6 +39,7 @@ import { BrandingAdmin } from "./admin/branding";
 import { AuditAdmin, LogExportAdmin, ModerationAdmin, OpsAdmin } from "./admin/oversight";
 import { LicencesAdmin } from "./admin/licences";
 import { ADMIN_GROUPS, TAB_LABEL } from "./admin/tabs";
+import { fold, searchScreens, snippet, useRevealHit, type Hit } from "./admin/menuSearch";
 
 
 
@@ -64,6 +65,16 @@ export default function AdminPage() {
   const [perms, setPerms] = useState<Permissions | null>(null);
   const [tab, setTab] = useState<string>("");
   const [params] = useSearchParams();
+  // Recherche dans le menu (admin/menuSearch): les noms des onglets et leur
+  // description, puis ce que chaque ecran affiche. Sans accents ni majuscules.
+  const [q, setQ] = useState("");
+  // Le resultat choisi dans les ecrans: l'ecran s'ouvre et le texte est montre.
+  const [reveal, setReveal] = useState<{ anchor: string; stamp: number } | null>(null);
+  // Ligne choisie au clavier (fleches) parmi les resultats.
+  const [cursor, setCursor] = useState(0);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useRevealHit(contentRef, reveal?.anchor ?? null, reveal?.stamp ?? 0, () => setReveal(null));
+  useEffect(() => setCursor(0), [q]);
 
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
@@ -99,28 +110,78 @@ export default function AdminPage() {
   if (loadError) return <ErrorBanner message={loadError} />;
   if (!perms) return <Spinner />;
 
-  // Keep only groups/items the current role may open; drop empty groups.
+  // Keep only groups/items the current role may open (and that match the
+  // search); drop empty groups.
+  const needle = fold(q.trim());
+  const matches = (k: string) => !needle
+    || fold(`${t(TAB_LABEL[k] ?? k)} ${t(`admin.desc.${k}`)}`).includes(needle);
   const groups = ADMIN_GROUPS
-    .map((g) => ({ ...g, items: g.items.filter((k) => tabKeys.includes(k)) }))
+    .map((g) => ({ ...g, items: g.items.filter((k) => tabKeys.includes(k) && matches(k)) }))
     .filter((g) => g.items.length > 0);
+  const menuHits = needle ? groups.flatMap((g) => g.items) : [];
+  const allHits = searchScreens(tabKeys, needle, t);
+  const hits = allHits.slice(0, 40);
+  // Every line the arrows walk through: the menus found, then the texts.
+  const lines: Array<{ tab: string; hit?: Hit }> = [
+    ...menuHits.map((k) => ({ tab: k })),
+    ...hits.map((h) => ({ tab: h.tab, hit: h })),
+  ];
+  const open = (line: { tab: string; hit?: Hit } | undefined) => {
+    if (!line) return;
+    setTab(line.tab);
+    if (line.hit) setReveal({ anchor: line.hit.anchor, stamp: Date.now() });
+  };
 
   return (
     <div className="admin-layout">
       <nav className="admin-nav" aria-label={t("admin.title")}>
         <div className="admin-nav-head">{t("admin.title")}</div>
+        <input type="search" className="admin-nav-search" value={q} onChange={(e) => setQ(e.target.value)}
+               placeholder={t("admin.search")} aria-label={t("admin.search")}
+               onKeyDown={(e) => {
+                 if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, lines.length - 1)); }
+                 if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); }
+                 if (e.key === "Enter") open(lines[cursor]);
+                 if (e.key === "Escape") setQ("");
+               }} />
+        {needle && lines.length === 0 && <div className="small muted admin-nav-empty">{t("admin.search_none")}</div>}
         {groups.map((g) => (
           <div key={g.titleKey} className="admin-nav-group">
             <div className="admin-nav-title">{t(g.titleKey)}</div>
-            {g.items.map((k) => (
-              <button key={k} className={`admin-nav-item ${tab === k ? "active" : ""}`}
-                      onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined}>
-                {t(TAB_LABEL[k] ?? k)}
-              </button>
-            ))}
+            {g.items.map((k) => {
+              const at = needle ? menuHits.indexOf(k) : -1;
+              return (
+                <button key={k} className={`admin-nav-item ${tab === k ? "active" : ""}${at >= 0 && at === cursor ? " cursor" : ""}`}
+                        onClick={() => setTab(k)} aria-current={tab === k ? "page" : undefined}>
+                  {t(TAB_LABEL[k] ?? k)}
+                </button>
+              );
+            })}
           </div>
         ))}
+        {hits.length > 0 && (
+          <div className="admin-nav-group">
+            <div className="admin-nav-title">{t("admin.search_in_screens")}</div>
+            {hits.map((h, i) => {
+              const sn = snippet(h.text, needle);
+              const at = menuHits.length + i;
+              return (
+                <button key={`${h.tab}:${h.key}`} className={`admin-nav-hit${at === cursor ? " cursor" : ""}`}
+                        onClick={() => open({ tab: h.tab, hit: h })}>
+                  <span className="admin-nav-hit-text">{sn.before}<mark>{sn.match}</mark>{sn.after}</span>
+                  <span className="admin-nav-hit-tab">{t(TAB_LABEL[h.tab] ?? h.tab)}</span>
+                </button>
+              );
+            })}
+            {allHits.length > hits.length && (
+              <div className="small muted admin-nav-empty">
+                {t("admin.search_more", { n: allHits.length - hits.length })}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
-      <div className="admin-content stack" style={{ gap: 16 }}>
+      <div className="admin-content stack" style={{ gap: 16 }} ref={contentRef}>
         {/* Chaque ecran dit ce qu'il est et a quoi il sert, comme les etapes des
             fenetres de squad et d'annuaire: le contenu ne commence plus a froid. */}
         {tab && (

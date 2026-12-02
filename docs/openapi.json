@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.8.0"
+    "version": "4.9.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -5191,6 +5191,88 @@
         "summary": "Send Now",
         "description": "POST /api/admin/diffusions/{id}/send-now: all its mails, as saved, now, out\nof its calendar. 400 when SMTP is off. Audited.",
         "operationId": "send_now_api_admin_diffusions__diffusion_id__send_now_post",
+        "parameters": [
+          {
+            "name": "diffusion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Diffusion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/diffusions/{diffusion_id}/reminder": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reminder Preview",
+        "description": "GET /api/admin/diffusions/{id}/reminder: who the reminder would reach now,\nwith their squads not up to date since the last report sent (``since``), and\nthe squads nobody can be reminded for (``unreached``).",
+        "operationId": "reminder_preview_api_admin_diffusions__diffusion_id__reminder_get",
+        "parameters": [
+          {
+            "name": "diffusion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Diffusion Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/diffusions/{diffusion_id}/reminder/send-now": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reminder Send Now",
+        "description": "POST /api/admin/diffusions/{id}/reminder/send-now: send the reminder now,\nout of its calendar (as saved). 400 when SMTP is off. Audited; the scheduled\nreminder of the day still goes out unless this one counts for it (same day).",
+        "operationId": "reminder_send_now_api_admin_diffusions__diffusion_id__reminder_send_now_post",
         "parameters": [
           {
             "name": "diffusion_id",
