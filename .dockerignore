@@ -15,6 +15,8 @@ backend/.venv-test
 # `COPY backend/ ./` above would drag stale chunks in and the later COPY merges
 # on top without removing them, shipping months-old assets in the image.
 backend/app/static
+# A test licence key only ever enters an image through the build argument.
+backend/app/licence_test_key.txt
 .sim-gke
 .k8s-test
 bench

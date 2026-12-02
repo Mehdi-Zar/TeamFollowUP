@@ -99,7 +99,7 @@ export function SteercoImportModal({ tribeId, onClose, onDone }: {
         </div>
 
         {result && (
-          <div className="card stack" style={{ gap: 6, borderLeft: "4px solid var(--green)" }}>
+          <div className="card stack" style={{ gap: 6 }}>
             <div className="strong">{t("import.steerco.done", { platform: result.platform })}</div>
             <div className="small">
               {t("import.steerco.result_counts", {

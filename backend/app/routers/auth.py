@@ -29,7 +29,7 @@ from ..database import get_db
 from ..deps import get_current_user, get_current_user_any_status, record_audit
 from ..memberlink import link_members_to, looks_unnamed, person_name
 from ..models import User, utcnow
-from ..schemas import AuthConfig, LoginIn, UserOut
+from ..schemas import AuthConfig, LoginIn, MeOut, UserOut
 from ..security import bump_session, burn_verify_time, create_session_token, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -224,11 +224,15 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user_any_status)):
+@router.get("/me", response_model=MeOut)
+def me(db: Session = Depends(get_db), user: User = Depends(get_current_user_any_status)):
     # Returns even for pending/disabled accounts so the SPA can show the
-    # "access pending / revoked" screen instead of a hard 401.
-    return user
+    # "access pending / revoked" screen instead of a hard 401. Same for a member
+    # of a tribe no licence opens (licensing.py), told so by `licence_blocked`.
+    from ..licensing import user_blocked
+    out = MeOut.model_validate(user)
+    out.licence_blocked = user_blocked(db, user)
+    return out
 
 
 @router.get("/me/permissions")

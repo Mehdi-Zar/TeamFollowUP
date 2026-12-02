@@ -1,4 +1,6 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type APIRequestContext, type Page } from "@playwright/test";
+import { createPrivateKey, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 /**
  * Shared fixtures for the end-to-end suite.
@@ -63,4 +65,31 @@ export async function dismissWelcome(page: Page) {
 /** A name nothing else will collide with, so a leftover from a failed run is obvious. */
 export function uniqueName(prefix: string): string {
   return `${prefix}-e2e-${Date.now().toString(36)}`;
+}
+
+/**
+ * Open a tribe the suite created by installing its licence (docs/39): without
+ * one, a tribe is a name only and nothing can go into it.
+ *
+ * The licence is signed with a throwaway key the CI job generates for the run
+ * (E2E_LICENCE_KEY, a PEM file); the image under test accepts it because the
+ * same job baked its public half in (Dockerfile, LICENCE_TEST_PUBLIC_KEY). No real
+ * image carries that key. Locally, see e2e/README.md.
+ */
+export async function licenseTribe(api: APIRequestContext, tribe: string) {
+  const path = process.env.E2E_LICENCE_KEY;
+  if (!path) throw new Error("E2E_LICENCE_KEY is not set: see e2e/README.md");
+  const body = Buffer.from(JSON.stringify({
+    id: `L-E2E-${tribe}`, customer: "E2E", tribe,
+    issued: new Date().toISOString().slice(0, 10), expires: null, grace_days: 30,
+  }));
+  const sig = sign(null, body, createPrivateKey(readFileSync(path)));
+  const token = `TFU2.${body.toString("base64url")}.${sig.toString("base64url")}`;
+  const r = await api.put("/api/admin/licence", { data: { token } });
+  expect(r.ok(), await r.text()).toBeTruthy();
+}
+
+/** Forget the licence of a tribe the suite deleted. */
+export async function unlicenseTribe(api: APIRequestContext, tribe: string) {
+  await api.delete(`/api/admin/licence?tribe=${encodeURIComponent(tribe)}`);
 }

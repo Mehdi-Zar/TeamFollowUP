@@ -17,7 +17,7 @@ export const ADMIN_TABS_BY_ROLE: Record<string, string[]> = {
   admin: ["tribes", "squads", "users", "personas", "import",
           "modules", "report", "leaves", "settings", "branding",
           "auth", "directory", "api", "smtp", "trust",
-          "audit", "moderation", "logs", "data", "ops"],
+          "audit", "moderation", "logs", "data", "ops", "licences"],
   tribe_leader: ["tribe", "users", "leaves", "report"],  // default; Admin > Personas decides
   squad_leader: [],
   contributor: [],

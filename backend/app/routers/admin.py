@@ -677,14 +677,14 @@ def trust_download_ca(ca_id: str, db: Session = Depends(get_db), admin: User = D
     return PlainTextResponse(pem, headers={"Content-Disposition": f'attachment; filename="ca-{ca_id}.pem"'})
 
 
-# ----- Licence (Admin -> Exploitation) ----------------------------------------
-# The tribes this installation may run and until when (app/licensing.py). Strict
-# admin: no persona tab opens it.
+# ----- Licences (Admin -> Licences) --------------------------------------------
+# One licence per tribe, matched on its name (app/licensing.py). Strict admin: no
+# persona tab opens it.
 
 @router.get("/licence")
 def read_licence(db: Session = Depends(get_db), admin: User = Depends(require_strict_admin)):
-    """GET /api/admin/licence : the installed licence and the usage against it
-    (tribes used / allowed, end date, state). Administrators only."""
+    """GET /api/admin/licence : every tribe with its licence (state, end date) and
+    the licences no tribe carries the name of. Administrators only."""
     from ..licensing import status
     return status(db)
 
@@ -692,16 +692,30 @@ def read_licence(db: Session = Depends(get_db), admin: User = Depends(require_st
 @router.put("/licence")
 def install_licence(payload: dict = Body(...), db: Session = Depends(get_db),
                     admin: User = Depends(require_strict_admin)):
-    """PUT /api/admin/licence ``{"token": "TFU1...."}`` : install a licence issued
-    by the publisher. 400 when the token is not a valid licence. Audited."""
+    """PUT /api/admin/licence ``{"token": "TFU2...."}`` : install the licence of a
+    tribe, replacing the one it had. 400 when the token is not a valid licence.
+    Audited."""
     from ..licensing import LicenceError, install, status
     try:
         data = install(db, str(payload.get("token") or ""))
     except LicenceError as e:
         raise HTTPException(status_code=400, detail=str(e))
     record_audit(db, admin.id, "licence.install", entity="licence", entity_id=data.get("id"),
-                 detail={"customer": data.get("customer"), "tribes": data.get("tribes"),
+                 detail={"customer": data.get("customer"), "tribe": data.get("tribe"),
                          "expires": data.get("expires")})
+    db.commit()
+    return status(db)
+
+
+@router.delete("/licence")
+def remove_licence(tribe: str = Query(...), db: Session = Depends(get_db),
+                   admin: User = Depends(require_strict_admin)):
+    """DELETE /api/admin/licence?tribe=Name : forget the licence of a tribe name
+    (one left without its tribe). 404 when there is none. Audited."""
+    from ..licensing import remove, status
+    if not remove(db, tribe):
+        raise HTTPException(status_code=404, detail="Aucune licence pour cette tribe")
+    record_audit(db, admin.id, "licence.remove", entity="licence", detail={"tribe": tribe})
     db.commit()
     return status(db)
 

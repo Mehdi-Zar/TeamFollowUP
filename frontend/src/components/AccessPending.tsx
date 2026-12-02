@@ -10,13 +10,15 @@ export default function AccessPending() {
   const { user, logout } = useAuth();
   const { t } = useI18n();
   const disabled = user?.status === "disabled";
+  // No licence opens this account's tribe (licensing.py).
+  const key = user?.licence_blocked && !disabled ? "licence" : disabled ? "revoked" : "pending";
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div className="card stack" style={{ gap: 14, maxWidth: 460, textAlign: "center", padding: 28 }}>
-        <h2 style={{ margin: 0 }}>{t(disabled ? "access.revoked_title" : "access.pending_title")}</h2>
+        <h2 style={{ margin: 0 }}>{t(`access.${key}_title`)}</h2>
         <p className="muted" style={{ margin: 0 }}>
-          {t(disabled ? "access.revoked_body" : "access.pending_body")}
+          {t(`access.${key}_body`)}
         </p>
         {user && (
           <div className="small muted">

@@ -147,17 +147,17 @@ def import_org(db: Session, data: dict) -> dict:
                          + ", ".join(f"« {t} »" for t in too_long) + ".")
     tribe = db.scalar(select(Tribe).where(Tribe.name == tribe_def["name"]))
     if tribe is None:
-        from . import licensing
-        if licensing.ENFORCED:
-            lic = licensing.status(db)
-            if lic["tribes_used"] + 1 > lic["tribes_allowed"]:
-                raise ValueError(licensing.quota_message(lic["tribes_allowed"]))
         tribe = Tribe(name=tribe_def["name"], description=tribe_def.get("description"), display_order=1)
         db.add(tribe)
         db.flush()
         log.info("Tribe created: %s", tribe.name)
     else:
         tribe.description = tribe_def.get("description", tribe.description)
+    # Declaring the tribe is free; filling it takes its licence (licensing.py).
+    from . import licensing
+    if licensing.ENFORCED and tribe.id not in licensing.open_tribe_ids(db) \
+            and any(data.get(k) for k in ("squads", "otds", "initiatives")):
+        raise ValueError(licensing.closed_message(tribe.name))
     if tribe_def.get("leader"):
         _, c = _get_or_create_user(db, tribe_def["leader"].get("email"),
                                    tribe_def["leader"].get("name"), TRIBE, tribe.id)

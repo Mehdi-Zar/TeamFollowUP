@@ -35,6 +35,11 @@ RUN PIP_CERT=/etc/ssl/certs/ca-certificates.crt pip install --no-cache-dir -r re
 
 COPY backend/ ./
 
+# End-to-end runs only: a throwaway public key the CI generates, so the suite can
+# license the tribes it creates (app/licensing.py). Empty for every real image.
+ARG LICENCE_TEST_PUBLIC_KEY=""
+RUN if [ -n "$LICENCE_TEST_PUBLIC_KEY" ]; then         echo "$LICENCE_TEST_PUBLIC_KEY" > ./app/licence_test_key.txt; fi
+
 # Built SPA goes where FastAPI serves it.
 COPY --from=frontend /frontend/dist ./app/static
 

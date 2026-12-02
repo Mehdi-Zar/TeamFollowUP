@@ -99,6 +99,11 @@ class UserOut(ORMModel):
     hide_getting_started: bool = False
 
 
+class MeOut(UserOut):
+    """The signed-in account, plus whether a licence keeps it out (licensing.py)."""
+    licence_blocked: bool = False
+
+
 # ---------- Access approval (SSO provisioning) ----------
 class AccessRequestOut(ORMModel):
     """A pending SSO-provisioned account awaiting an admin's validation."""

@@ -109,12 +109,10 @@ def get_current_user_any_status(request: Request, db: Session = Depends(get_db))
             and not _read_only_allowed(request.url.path):
         raise HTTPException(status_code=403,
                             detail="Lecture seule : passez en mode « Agir en tant que » pour modifier")
-    # Licence ended past its grace period: read-only for everyone but the real
-    # administrator, who can still install a new licence (licensing.py).
-    if request.method not in ("GET", "HEAD", "OPTIONS") and not _read_only_allowed(request.url.path)             and not (user.role == ADMIN and impersonator_id is None):
-        from .licensing import EXPIRED_MESSAGE, is_read_only
-        if is_read_only(db):
-            raise HTTPException(status_code=403, detail=EXPIRED_MESSAGE)
+    # Licences (licensing.py): the content of the tribes no licence opens is
+    # hidden from every query of this request, and nothing is written into it.
+    from .licensing import scope_session
+    scope_session(db)
     return user
 
 
@@ -161,6 +159,12 @@ def get_current_user(user: User = Depends(get_current_user_any_status)) -> User:
     if user.status != "active":
         detail = "access_pending" if user.status == "pending" else "access_disabled"
         raise HTTPException(status_code=403, detail=detail)
+    # A member of a tribe no licence opens cannot work (licensing.py).
+    from sqlalchemy.orm import object_session
+    from .licensing import BLOCKED_DETAIL, user_blocked
+    db = object_session(user)
+    if db is not None and user_blocked(db, user):
+        raise HTTPException(status_code=403, detail=BLOCKED_DETAIL)
     return user
 
 

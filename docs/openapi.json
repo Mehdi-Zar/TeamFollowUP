@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.7.0"
+    "version": "4.8.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -131,7 +131,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserOut"
+                  "$ref": "#/components/schemas/MeOut"
                 }
               }
             }
@@ -4103,7 +4103,7 @@
           "admin"
         ],
         "summary": "Read Licence",
-        "description": "GET /api/admin/licence : the installed licence and the usage against it\n(tribes used / allowed, end date, state). Administrators only.",
+        "description": "GET /api/admin/licence : every tribe with its licence (state, end date) and\nthe licences no tribe carries the name of. Administrators only.",
         "operationId": "read_licence_api_admin_licence_get",
         "responses": {
           "200": {
@@ -4121,20 +4121,59 @@
           "admin"
         ],
         "summary": "Install Licence",
-        "description": "PUT /api/admin/licence ``{\"token\": \"TFU1....\"}`` : install a licence issued\nby the publisher. 400 when the token is not a valid licence. Audited.",
+        "description": "PUT /api/admin/licence ``{\"token\": \"TFU2....\"}`` : install the licence of a\ntribe, replacing the one it had. 400 when the token is not a valid licence.\nAudited.",
         "operationId": "install_licence_api_admin_licence_put",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
                 "type": "object",
+                "additionalProperties": true,
                 "title": "Payload"
               }
             }
-          },
-          "required": true
+          }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove Licence",
+        "description": "DELETE /api/admin/licence?tribe=Name : forget the licence of a tribe name\n(one left without its tribe). 404 when there is none. Audited.",
+        "operationId": "remove_licence_api_admin_licence_delete",
+        "parameters": [
+          {
+            "name": "tribe",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tribe"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -17551,6 +17590,101 @@
         ],
         "title": "LoginMethodOut",
         "description": "One way in, as the sign-in page should present it."
+      },
+      "MeOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "active"
+          },
+          "tribe_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tribe Id"
+          },
+          "is_break_glass": {
+            "type": "boolean",
+            "title": "Is Break Glass"
+          },
+          "auth_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Subject"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "hide_getting_started": {
+            "type": "boolean",
+            "title": "Hide Getting Started",
+            "default": false
+          },
+          "licence_blocked": {
+            "type": "boolean",
+            "title": "Licence Blocked",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "role",
+          "is_break_glass"
+        ],
+        "title": "MeOut",
+        "description": "The signed-in account, plus whether a licence keeps it out (licensing.py)."
       },
       "MemberCreate": {
         "properties": {

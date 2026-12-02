@@ -28,7 +28,7 @@ MANAGER_ROLES = (ADMIN, TRIBE, SQUAD)
 ADMIN_TABS = {
     ADMIN: ["tribes", "import", "squads", "users", "personas", "modules", "report", "leaves",
             "moderation", "auth", "directory", "api", "smtp", "trust", "logs", "settings", "branding", "data",
-            "audit", "ops"],
+            "audit", "ops", "licences"],
     # Tribe & squad leaders manage their squads on the dedicated "my squads"
     # page, not in Administration. Tribe leaders may set their own tribe's leave rules.
     # The Steerco is no longer an Administration tab: it has its own menu, run by

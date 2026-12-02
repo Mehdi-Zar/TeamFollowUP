@@ -58,7 +58,7 @@ function Protected({ children, adminPage }: { children: JSX.Element; adminPage?:
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   // Authenticated but not validated (SSO provisioning awaiting approval, or
   // revoked): no app access, show the access screen instead.
-  if (user.status && user.status !== "active") return <AccessPending />;
+  if ((user.status && user.status !== "active") || user.licence_blocked) return <AccessPending />;
   // The admin page opens for whoever holds at least one Administration tab
   // (Admin > Personas), the same rule as the menu entry; the role list only
   // serves the admin's "view as" preview.

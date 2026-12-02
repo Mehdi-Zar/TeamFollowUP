@@ -19,9 +19,10 @@ EN: dict[str, str] = {
     "Licence invalide : format non reconnu": "Invalid licence: unrecognised format",
     "Licence invalide : signature incorrecte": "Invalid licence: wrong signature",
     "Licence invalide : contenu illisible": "Invalid licence: unreadable content",
-    "Licence invalide : nombre de tribes manquant": "Invalid licence: number of tribes missing",
-    "Licence expirée : l'application est en lecture seule. Contactez votre administrateur.":
-        "Licence expired: the application is read-only. Contact your administrator.",
+    "Licence invalide : nom de tribe manquant": "Invalid licence: tribe name missing",
+    "Cette tribe a une licence à son nom : elle ne peut pas être renommée.":
+        "This tribe holds a licence in its name: it cannot be renamed.",
+    "Aucune licence pour cette tribe": "No licence for this tribe",
     # Customer Success (ADR 0020).
     "Réservé aux responsables Customer Success de cette tribe": "For this tribe's Customer Success leaders",
     "Projet introuvable": "Project not found",
@@ -369,8 +370,8 @@ def _label(m: re.Match) -> dict:
 
 # Messages built with values. Named groups are reused in the English template.
 PATTERNS: list[tuple[re.Pattern, str]] = [
-    (re.compile(r"^Licence : (?P<n>\d+) tribe\(s\) au maximum\. Contactez l'éditeur pour étendre la licence\.$"),
-     "Licence: {n} tribe(s) at most. Contact the publisher to extend the licence."),
+    (re.compile(r"^La tribe « (?P<t>.*) » n'a pas de licence active : rien ne peut y être ajouté\.$"),
+     "The tribe \"{t}\" has no active licence: nothing can be added to it."),
     (re.compile(r"^Licence invalide : date « (?P<f>.+) » illisible$"), "Invalid licence: unreadable date \"{f}\""),
     (re.compile(r"^JSON illisible : (?P<err>.*)$", re.S), "Unreadable JSON: {err}"),
     (re.compile(r"^Ce fichier ne contient pas la tribe (?P<tribe>.+) \(tribes du fichier : (?P<names>.*)\)$", re.S),

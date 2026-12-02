@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.8.0 (2026-12-02)
+
+- **Une licence par tribe, au nom de la tribe.** (docs/39, ADR 0025, remplace l'ADR 0024)
+  L'administrateur declare autant de tribes qu'il veut ; une tribe s'ouvre avec la
+  licence qui porte son nom. Sans licence, une tribe n'est plus qu'un nom : elle reste
+  citable en dependance, son contenu (squads, OTD, initiatives, organigramme, et tout ce
+  qui depend de ses squads) est masque pour tous et rien ne peut y etre ajoute ; ses
+  membres voient l'ecran « Votre tribe n'a pas de licence ». Sans aucune tribe ouverte,
+  seul l'administrateur travaille, mise a jour comprise : livrer les licences avec la
+  4.8.0. Rien n'est supprime, la licence rend le contenu. Une tribe sous licence ne
+  peut pas etre renommee.
+- Nouvel ecran Administration > Licences, sous Tribes : un tableau des tribes avec l'etat
+  de leur licence, l'ajout d'une licence et les licences sans tribe. La section Licence
+  quitte Maintenance. Nouvelle route `DELETE /api/admin/licence`.
+- Format `TFU2` (nom de tribe au lieu d'un nombre) dans `licence_tool.py`
+  (`--tribe`) et dans l'application Windows (champ Tribe, « Autre tribe du meme
+  client »). Les licences `TFU1` ne sont plus lues.
+- Plus de liseré coloré sur le bord gauche des bandeaux, cartes et encadrés (application,
+  mails, rapports) : le ton passe par la couleur du bandeau. Regle dans CLAUDE.md, garde-fou
+  `test_accent_stripe.py`.
+
 ## 4.7.0 (2026-12-01)
 
 - **Licence par tribe.** (docs/39, ADR 0024) Une licence signee fixe le nombre de tribes

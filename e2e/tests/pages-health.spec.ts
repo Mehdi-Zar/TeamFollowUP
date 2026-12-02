@@ -1,4 +1,4 @@
-import { BREAKGLASS, expect, signIn, test, uniqueName } from "./helpers";
+import { BREAKGLASS, expect, licenseTribe, signIn, test, uniqueName, unlicenseTribe } from "./helpers";
 
 /**
  * Every page opens, and opens cleanly.
@@ -77,11 +77,13 @@ test.describe("Every page opens cleanly", () => {
     // The screen needs a squad to report on, and a fresh instance has none. A test
     // that leans on data it did not create is testing the machine it runs on: this
     // one brings its own, and takes it away afterwards.
+    const tribeName = uniqueName("Tribe");
     const tribe = await page.request.post("/api/tribes", {
-      data: { name: uniqueName("Tribe"), description: "created by the end-to-end suite" },
+      data: { name: tribeName, description: "created by the end-to-end suite" },
     });
     expect(tribe.ok(), await tribe.text()).toBeTruthy();
     const tribeId = (await tribe.json()).id;
+    await licenseTribe(page.request, tribeName);
     const squad = await page.request.post("/api/squads", {
       data: { name: uniqueName("Squad"), tribe_id: tribeId },
     });
@@ -93,6 +95,7 @@ test.describe("Every page opens cleanly", () => {
     } finally {
       await page.request.delete(`/api/squads/${squadId}`);
       await page.request.delete(`/api/tribes/${tribeId}`);
+      await unlicenseTribe(page.request, tribeName);
     }
   });
 });

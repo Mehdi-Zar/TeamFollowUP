@@ -972,7 +972,7 @@ def _render_squad_page(data: dict, standalone: bool, e, lang: str, changes: dict
             from .mailbody import changes_block
             box = changes_block(changes, lang)
             if box:
-                P.insert(-1, '<div style="border:1px solid #dbe4ff;background:#f5f8ff;border-left:4px solid #175CD3;'
+                P.insert(-1, '<div style="border:1px solid #dbe4ff;background:#f5f8ff;'
                              f'border-radius:10px;padding:12px 16px;margin:0 0 16px">{box}</div>')
         P.extend(_squad_app_cards(r["detail"], lang, e, year))
         P.append('</div></div>')
@@ -1370,7 +1370,7 @@ _CSS = """<style>
 .tc-report .bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
 .tc-report .bar-label{position:relative;font-size:11px;padding-left:6px;line-height:16px;color:#111827}
 .tc-report .changes{color:#374151;font-size:12px}
-.tc-report .changes-box{border:1px solid #dbe4ff;background:#f5f8ff;border-left:4px solid #175CD3;border-radius:10px;padding:12px 16px;margin:16px 0}
+.tc-report .changes-box{border:1px solid #dbe4ff;background:#f5f8ff;border-radius:10px;padding:12px 16px;margin:16px 0}
 .tc-report .changes-box.uptodate{border-color:#d1fae5;background:#f0fdf6;border-left-color:#059669}
 .tc-report .chg-h{font-size:13px;font-weight:700;color:#1E2761;text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px}
 .tc-report .chg-sum{font-size:14px;font-weight:600;color:#111827;margin-bottom:8px}

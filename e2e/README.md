@@ -54,3 +54,19 @@ npm run report          # le rapport HTML du dernier run
 - **Attendez que l'écran ait appliqué votre action avant d'affirmer quoi que ce
   soit.** Les filtres du journal d'audit sont temporisés de 250 ms : lire le
   tableau juste après avoir changé un filtre lit encore l'ancienne réponse.
+
+## Licences
+
+A tribe opens only with its licence (docs/39), so the suite licenses the tribes it
+creates, with a throwaway key whose public half is baked into the image under test.
+The CI job does this on its own. Locally:
+
+```
+openssl genpkey -algorithm ed25519 -out /tmp/e2e-licence.pem
+export LICENCE_TEST_PUBLIC_KEY=$(openssl pkey -in /tmp/e2e-licence.pem -pubout -outform DER | tail -c 32 | base64)
+export E2E_LICENCE_KEY=/tmp/e2e-licence.pem
+docker compose up -d --build
+cd e2e && npx playwright test
+```
+
+Rebuild without `LICENCE_TEST_PUBLIC_KEY` afterwards: that image accepts the test key.

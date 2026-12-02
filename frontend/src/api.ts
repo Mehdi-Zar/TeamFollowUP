@@ -85,7 +85,8 @@ async function send<T>(path: string, opts: RequestInit): Promise<T> {
       : detail ? String(detail) : fallbackMessage(resp.status);
     if (typeof window !== "undefined") {
       if (resp.status === 401 && !/^\/api\/auth\//.test(path)) window.dispatchEvent(new Event("app:session-lost"));
-      if (resp.status === 403 && typeof detail === "string" && detail.startsWith("access_"))
+      if (resp.status === 403 && typeof detail === "string"
+          && (detail.startsWith("access_") || detail === "licence_missing"))
         window.dispatchEvent(new Event("app:access-changed"));
     }
     throw new ApiError(resp.status, msg);

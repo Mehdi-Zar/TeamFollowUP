@@ -1371,7 +1371,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .dir-summary { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 10px 14px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .dir-table tbody tr { cursor: pointer; }
-.dir-table tbody tr.on { background: var(--ice-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.dir-table tbody tr.on { background: var(--ice-soft); }
 .dir-table .mono { font-family: ui-monospace, monospace; font-size: 12px; }
 /* En colonne (ecran etroit), la zone de contenu prend toute la largeur: mesuree
    comme conteneur, elle ne se dimensionne plus sur son contenu et se serait

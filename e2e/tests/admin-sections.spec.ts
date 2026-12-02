@@ -18,7 +18,7 @@ const SECTIONS = [
   "tribes", "import", "squads", "platforms", "users", "personas", "my_squads",
   "modules", "report", "leaves", "settings", "branding",
   "auth", "directory", "api", "smtp", "trust",
-  "moderation", "logs", "data", "audit", "ops",
+  "moderation", "logs", "data", "audit", "ops", "licences",
 ];
 
 // The feed, leave, committee and steerco services ship switched off: they are

@@ -44,3 +44,9 @@ writeguard.install()
 from . import configcache  # noqa: E402
 
 configcache.install()
+
+# Licences: the content of the tribes no licence opens stays out of the queries
+# and out of the writes (licensing.py). Acts only on a session marked per request.
+from . import licensing  # noqa: E402
+
+licensing.install_guard()

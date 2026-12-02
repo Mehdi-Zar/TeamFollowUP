@@ -15,11 +15,6 @@ GENERAL_KEY = "general"
 ORG_VIEWS = ("tree", "list")
 
 
-def _licence_read_only(db: Session) -> bool:
-    from .licensing import is_read_only
-    return is_read_only(db)
-
-
 def _org_views(value) -> list[str]:
     """The org chart views in the chosen order: known ones, each once, and any
     missing one after (a view is reordered, never lost)."""
@@ -180,8 +175,6 @@ def public_config(db: Session) -> dict:
         "member_roles": _member_roles(cfg.get("member_roles")),
         "smtp_enabled": bool(get_smtp(db).get("enabled")),
         "modules": get_modules(db),
-        # Licence ended past its grace period: the screens say why writing fails.
-        "licence_read_only": _licence_read_only(db),
         # L'apparence voyage avec la configuration publique: la page de connexion
         # en a besoin avant toute authentification, et la faire charger par un
         # second appel ferait clignoter le theme par defaut a chaque ouverture.

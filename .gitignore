@@ -54,3 +54,4 @@ e2e/.playwright/
 # Root CA of a local HTTPS-inspecting proxy, per workstation (see build-certs/README.md).
 build-certs/*.crt
 build-certs/*.pem
+backend/app/licence_test_key.txt

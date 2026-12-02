@@ -110,7 +110,7 @@ def notice_box(inner_html: str) -> str:
     """The opening sentence of a mail (who changed what, and when)."""
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
             f'style="margin:0 0 16px"><tr><td style="{_FONT};font-size:14px;color:#1B2433;'
-            f'background:#EEF2F7;border-left:4px solid {NAVY};padding:12px 14px">{inner_html}</td></tr></table>')
+            f'background:#EEF2F7;border-radius:8px;padding:12px 14px">{inner_html}</td></tr></table>')
 
 
 def layout(title: str, subtitle: str, content: str, *, footer: str = "") -> str:

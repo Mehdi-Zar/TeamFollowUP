@@ -25,6 +25,7 @@ export const TAB_LABEL: Record<string, string> = {
   data: "admin.tab.data",
   audit: "admin.tab.audit",
   ops: "admin.tab.ops",
+  licences: "admin.tab.licences",
 };
 
 // Les quatre familles du menu, dans l'ordre ou l'on se pose les questions en
@@ -35,7 +36,7 @@ export const TAB_LABEL: Record<string, string> = {
 // L'import ferme la premiere famille: il sert une fois, au debut, et jamais plus.
 // Le mettre au milieu le faisait passer pour un reglage courant.
 export const ADMIN_GROUPS: { titleKey: string; items: string[] }[] = [
-  { titleKey: "admin.group.org", items: ["tribes", "tribe", "squads", "users", "personas", "import"] },
+  { titleKey: "admin.group.org", items: ["tribes", "licences", "tribe", "squads", "users", "personas", "import"] },
   { titleKey: "admin.group.config", items: ["modules", "report", "leaves", "settings", "branding"] },
   { titleKey: "admin.group.access", items: ["auth", "directory", "smtp", "api", "trust"] },
   { titleKey: "admin.group.oversight", items: ["audit", "moderation", "logs", "data", "ops"] },

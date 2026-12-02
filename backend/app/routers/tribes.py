@@ -22,6 +22,8 @@ from ..serializers import build_org_tree
 
 router = APIRouter(prefix="/api/tribes", tags=["tribes"])
 
+RENAME_LICENSED = "Cette tribe a une licence à son nom : elle ne peut pas être renommée."
+
 
 @router.get("", response_model=list[TribeOut])
 def list_tribes(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -120,8 +122,6 @@ def create_tribe(payload: TribeCreate, db: Session = Depends(get_db), admin: Use
     Optional ``leader_user_id`` promotes an existing user to tribe leader of the
     new tribe (404 if unknown; the break-glass account cannot be made a tribe
     leader). Audited."""
-    from ..licensing import assert_can_add_tribe
-    assert_can_add_tribe(db)
     data = payload.model_dump()
     leader_user_id = data.pop("leader_user_id", None)
     tribe = Tribe(**data)
@@ -174,6 +174,10 @@ def update_tribe(tribe_id: int, payload: TribeUpdate, db: Session = Depends(get_
     # display_order is a global ordering concern → admin only.
     if "display_order" in data and user.role != "admin":
         data.pop("display_order")
+    # A licence is issued to the tribe's name: renaming would lose it.
+    from ..licensing import has_licence, norm
+    if "name" in data and norm(data["name"]) != norm(tribe.name) and has_licence(db, tribe.name):
+        raise HTTPException(status_code=409, detail=RENAME_LICENSED)
     for k, v in data.items():
         setattr(tribe, k, v)
     record_audit(db, user.id, "tribe.update", entity="tribe", entity_id=tribe.id)
@@ -197,11 +201,11 @@ def delete_tribe(tribe_id: int, db: Session = Depends(get_db), admin: User = Dep
         raise HTTPException(status_code=404, detail="Tribe introuvable")
     if admin.role != "admin" and tribe_id != admin.tribe_id:  # a delegate: their own tribe only
         raise HTTPException(status_code=403, detail="Vous ne pouvez supprimer que votre tribe")
-    if db.scalar(select(Squad).where(Squad.tribe_id == tribe_id)) is not None:
+    if db.scalar(select(Squad).where(Squad.tribe_id == tribe_id).execution_options(all_tribes=True)) is not None:
         raise HTTPException(status_code=409, detail="Supprimez ou déplacez d'abord les squads de cette tribe")
-    if db.scalar(select(Initiative.id).where(Initiative.tribe_id == tribe_id)) is not None:
+    if db.scalar(select(Initiative.id).where(Initiative.tribe_id == tribe_id).execution_options(all_tribes=True)) is not None:
         raise HTTPException(status_code=409, detail="Supprimez d'abord les initiatives de cette tribe")
-    if db.scalar(select(Otd.id).where(Otd.tribe_id == tribe_id)) is not None:
+    if db.scalar(select(Otd.id).where(Otd.tribe_id == tribe_id).execution_options(all_tribes=True)) is not None:
         raise HTTPException(status_code=409, detail="Supprimez d'abord les OTD de cette tribe")
     # detach users and leaves, clean org/feed/keys of this tribe. Its tribe
     # leaders become members: a tribe leader without a tribe had nothing to lead.

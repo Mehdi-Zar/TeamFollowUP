@@ -1,6 +1,6 @@
 # 0024. Licence par tribe, vérifiée hors ligne
 
-- Statut : Accepted
+- Statut : Superseded by [0025](0025-licence-au-nom-de-la-tribe.md)
 - Date : 2026-12-01
 
 ## Contexte

@@ -60,6 +60,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - name: A throwaway licence key, for this run only
+        # The suite licenses the tribes it creates (docs/39). The image built below
+        # accepts this key's public half (Dockerfile, LICENCE_TEST_PUBLIC_KEY); the
+        # private half lives in the runner's temp folder and dies with it.
+        run: |
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/e2e-licence.pem"
+          pub=$(openssl pkey -in "$RUNNER_TEMP/e2e-licence.pem" -pubout -outform DER | tail -c 32 | base64)
+          echo "LICENCE_TEST_PUBLIC_KEY=$pub" >> "$GITHUB_ENV"
+          echo "E2E_LICENCE_KEY=$RUNNER_TEMP/e2e-licence.pem" >> "$GITHUB_ENV"
       - name: Start the application, exactly as a deployment would
         # No .env file: the values below are the ones the suite needs and nothing
         # else, so the run cannot silently depend on somebody's local settings.

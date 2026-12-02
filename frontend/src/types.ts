@@ -185,6 +185,8 @@ export interface User {
   created_at?: string | null;
   /** "Don't show the getting-started guide at startup", kept on the account. */
   hide_getting_started?: boolean;
+  /** GET /api/auth/me only: no licence opens this account's tribe (licensing.py). */
+  licence_blocked?: boolean;
 }
 
 /** A pending SSO access request awaiting a manager's approval. */
@@ -599,23 +601,29 @@ export interface PublicConfig {
   modules: ModulesConfig;
   /** Couleurs, logos, typographie et densite (voir app/branding.py). */
   branding?: Branding;
-  /** Licence finie depuis plus que sa periode de grace: lecture seule (licensing.py). */
-  licence_read_only?: boolean;
 }
 
-/** GET /api/admin/licence (app/licensing.py status). */
-export interface LicenceStatus {
-  state: "none" | "valid" | "expiring" | "grace" | "expired";
+/** One tribe's licence (app/licensing.py). */
+export type LicenceState = "none" | "valid" | "expiring" | "grace" | "expired";
+export interface Licence {
   id: string | null;
   customer: string | null;
-  tribes_allowed: number;
-  tribes_used: number;
+  tribe: string;
   issued: string | null;
   expires: string | null;
+  grace_days: number;
   grace_until: string | null;
   days_left: number | null;
-  over_quota: boolean;
-  read_only: boolean;
+  state: LicenceState;
+}
+
+/** GET /api/admin/licence: every tribe and its licence, plus the licences no
+ *  tribe carries the name of. */
+export interface LicenceStatus {
+  tribes: { id: number; name: string; state: LicenceState; open: boolean; licence: Licence | null }[];
+  unmatched: Licence[];
+  open_count: number;
+  alert: boolean;
 }
 
 /** A single in-app notification (new feed post or a reply to the user). */

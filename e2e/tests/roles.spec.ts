@@ -1,5 +1,5 @@
 import { type APIRequestContext } from "@playwright/test";
-import { BREAKGLASS, dismissWelcome, expect, signIn, test, uniqueName } from "./helpers";
+import { BREAKGLASS, dismissWelcome, expect, licenseTribe, signIn, test, uniqueName, unlicenseTribe } from "./helpers";
 
 /**
  * Authorization, checked where it counts: in a browser, against the deployed
@@ -13,13 +13,14 @@ import { BREAKGLASS, dismissWelcome, expect, signIn, test, uniqueName } from "./
 
 const MEMBER_PASSWORD = "e2e-member-pw-2026";
 
-async function createMember(api: APIRequestContext) {
+async function createMember(api: APIRequestContext, tribeId: number) {
   const email = `${uniqueName("member")}@e2e.local`;
   const created = await api.post("/api/admin/users", {
     data: {
       email,
       display_name: "E2E Member",
       role: "member",
+      tribe_id: tribeId,
       password: MEMBER_PASSWORD,
     },
   });
@@ -30,7 +31,13 @@ async function createMember(api: APIRequestContext) {
 test.describe("Roles and route guards", () => {
   test("a member is not offered Administration, and cannot reach it by URL", async ({ page }) => {
     await signIn(page, BREAKGLASS);
-    const member = await createMember(page.request);
+    // A member works only in a tribe a licence opens (docs/39).
+    const tribeName = uniqueName("Tribe");
+    const tribe = await page.request.post("/api/tribes", { data: { name: tribeName } });
+    expect(tribe.ok(), await tribe.text()).toBeTruthy();
+    const tribeId = (await tribe.json()).id as number;
+    await licenseTribe(page.request, tribeName);
+    const member = await createMember(page.request, tribeId);
 
     // Become that member: a real login, not a mutated cookie.
     await page.request.post("/api/auth/logout");
@@ -62,6 +69,8 @@ test.describe("Roles and route guards", () => {
     expect(back.ok(), await back.text()).toBeTruthy();
     const removed = await page.request.delete(`/api/admin/users/${member.id}`);
     expect(removed.status(), await removed.text()).toBe(204);
+    await page.request.delete(`/api/tribes/${tribeId}`);
+    await unlicenseTribe(page.request, tribeName);
   });
 
   test("the administrator sees the administration screen and its sections", async ({ page }) => {

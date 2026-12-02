@@ -18,6 +18,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Set by the end-to-end CI job only (see Dockerfile): empty otherwise.
+        LICENCE_TEST_PUBLIC_KEY: ${LICENCE_TEST_PUBLIC_KEY:-}
     restart: unless-stopped
     depends_on:
       db:

@@ -37,6 +37,7 @@ import { PersonasAdmin, SquadsAdmin, TribeSelfAdmin, TribesAdmin, UsersAdmin } f
 import { DataAdmin } from "./admin/data";
 import { BrandingAdmin } from "./admin/branding";
 import { AuditAdmin, LogExportAdmin, ModerationAdmin, OpsAdmin } from "./admin/oversight";
+import { LicencesAdmin } from "./admin/licences";
 import { ADMIN_GROUPS, TAB_LABEL } from "./admin/tabs";
 
 
@@ -151,6 +152,7 @@ export default function AdminPage() {
         {tab === "branding" && <PptxTemplateAdmin />}
         {tab === "audit" && <AuditAdmin />}
         {tab === "ops" && <OpsAdmin />}
+        {tab === "licences" && <LicencesAdmin />}
       </div>
     </div>
   );
