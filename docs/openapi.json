@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.9.1"
+    "version": "4.10.0"
   },
   "paths": {
     "/api/auth/config": {

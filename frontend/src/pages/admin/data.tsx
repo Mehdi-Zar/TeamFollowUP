@@ -18,6 +18,8 @@ type Domains = { domains: Record<string, Domain>; never_erased: string[] };
 type Snapshot = {
   id: number; name: string; kind: "manual" | "auto"; created_at: string | null;
   created_by: string | null; size_bytes: number; rows: number;
+  /** False when taken on an older data model: it can be downloaded, not restored. */
+  compatible?: boolean;
 };
 type SnapshotConfig = { enabled: boolean; interval_days: number; keep: number };
 
@@ -199,7 +201,8 @@ export function DataAdmin() {
                     <a className="btn-secondary btn-sm" href={`/api/admin/data/snapshots/${s.id}/download`}>
                       {t("data.download")}
                     </a>{" "}
-                    <button className="btn-secondary btn-sm" disabled={busy}
+                    <button className="btn-secondary btn-sm" disabled={busy || s.compatible === false}
+                            title={s.compatible === false ? t("data.restore_incompatible") : undefined}
                             onClick={() => {
                               if (!window.confirm(t("data.restore_confirm", { name: s.name }))) return;
                               run(() => api.post(`/api/admin/data/snapshots/${s.id}/restore`,

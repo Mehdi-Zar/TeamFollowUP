@@ -2,7 +2,10 @@
 
 ## Current state
 
-| Layer | Tooling | Coverage |
+| Layer | Tooling | Migrations (PostgreSQL) | `backend/tests/test_migrations.py`, on the database named by `TEST_PG_URL` (a `postgres:16` service in CI) | **Enforced in CI**, skipped locally without it - `alembic upgrade head` from nothing must give the schema the models describe; data migrations get a test that stops at the previous revision, inserts rows of that shape and carries on |
+| Frozen submissions | `backend/tests/test_frozen_legacy.py` | Enforced - a submission in the shape production holds (literal, never follows the code) still opens in the history, compares, and renders every "as of" document |
+| Migration rehearsal | `backend/scripts/rehearse_migration.py` on a throwaway copy of real data | **Manual, before each release that changes the model** - counts before/after, re-opens every submitted report as of its date |
+| Coverage |
 |-------|---------|----------|
 | Backend unit/integration | pytest + FastAPI `TestClient` + SQLite in-memory | **Good** - 378 tests / 39 modules |
 | Frontend unit/component | **Vitest + Testing Library + jsdom** | **Present** - 22 tests (labels, perms, i18n parity and usage, typography, the language a visitor gets, the HTTPS panel), wired into CI |

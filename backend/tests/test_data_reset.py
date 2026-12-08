@@ -311,3 +311,57 @@ def test_an_ordinary_admin_can_reset_the_users_including_themself(client, db, se
     assert r.status_code == 200, r.text
     row = db.query(AuditLog).filter_by(action="data.reset").one()
     assert row.user_id is None and row.detail["by"] == "ops@test"
+
+
+# ---- snapshots across schema versions (docs/41) ---------------------------------
+
+def _fake_alembic(db, revision):
+    """Give the test database the alembic_version table a real one has."""
+    from sqlalchemy import text
+    db.execute(text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(64))"))
+    db.execute(text("DELETE FROM alembic_version"))
+    db.execute(text("INSERT INTO alembic_version VALUES (:r)"), {"r": revision})
+    db.commit()
+
+
+def test_a_snapshot_records_the_schema_it_was_taken_on(client, db, seeded):
+    _fake_alembic(db, "0099_test")
+    login(client, "admin@test")
+    snap_id = client.post("/api/admin/data/snapshots", json={"name": "rev"}).json()["id"]
+    raw = client.get(f"/api/admin/data/snapshots/{snap_id}/download").content
+    data = json.loads(gzip.decompress(raw).decode("utf-8"))
+    assert data["__schema__"]["revision"] == "0099_test"
+    listed = client.get("/api/admin/data/snapshots").json()
+    assert listed[0]["compatible"] is True
+
+
+def test_a_snapshot_from_another_schema_is_refused_before_anything_is_erased(client, db, seeded):
+    """Restoring rows into a changed data model would fail halfway or bring back
+    shapes the application no longer reads: refuse it, and touch nothing."""
+    _content(db, seeded)
+    _fake_alembic(db, "0058_cs_finance")
+    login(client, "admin@test")
+    snap_id = client.post("/api/admin/data/snapshots", json={"name": "old"}).json()["id"]
+    _fake_alembic(db, "0059_next")           # the application was upgraded since
+    listed = client.get("/api/admin/data/snapshots").json()
+    assert listed[0]["compatible"] is False
+    r = client.post(f"/api/admin/data/snapshots/{snap_id}/restore",
+                    json={"confirm": True, "snapshot_first": False})
+    assert r.status_code == 409
+    db.expire_all()
+    assert len(db.scalars(select(Squad)).all()) == 3
+
+
+def test_a_copy_taken_before_the_stamp_counts_as_the_last_unstamped_schema(client, db, seeded):
+    """Copies taken before 4.10 carry no revision: they were taken on 0058."""
+    _fake_alembic(db, "0058_cs_finance")
+    login(client, "admin@test")
+    payload = {"squads": [], "__schema__": None}
+    raw = gzip.compress(json.dumps(payload).encode("utf-8"))
+    imported = client.post("/api/admin/data/snapshots/import",
+                           files={"file": ("old.json.gz", raw, "application/gzip")}).json()
+    listed = {s["id"]: s for s in client.get("/api/admin/data/snapshots").json()}
+    assert listed[imported["id"]]["compatible"] is True
+    _fake_alembic(db, "0059_next")
+    listed = {s["id"]: s for s in client.get("/api/admin/data/snapshots").json()}
+    assert listed[imported["id"]]["compatible"] is False

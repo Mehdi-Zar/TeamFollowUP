@@ -15,6 +15,12 @@ has an entry, so a new message cannot be forgotten.
 import re
 
 EN: dict[str, str] = {
+    # Data snapshots taken on another schema (datasnapshots.SchemaMismatch).
+    ("Cette sauvegarde a été prise sur une version antérieure du modèle de "
+     "données : elle ne peut plus être restaurée par l'application. Le retour "
+     "arrière passe par la sauvegarde de la base (pg_dump)."):
+        ("This copy was taken on an earlier version of the data model: the application "
+         "can no longer restore it. Rolling back goes through the database backup (pg_dump)."),
     # Licence (licensing.py).
     "Licence invalide : format non reconnu": "Invalid licence: unrecognised format",
     "Licence invalide : signature incorrecte": "Invalid licence: wrong signature",

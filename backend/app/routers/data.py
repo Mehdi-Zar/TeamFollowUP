@@ -38,6 +38,11 @@ router = APIRouter(prefix="/api/admin/data", tags=["admin-data"])
 # Upload limits: a .json.gz is small; a "zip bomb" of a few hundred KB used to
 # unfold into hundreds of MB in memory.
 MAX_UPLOAD = 50 * 1024 * 1024
+# A copy taken on another version of the database schema (before an upgrade that
+# changed the data model) cannot be put back: see datasnapshots.SchemaMismatch.
+SCHEMA_MISMATCH = ("Cette sauvegarde a été prise sur une version antérieure du modèle de "
+                   "données : elle ne peut plus être restaurée par l'application. Le retour "
+                   "arrière passe par la sauvegarde de la base (pg_dump).")
 MAX_UNPACKED = 300 * 1024 * 1024
 # What a delegate's download leaves out: password and API key hashes.
 _SECRET_COLUMNS = {"users": ("password_hash",), "api_keys": ("key_hash",)}
@@ -85,6 +90,16 @@ def _snapshot_out(s: DataSnapshot) -> dict:
         "rows": sum((s.row_counts or {}).values()),
         "row_counts": s.row_counts or {},
     }
+
+
+def _snapshot_list_out(db: Session, s: DataSnapshot) -> dict:
+    """A listed snapshot, with whether it can still be restored here."""
+    out = _snapshot_out(s)
+    try:
+        out["compatible"] = datasnapshots.compatible(db, datasnapshots.read_payload(s))
+    except Exception:  # noqa: BLE001 - an unreadable copy cannot be restored either
+        out["compatible"] = False
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -145,7 +160,7 @@ def reset(payload: dict = Body(...), db: Session = Depends(get_db),
 def list_snapshots(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """GET /api/admin/data/snapshots: the copies on file, newest first. Admin only."""
     rows = db.scalars(select(DataSnapshot).order_by(DataSnapshot.created_at.desc())).all()
-    return [_snapshot_out(s) for s in rows]
+    return [_snapshot_list_out(db, s) for s in rows]
 
 
 @router.post("/snapshots", status_code=201)
@@ -176,6 +191,8 @@ def restore_snapshot(snapshot_id: int, payload: dict = Body(...), db: Session = 
     if payload.get("snapshot_first", True):
         safety = datasnapshots.create(db, f"Avant restauration de {snap.name}",
                                       kind="manual", user_id=admin.id).id
+    if not datasnapshots.compatible(db, datasnapshots.read_payload(snap)):
+        raise HTTPException(status_code=409, detail=SCHEMA_MISMATCH)
     actor_id, actor_email, snap_id = admin.id, admin.email, snap.id
     written = datasnapshots.restore(db, snap)
     ensure_breakglass(db, commit=False)

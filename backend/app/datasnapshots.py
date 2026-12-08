@@ -46,6 +46,49 @@ logger = logging.getLogger("trt.datasnapshots")
 MAX_NAME = 120
 
 
+# The schema a snapshot was taken on travels with it, under a key no table can
+# have. A snapshot taken before this stamp existed was taken on LEGACY_REVISION
+# (the last schema without it): restoring rows into another schema either fails
+# halfway (a column became mandatory) or brings back shapes the application no
+# longer understands, so a restore across schemas is refused (docs/41).
+SCHEMA_KEY = "__schema__"
+LEGACY_REVISION = "0058_cs_finance"
+
+
+class SchemaMismatch(Exception):
+    """The snapshot was taken on another database schema than the current one."""
+
+    def __init__(self, snapshot_revision: str, current_revision: str):
+        super().__init__(f"{snapshot_revision} != {current_revision}")
+        self.snapshot_revision = snapshot_revision
+        self.current_revision = current_revision
+
+
+def current_revision(db: Session) -> str | None:
+    """The Alembic revision of this database, or None when it has none (the
+    tests build their schema without Alembic)."""
+    from sqlalchemy import text
+    try:
+        with db.begin_nested():
+            return db.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    except Exception:  # noqa: BLE001 - no alembic_version table: nothing to compare
+        return None
+
+
+def payload_revision(data: dict) -> str:
+    """The revision a snapshot payload was taken on."""
+    meta = data.get(SCHEMA_KEY)
+    if isinstance(meta, dict) and meta.get("revision"):
+        return str(meta["revision"])
+    return LEGACY_REVISION
+
+
+def compatible(db: Session, data: dict) -> bool:
+    """True when the payload can be restored on this database."""
+    cur = current_revision(db)
+    return cur is None or payload_revision(data) == cur
+
+
 def covered_tables() -> list:
     """The tables a snapshot carries, parents first (insert order)."""
     return [t for t in Base.metadata.sorted_tables if t.name not in NEVER_ERASED]
@@ -90,6 +133,7 @@ def create(db: Session, name: str, *, kind: str = "manual", user_id: int | None 
         payload[table.name] = rows
         if rows:
             counts[table.name] = len(rows)
+    payload[SCHEMA_KEY] = {"revision": current_revision(db), "app_version": _app_version()}
     blob = gzip.compress(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
     snap = DataSnapshot(
         name=(name or "").strip()[:MAX_NAME] or utcnow().strftime("%Y-%m-%d %H:%M"),
@@ -105,6 +149,14 @@ def create(db: Session, name: str, *, kind: str = "manual", user_id: int | None 
     return snap
 
 
+def _app_version() -> str | None:
+    try:
+        from .ops import APP_VERSION
+        return APP_VERSION
+    except Exception:  # noqa: BLE001 - informative only
+        return None
+
+
 def read_payload(snap: DataSnapshot) -> dict:
     """The stored rows, table by table."""
     return json.loads(gzip.decompress(snap.payload).decode("utf-8"))
@@ -118,6 +170,9 @@ def restore(db: Session, snap: DataSnapshot) -> dict[str, int]:
     knew about would be a merge, and a merge is not what "restore" means.
     """
     data = read_payload(snap)
+    cur = current_revision(db)
+    if cur is not None and payload_revision(data) != cur:
+        raise SchemaMismatch(payload_revision(data), cur)
     tables = covered_tables()
     # The snapshot store itself survives a restore and points at the accounts being
     # rewritten, so its links are cut before the wipe and put back afterwards: a

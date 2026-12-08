@@ -68,6 +68,15 @@ reutiliserait un identifiant deja restaure.
 Une **copie de securite de l'etat courant** est prise avant chaque restauration :
 restaurer la mauvaise ligne reste rattrapable.
 
+Une sauvegarde **porte la version du modele de donnees** sur laquelle elle a ete
+prise (la revision Alembic, sous la cle `__schema__`). Une sauvegarde prise sur une
+autre version est refusee a la restauration (409) et son bouton Restaurer est grise :
+reecrire des lignes d'un ancien modele dans le nouveau echouerait a mi-chemin (une
+colonne devenue obligatoire) ou ramenerait des formes que l'application ne lit plus.
+Elle reste telechargeable. Une copie prise avant la 4.10.0 ne porte pas de version :
+elle compte comme prise sur `0058_cs_finance`. Apres une mise a jour qui change le
+modele, le retour arriere passe par la sauvegarde `pg_dump` de la base.
+
 **Telecharger** donne le fichier `.json.gz` tel qu'il est stocke ; **Importer** le
 range comme une sauvegarde sans l'appliquer. Importer et restaurer sont deux
 decisions, et seule la seconde efface quelque chose. Un fichier tronque ou etranger

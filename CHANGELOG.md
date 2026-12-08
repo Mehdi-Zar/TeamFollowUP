@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.10.0 (2026-12-08)
+
+Filets de sécurité avant la refonte Initiatives, Jalons, OTD (docs/41), sans changement
+visible dans les écrans de saisie.
+
+- **Les sauvegardes portent la version du modèle de données.** Administration > Données :
+  une sauvegarde prise sur une autre version du modèle ne se restaure plus (bouton grisé,
+  refus 409 côté serveur), elle reste téléchargeable. Les copies prises avant cette
+  version comptent comme prises sur le modèle actuel et restent restaurables jusqu'à la
+  prochaine évolution du modèle.
+- **Les migrations sont testées sur PostgreSQL.** La CI démarre un PostgreSQL et vérifie
+  que les migrations construisent exactement le schéma des modèles
+  (`tests/test_migrations.py`, variable `TEST_PG_URL`). `alembic -x url=...` vise une
+  autre base.
+- **Les saisies déjà soumises restent lisibles.** Un test garde la forme exacte des
+  saisies figées en production et vérifie qu'elles s'ouvrent dans l'historique, se
+  comparent et se rendent dans chaque document « à la date du » (HTML et PPTX).
+- **Répétition de migration.** `backend/scripts/rehearse_migration.py` joue la migration
+  sur une copie jetable des données réelles, compare les comptages et rouvre chaque saisie
+  soumise.
+
 ## 4.9.1 (2026-12-02)
 
 - **Corrections d'affichage.** Un interrupteur suivi d'un long libellé (la relance du

@@ -590,6 +590,7 @@
   "data.restore",
   "data.restore_confirm",
   "data.restore_done",
+  "data.restore_incompatible",
   "data.rows",
   "data.size",
   "data.snapshot",

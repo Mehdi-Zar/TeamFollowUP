@@ -8,7 +8,10 @@ from app.database import Base
 from app import models  # noqa: F401  (register tables on Base.metadata)
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# ``-x url=...`` points the migrations at another database: the migration test
+# runs them on SQLite, the rehearsal on a throwaway PostgreSQL.
+_url = context.get_x_argument(as_dictionary=True).get("url") or settings.database_url
+config.set_main_option("sqlalchemy.url", _url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -18,7 +21,7 @@ target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.database_url,
+        url=_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},

@@ -9,6 +9,20 @@ jobs:
   backend:
     name: Backend (pytest + coverage + OpenAPI snapshot)
     runs-on: ubuntu-latest
+    # A real PostgreSQL for tests/test_migrations.py: the rest of the suite runs on
+    # SQLite and never executes a migration (docs/41).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pg
+          POSTGRES_PASSWORD: pg
+          POSTGRES_DB: pg
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pg" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_PG_URL: postgresql+psycopg2://pg:pg@localhost:5432/pg
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
