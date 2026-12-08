@@ -109,6 +109,17 @@ export function IconLeave(p: IconProps) {
   );
 }
 
+/** A calendar with a check, for the OTD menu: a date the management committed to. */
+export function IconOtd(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+      <path d="m9 15.5 2 2 4-4" />
+    </Svg>
+  );
+}
+
 /** A key, for the access requests: the gear belongs to the administration. */
 export function IconAccess(p: IconProps) {
   return (

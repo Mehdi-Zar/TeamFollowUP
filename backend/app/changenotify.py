@@ -24,11 +24,11 @@ _LOCK = threading.Lock()
 
 # Human label for each modification kind, used in the (clear) email subject.
 _EVENT_LABEL = {
-    "fr": {"submission": "soumission", "progress": "avancement", "roadmap": "roadmap",
-           "budget": "budget", "key_message": "messages clés", "otd": "engagements",
+    "fr": {"submission": "soumission", "roadmap": "roadmap",
+           "budget": "budget", "key_message": "messages clés",
            "kpi": "KPI", "committee": "comités", "team": "équipe", "mood": "moral"},
-    "en": {"submission": "submission", "progress": "progress", "roadmap": "roadmap",
-           "budget": "budget", "key_message": "key messages", "otd": "commitments",
+    "en": {"submission": "submission", "roadmap": "roadmap",
+           "budget": "budget", "key_message": "key messages",
            "kpi": "KPIs", "committee": "committees", "team": "team", "mood": "mood"},
 }
 

@@ -8,7 +8,7 @@ simulation, and the routes that only compute something to look at, still pass.
 from sqlalchemy import select
 
 from app.models import AuditLog, User
-from tests.conftest import login
+from tests.conftest import jalon_initiative, login
 
 
 def _start(client, seeded, email, mode=None):
@@ -29,7 +29,7 @@ def test_read_only_sees_as_the_person_and_writes_nothing(client, seeded):
     # A read passes, a write is refused with a clear reason.
     assert client.get(f"/api/squads/{seeded['squad_a']}").status_code == 200
     r = client.post("/api/roadmap-items", json={"squad_id": seeded["squad_a"], "year": 2026, "quarter": 1,
-                                                "title": "J", "theme": "LZ"})
+                                                "title": "J", "initiative_id": jalon_initiative(seeded["squad_a"], 2026)})
     assert r.status_code == 403 and "Lecture seule" in r.json()["detail"]
     assert client.put("/api/me/preferences", json={"notify_tweets": False}).status_code == 403
 
@@ -38,7 +38,7 @@ def test_act_as_writes_in_their_name_audited_with_the_admin(client, db, seeded):
     _start(client, seeded, "sl_a@test", "act")
     assert client.get("/api/auth/me/permissions").json()["impersonation_mode"] == "act"
     r = client.post("/api/roadmap-items", json={"squad_id": seeded["squad_a"], "year": 2026, "quarter": 1,
-                                                "title": "J", "theme": "LZ"})
+                                                "title": "J", "initiative_id": jalon_initiative(seeded["squad_a"], 2026)})
     assert r.status_code == 201, r.text
     admin = db.scalar(select(User).where(User.email == "admin@test"))
     row = db.scalar(select(AuditLog).where(AuditLog.action == "roadmap.create"))

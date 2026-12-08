@@ -38,6 +38,7 @@ import {
   IconSun,
   IconLeave,
   IconOrg,
+  IconOtd,
   IconRoadmap,
   IconSteerco,
   IconCs,
@@ -73,6 +74,8 @@ const NAV: NavItem[] = [
   { to: "/steerco", labelKey: "nav.steerco", titleKey: "steerco.title", Icon: IconSteerco, visible: () => true, module: "steerco" },
   // Customer Success: the projects a CS team delivers (ADR 0020).
   { to: "/customer-success", labelKey: "nav.cs", titleKey: "cs.title", Icon: IconCs, visible: () => true, module: "customer_success" },
+  // OTD: confidential (docs/41), shown only when /api/otds/access says so.
+  { to: "/otd", labelKey: "otdmenu.nav", titleKey: "otdmenu.title", Icon: IconOtd, visible: () => true },
   { to: "/mes-squads", labelKey: "nav.mysquads", titleKey: "mysquads.title", Icon: IconTribes, visible: () => true, cap: "mysquads" },
   { to: "/acces", labelKey: "nav.access", titleKey: "access.title", Icon: IconAccess, visible: () => true },
   // Studio des exports: opened per persona (capability "exports", on by default for
@@ -162,6 +165,17 @@ export default function Layout() {
     setHideOnStart(v);
     saveHideOnStart(v);
   }
+  // The OTD menu (docs/41) exists only for the admin, the tribe leader and the
+  // leaders and co-leaders of a squad: the server says so, for the effective user.
+  const [otdVisible, setOtdVisible] = useState(false);
+  useEffect(() => {
+    if (!user) { setOtdVisible(false); return; }
+    let alive = true;
+    api.get<{ visible: boolean }>("/api/otds/access")
+      .then((r) => { if (alive) setOtdVisible(!!r.visible); })
+      .catch(() => { if (alive) setOtdVisible(false); });
+    return () => { alive = false; };
+  }, [user?.id, effectiveRole, isPreview]);
   // Administration shows for whoever holds at least one tab (Admin > Personas),
   // whatever their role; the role table only drives the admin's "preview as".
   const navVisible = (n: NavItem) =>
@@ -170,6 +184,7 @@ export default function Layout() {
       : n.to === "/steerco" ? (steerco.read || steerco.run || steerco.contribute || steerco.designate_tribe_ids.length > 0)
       : n.to === "/customer-success" ? opensCs(customerSuccess)
       : n.to === "/exports" ? (can("exports") || steerco.run)
+      : n.to === "/otd" ? otdVisible
       : n.visible(role)) &&
     (!n.module || moduleOn(modules, n.module, n.feature)) &&
     (!n.cap || n.to === "/exports" || can(n.cap));

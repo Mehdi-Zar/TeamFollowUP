@@ -32,6 +32,7 @@ from datetime import date, datetime, time, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .frozen import public_payload
 from .models import ReportSnapshot, stage_tag
 from .reportcommon import _status_rag
 
@@ -111,35 +112,32 @@ def _latest_snapshot(db: Session, squad_id: int, cutoff: datetime, year: int):
 def _detail_from_payload(payload: dict, year: int, live_detail: dict) -> dict:
     """Le bloc « detail » d'une squad, reconstruit depuis sa saisie figee.
 
-    Les jalons reprennent leurs rattachements d'engagement, sans quoi la frise les
-    rangerait sous les dates d'aujourd'hui et la version mentirait sur ce qu'on
-    avait promis.
+    La saisie passe d'abord par ``frozen.public_payload``, qui lit toutes les
+    formes qu'elle a pu avoir (un 4.x avait un theme et des OTD) et rend la forme
+    actuelle, sans OTD: un document date ne montre pas plus d'OTD qu'un document
+    du jour (docs/41). Le tag et le titre d'initiative sont ceux du jour de la
+    saisie, ecrits en clair dans la saisie.
     """
+    payload = public_payload(payload)
     by_quarter: dict[int, list[dict]] = {q: [] for q in (1, 2, 3, 4)}
     for it in payload.get("roadmap_items") or []:
         q = it.get("quarter") or 1
         by_quarter.setdefault(q, []).append({
             "id": it.get("id"), "title": it.get("title"), "status": it.get("status"),
             "owner": it.get("owner"), "stage": stage_tag(it.get("release_stage")),
-            "theme": it.get("theme"), "objective_id": it.get("objective_id"),
+            "month": it.get("month"),
             "initiative_id": it.get("initiative_id"),
-            "otd_id": it.get("otd_id"), "squad_otd_id": it.get("squad_otd_id"),
+            "initiative_tag": it.get("initiative_tag"),
+            "initiative_title": it.get("initiative_title"),
             "dependency": it.get("dependency"),
         })
     progress = payload.get("quarter_progress") or {}
     return {
         "year": year,
         "initiatives": payload.get("initiatives") or [],
-        "objectives": [
-            {"id": o.get("id"), "title": o.get("title"), "rag": o.get("rag_status"),
-             "initiative_id": o.get("initiative_id"), "target_date": o.get("target_date")}
-            for o in payload.get("objectives") or [] if o.get("is_active", True)
-        ],
-        "otds": payload.get("otds") or [],
         "quarters": [
             {"q": q,
              "pct": int((progress.get(str(q)) or {}).get("progress_pct") or 0),
-             "comment": (progress.get(str(q)) or {}).get("comment"),
              "na": bool((progress.get(str(q)) or {}).get("not_applicable")),
              "items": by_quarter.get(q) or []}
             for q in (1, 2, 3, 4)
@@ -162,7 +160,6 @@ def _row_from_snapshot(row: dict, snap, year: int) -> dict:
     items = [it for qd in detail["quarters"] for it in qd["items"]]
     blocked = sum(1 for it in items if it.get("status") == "blocked")
     at_risk = sum(1 for it in items if it.get("status") == "at_risk")
-    late = sum(1 for o in detail["otds"] if isinstance(o, dict) and o.get("status") == "late")
 
     # Les saisies d'avant cette version ne portaient pas l'etat de la squad. Plutot
     # que de reprendre celui d'aujourd'hui, qui serait faux sans le dire, il se
@@ -185,7 +182,6 @@ def _row_from_snapshot(row: dict, snap, year: int) -> dict:
             "quarters": {q: detail["quarters"][q - 1]["pct"] for q in (1, 2, 3, 4)},
             "blocked": blocked,
             "at_risk": at_risk,
-            "otd_late": late,
             # Une saisie est fraiche par definition le jour ou elle est soumise:
             # la peremption se mesure a partir d'aujourd'hui et n'a pas de sens ici.
             "age_days": 0, "is_stale": False, "delta": 0, "changes": [],
@@ -206,8 +202,7 @@ def freeze_report_data(db: Session, data: dict, as_of) -> dict:
         return data
     year = data["year"]
     missing: list[str] = []
-    totals = {"squads": 0, "blocked": 0, "at_risk": 0, "otd_late": 0, "progress": 0}
-    late_ids: set = set()
+    totals = {"squads": 0, "blocked": 0, "at_risk": 0, "progress": 0}
 
     for blk in data.get("tribes") or []:
         kept = []
@@ -221,14 +216,6 @@ def freeze_report_data(db: Session, data: dict, as_of) -> dict:
             totals["squads"] += 1
             totals["blocked"] += frozen["blocked"]
             totals["at_risk"] += frozen["at_risk"]
-            # A commitment shared by several squads counts once, as in the live
-            # document (it was added squad by squad: 67 instead of 26).
-            ids = [o.get("id") for o in (frozen.get("detail") or {}).get("otds") or []
-                   if o.get("status") == "late"]
-            if ids and all(i is not None for i in ids):
-                late_ids.update(ids)
-            else:
-                totals["otd_late"] += frozen["otd_late"]
             totals["progress"] += frozen["annual_pct"]
         from .report import severity_key
         kept.sort(key=severity_key)
@@ -239,7 +226,6 @@ def freeze_report_data(db: Session, data: dict, as_of) -> dict:
         "squads_total": totals["squads"],
         "blocked": totals["blocked"],
         "at_risk": totals["at_risk"],
-        "otd_late": totals["otd_late"] + len(late_ids),
         # Rien n'est perime dans une version: chaque squad y est a sa date de saisie.
         "stale": 0,
         "avg_progress": round(totals["progress"] / totals["squads"]) if totals["squads"] else 0,

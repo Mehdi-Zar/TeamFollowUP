@@ -1,6 +1,7 @@
 # ADR 0015 - Un engagement OTD a deux portees, et deux liens vers les jalons
 
-Statut : accepte. Complete l'ADR 0007 (statuts derives) et le modele de reporting
+Statut : remplace par l'ADR 0026 (version 5.0.0 : un OTD par jalon, pose par le
+management, sans portee squad). Ancien statut : accepte. Complete l'ADR 0007 (statuts derives) et le modele de reporting
 de l'ADR d'origine des OTD, ou l'engagement etait un objet du tribe leader.
 
 ## Contexte

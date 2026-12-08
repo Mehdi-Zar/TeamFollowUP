@@ -44,17 +44,17 @@ pour son identite et son budget, Administration > Squads pour ses KPI et ses
 objectifs annuels, et nulle part pour son rattachement steerco, qu'il fallait
 aller chercher dans l'ecran des plateformes.
 
-Le menu d'une squad (Mes squads) tient maintenant en six etapes, qui repondent
-chacune a une question. Mise a jour de la [31](31-coherence-saisie-et-reporting.md) :
-les objectifs annuels ont ete retires, l'OTD est le seul engagement.
+Le menu d'une squad (Mes squads) tient maintenant en quatre etapes, qui repondent
+chacune a une question. Mise a jour de la 5.0.0 ([41](41-refonte-initiatives-jalons-otd.md)) :
+l'etape OTD et le bloc « Initiatives de la squad » ont quitte Mes squads. L'OTD a
+son propre menu, les initiatives leur page.
 
 | Etape | La question |
 |---|---|
 | Infos | qui est cette squad (nom, tribe, squad leader, co-leaders, contributeurs, description, ordre, produits, materiel) |
 | Options | ce qu'elle suit (KPI, budget) |
-| OTD | les engagements du management, et les initiatives qu'elle mene |
 | Budget | l'enveloppe de l'annee, quand le suivi est actif |
-| Comites | ses comites recurrents |
+| Comites | ses comites recurrents, quand le module est actif |
 
 L'equipe a sa propre fenetre, ouverte par le bouton « Equipe » de la carte. Le
 consomme et l'atterrissage du budget se renseignent dans le reporting (etape Budget),
@@ -62,52 +62,31 @@ par le squad leader et ses co-leaders. Les contributeurs ne voient ni ne gerent 
 budget : l'etape ne leur est pas proposee.
 
 Un squad leader ouvre la meme fenetre sur les squads qu'il dirige, sans Options, ni
-choix du squad leader, ni budget : fiche, contributeurs, ses propres OTD, comites.
+choix du squad leader, ni budget : fiche, contributeurs, comites.
 
 Le panneau « Parametres » d'Administration > Squads a disparu : il proposait
 l'interrupteur KPI et les objectifs annuels (retires depuis). Deux
 endroits pour le meme reglage, c'est un endroit de trop : celui qu'on ne pense pas
 a ouvrir finit par afficher l'ancien etat.
 
-Les **OTD du management** s'ecrivent a l'etape OTD de Mes squads, par le tribe
-leader ou l'admin. Ceux de la squad s'ecrivent dans la saisie, par son leader, ses
-co-leaders et ses contributeurs. Les « objectifs annuels » qui vivaient a l'etape
-Options ont ete retires, et le chiffre « objectifs rouges » de la synthese est
-devenu « OTD en retard ».
+Les **OTD** ne s'ecrivent plus dans Mes squads ni dans la saisie : ils vivent dans
+le menu OTD (section 2 bis). Les « objectifs annuels » qui vivaient a l'etape
+Options ont ete retires, et la tuile « OTD en retard » de la synthese l'a ete en
+5.0.0 avec le reste des OTD des documents.
 
-Le **type de squad** a quitte l'etape Infos. Il annonce un style de reporting que
-rien ne lit (voir [03](03-data-model.md)) : la colonne reste en base et l'import
-la remplit toujours, mais un reglage inerte a l'ecran fait douter de tous les
-autres.
+Le **type de squad** n'existe plus (5.0.0) : il annoncait un style de reporting que
+rien ne lisait. La colonne a ete supprimee, et l'onglet Squads du classeur
+d'import n'a plus de colonne Type (voir [14](14-import-organisation.md)).
 
 **Le Steerco n'est plus dans Mes squads** (4.0, ADR 0018). Une squad peut etre une
 « squad concernee » par une plateforme : c'est facultatif, cela se regle dans
 Steerco > Parametrage > Les plateformes, et Mes squads comme la page de la squad
 l'affichent seulement, en lecture. Il n'y a plus d'interrupteur Steerco par squad.
 
-**Les initiatives** sont a l'etape OTD, avec les engagements : l'etape montre
-exactement ce que la frise exportee montre, et dans son ordre. En haut de la frise,
-les engagements dates. En dessous, une ligne par initiative portant les jalons qui
-la servent. L'etape se lit donc comme le document qu'elle produit.
-
-Chaque initiative menee par la squad **coche les jalons qui la servent**, du meme
-geste que les jalons d'un engagement : c'est la meme question posee a deux niveaux,
-elle merite le meme geste. Un jalon deja pris par une autre initiative se voit,
-grise : le cacher laisserait croire qu'il n'existe pas.
-
-**Les engagements OTD** se lisent en tableau : engagement, date, statut, jalons
-couverts. Une carte par engagement, avec sa liste de jalons repliee dedans, tenait
-sur deux engagements ; a sept, la page defilait sans qu'on puisse comparer deux
-dates, alors que comparer des dates est ce qu'on vient faire ici. Le meme panneau
-sert a trois endroits : la page de la squad, « Mes squads », et l'etape
-Engagements du reporting. Il avait quitte le reporting quand personne ne pouvait
-l'y ecrire ; la portee squad a change cela, et il y est revenu pour elle (voir
-[27 - Le parcours de reporting](27-parcours-de-reporting-et-listes.md)).
-
-Le tableau ne montre que les engagements qui concernent la squad. Le bloc replie
-des « autres engagements de la tribu », qui les repetait tous sous chaque squad,
-a ete retire : dans la saisie d'une squad il n'avait pas sa place. L'API continue
-de les envoyer a un squad leader (en lecture), rien n'est cache.
+**Les initiatives** ne se rattachent plus depuis la squad. Chaque jalon choisit
+la sienne dans sa fenetre de saisie (voir [27](27-parcours-de-reporting-et-listes.md)),
+et la page de la squad montre, en lecture, les initiatives ou la squad a des
+jalons. La page de la squad ne montre aucun OTD.
 
 **Les cartes de la page d'une squad se plient**, toutes, du meme geste que
 l'equipe et l'historique qui le faisaient deja : on clique l'en-tete, le chevron
@@ -122,6 +101,46 @@ rangee de cases tenait sur trois personnes et se deformait a dix : elle
 s'enroulait sur plusieurs lignes de hauteur variable, et le champ ne s'alignait
 plus sur ceux du dessus. Une liste a la hauteur d'un champ et ne grandit pas avec
 le nombre de comptes.
+
+## 2 bis. Les ecrans de la 5.0.0 : Initiatives et OTD
+
+**La page Initiatives** (onglet du tableau de bord) liste les initiatives de
+l'annee de la tribe : le tag, le titre, la description, les jalons de chaque squad
+et l'avancement. Tout le monde dans la tribe la lit. Une initiative se cree ici
+par le tribe leader ou l'admin, ou a la volee depuis la fenetre d'un jalon par
+toute personne qui fait le reporting d'une squad de la tribe. Le tribe leader et
+l'admin ont en plus, dans la fenetre d'une initiative :
+
+| Action | Ce qu'elle fait |
+|---|---|
+| Modifier | renomme le tag (unique dans la tribe et l'annee, sans tenir compte de la casse ni des accents), change le titre, la description |
+| Fusionner | deplace tous les jalons dans une autre initiative de la meme tribe et de la meme annee, puis supprime celle-ci |
+| Reconduire en N+1 | cree la meme initiative (tag, titre, description) sur l'annee suivante, avec un lien vers l'originale ; en option, copie les jalons non termines au T1 de N+1. Une seule reconduction par initiative |
+| Supprimer | seulement une initiative sans jalon (409 sinon : on la fusionne) |
+
+Apres la migration vers la 5.0.0, les initiatives issues des anciens themes et des
+anciennes initiatives sont marquees « a verifier ». Un bandeau le dit au tribe
+leader sur la page Initiatives, et chacune porte la mention tant qu'elle n'a pas
+ete enregistree une fois (renommee, decrite ou laissee telle quelle). La fusion est
+le geste prevu pour rassembler un theme et l'initiative qu'il doublait.
+
+**Le menu OTD** (route `/otd`) est le seul endroit de l'application ou un OTD se
+lit. Il n'apparait dans la navigation que pour qui a le droit d'y entrer
+(`GET /api/otds/access`) :
+
+| Qui | Ce qu'il voit | Ce qu'il fait |
+|---|---|---|
+| Admin | tous les OTD | pose, modifie, annule, supprime, declare la livraison |
+| Tribe leader | les OTD de sa tribe | pose (depuis un jalon sans OTD), modifie, annule, supprime, declare la livraison |
+| Squad leader, co-leaders | les OTD des squads qu'ils menent, anciens et nouveaux | declarent la livraison |
+| Contributeurs, membres, autres | rien : le menu n'apparait pas, et l'API repond 404 sur un OTD | |
+
+La liste est un tableau, par annee et filtrable par squad, avec recherche, tri et
+le taux OTD de l'annee. Une ligne ouvre la fenetre de l'OTD : son jalon et son initiative, la date
+engagee, la date initiale, la date prevue du jalon, le statut et ses raisons. Le
+menu **Exporter** donne la liste en Excel, HTML ou PPTX, limitee a ce que la
+personne voit (`/api/otds/export.{xlsx,html,pptx}`). Les regles de statut sont
+dans [36](36-statut-des-otd.md).
 
 ## 3. Le moral se declare la ou l'on rend compte
 
@@ -159,13 +178,16 @@ L'etat vide compte donc ce qui manque et propose de le poser : **« Partir de me
 squads »** cree une racine au nom de la tribu et une boite par squad. C'est le
 point de depart que tout le monde recree a la main, en moins bien.
 
-## 6. L'avancement trimestriel, mis en sommeil
+## 6. L'avancement trimestriel, derive des jalons
 
-La section n'etait pas jugee prete. Elle n'est ni supprimee ni commentee : elle
-devient un interrupteur de module, eteint par defaut, visible et rallumable dans
-Administration > Modules (`squad_content.quarter_progress`), comme les KPI qui
-sont dans le meme cas. La route qui l'alimente est gardee par le meme
-interrupteur, sinon l'API repondrait a un ecran qui n'existe plus.
+L'avancement d'un trimestre se calcule a partir de ses jalons, il ne se saisit
+pas. Le commentaire de trimestre a ete retire en 5.0.0, et avec lui l'interrupteur
+de module `squad_content.quarter_progress` (une valeur encore stockee est ignoree).
+Ne reste que la case **« non concerne »**, pour une squad qui demarre en cours
+d'annee : le trimestre s'affiche alors « N/A » et non 0 %. Elle se coche dans la
+saisie, par qui fait le reporting de la squad
+(`PUT /api/squads/{id}/quarter-progress`), et elle est refusee (409) sur un
+trimestre qui a des jalons.
 
 ## 7. L'equipe se gere la ou on la voit
 
@@ -211,9 +233,11 @@ personne n'apparait qu'une fois par squad (409).
 | Revoquer, retablir, lister les comptes geres | `backend/app/access.py`, `backend/app/routers/access.py` |
 | L'ecran des acces | `frontend/src/pages/AccessRequestsPage.tsx` |
 | Le menu d'une squad, en quatre etapes | `frontend/src/pages/MySquadsPage.tsx` |
+| La page Initiatives | `frontend/src/pages/InitiativesPage.tsx`, `backend/app/routers/initiatives.py` |
+| Le menu OTD et ses exports | `frontend/src/pages/OtdPage.tsx`, `backend/app/routers/otds.py`, `backend/app/otdexport.py` |
 | Le tri et la vue liste du tableau de bord | `frontend/src/pages/DashboardPage.tsx` |
 | L'etat vide de l'organigramme | `frontend/src/pages/OrgPage.tsx` |
-| L'interrupteur de l'avancement trimestriel | `backend/app/modulesconfig.py` |
+| La case « non concerne » d'un trimestre | `backend/app/routers/squads.py` (`set_quarter_progress`) |
 | L'editeur d'equipe partage | `frontend/src/components/TeamModal.tsx`, `backend/app/routers/members.py` |
 | Le lien membre et compte | `backend/app/memberlink.py`, migration `0036_member_email` |
-| Tests | `backend/tests/test_members.py`, `backend/tests/test_access_revoke.py`, `backend/tests/test_api_ui_parity.py` |
+| Tests | `backend/tests/test_members.py`, `backend/tests/test_access_revoke.py`, `backend/tests/test_api_ui_parity.py`, `backend/tests/test_initiatives.py`, `backend/tests/test_otd_confidential.py` |

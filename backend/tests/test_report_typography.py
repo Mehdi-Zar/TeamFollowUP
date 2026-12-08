@@ -25,8 +25,8 @@ import pytest
 from sqlalchemy import select
 
 from app import report as report_mod
-from app.models import (Initiative, KeyMessage, Objective, Otd, RoadmapItem, Squad,
-                        SquadBudget, User)
+from app.models import (Initiative, KeyMessage, Otd, RoadmapItem, Squad, SquadBudget,
+                        User)
 
 YEAR = 2026
 BANNED = {"\u2014": "em dash", "\u00b7": "middot"}  # escaped, so this file is clean too
@@ -39,24 +39,25 @@ def rich(db, seeded):
     squad_id, tribe_id = seeded["squad_a"], seeded["t1"]
     db.get(Squad, squad_id).budget_enabled = True
 
-    db.add(Initiative(tribe_id=tribe_id, year=YEAR, title="Cut the build time",
-                      squad_id=squad_id, owner="Alice Martin",
-                      deadline=dt.datetime(YEAR, 6, 30, tzinfo=dt.timezone.utc)))
-    db.add(Objective(squad_id=squad_id, year=YEAR, title="Halve the cold start",
-                     target_date=dt.datetime(YEAR, 3, 31, tzinfo=dt.timezone.utc),
-                     rag_status="amber", weight=1))
-    # La frise fait une ligne par engagement: sans engagement, elle n'a rien a
-    # dessiner, et ce test ne verrait plus les lignes qu'il doit relire.
-    squad = db.get(Squad, squad_id)
-    otd = Otd(tribe_id=tribe_id, year=YEAR, title="Agent in production",
-              committed_date=dt.datetime(YEAR, 6, 30, tzinfo=dt.timezone.utc),
-              owner_user_id=squad.leader_user_id)
-    db.add(otd)
+    # La frise fait une boite par initiative et par trimestre: sans jalon, elle
+    # n'a rien a dessiner, et ce test ne verrait plus les lignes qu'il doit relire.
+    init = Initiative(tribe_id=tribe_id, year=YEAR, tag="Build", title="Cut the build time",
+                      description="Faster feedback for every squad of the tribe")
+    db.add(init)
     db.flush()
-    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=2, title="Ship the new agent",
-                       release_stage="GA", status="at_risk", owner="Bob Chen",
-                       dependencies="Platform team", dependency_kind="tribe",
-                       dependency_tribe_id=seeded["t2"], otd_id=otd.id))
+    item = RoadmapItem(squad_id=squad_id, year=YEAR, quarter=2, month=5,
+                       title="Ship the new agent", release_stage="GA", status="at_risk",
+                       owner="Bob Chen", dependencies="Platform team",
+                       dependency_kind="tribe", dependency_tribe_id=seeded["t2"],
+                       initiative_id=init.id)
+    db.add(item)
+    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=3, title="Harden the agent",
+                       release_stage="EA", status="on_track", initiative_id=init.id))
+    db.flush()
+    # Un OTD sur le jalon: confidentiel, il ne doit sortir dans aucun document.
+    db.add(Otd(tribe_id=tribe_id, year=YEAR, squad_id=squad_id, roadmap_item_id=item.id,
+               title="Agent in production",
+               committed_date=dt.datetime(YEAR, 6, 30, tzinfo=dt.timezone.utc)))
     db.add(KeyMessage(squad_id=squad_id, year=YEAR, kind="risk", text="Vendor slipped a week"))
     # Over budget on purpose: that is the branch rendering the "+amount, percent" pair.
     db.add(SquadBudget(squad_id=squad_id, year=YEAR, total=100000, spent=80000, forecast=125000))
@@ -100,11 +101,11 @@ def test_the_single_squad_export_too(db, rich):
 
     deck = _deck_text(report_mod.render_pptx(data))
     _assert_clean(deck, "the single-squad PPTX")
-    # La ligne d'un engagement ne porte que son nom: elle repond a « quels jalons
-    # tiennent cette date », pas a « qui la porte ». L'initiative et son owner
-    # vivent sur le document des initiatives, teste plus bas.
-    assert "Agent in production" in deck
-    assert "Cut the build time" not in deck and "Alice Martin" not in deck
+    # La boite de la frise porte le tag de l'initiative; son titre et sa
+    # description vivent sur le document des initiatives, teste plus bas. L'OTD,
+    # confidentiel, n'y est pas.
+    assert "Build" in deck and "Ship the new agent" in deck
+    assert "Agent in production" not in deck
     # percentage after its amount, written the French way (narrow no-break space)
     assert "(80 %)" in deck and "(125 %)" in deck
 
@@ -113,15 +114,19 @@ def test_every_other_document_too(db, rich):
     """The roadmap, initiative and dependency documents share the same helpers."""
     _, viewer = rich
     data = report_mod.build_report_data(db, None, YEAR, 7, viewer=viewer)
-    _assert_clean(report_mod.render_roadmap_html(data), "the roadmap HTML")
+    roadmap_html = report_mod.render_roadmap_html(data)
+    _assert_clean(roadmap_html, "the roadmap HTML")
+    assert "Ship the new agent" in roadmap_html and "Agent in production" not in roadmap_html
     _assert_clean(_deck_text(report_mod.render_roadmap_pptx(data)), "the roadmap PPTX")
 
     inits = report_mod.build_initiative_list(db, None, YEAR)
     inits_html = report_mod.render_initiatives_html(inits)
     _assert_clean(inits_html, "the initiatives HTML")
-    # L'owner et l'echeance d'une initiative ont quitte la frise, ou ils ne
-    # repondaient a rien. Ils ne quittent pas le produit: c'est ici qu'on les lit.
-    assert "Alice Martin" in inits_html and "30/06/2026" in inits_html
+    # Le titre et la description d'une initiative se lisent ici, avec la squad
+    # qui y pose des jalons.
+    assert "Cut the build time" in inits_html
+    assert "Faster feedback for every squad of the tribe" in inits_html
+    assert "Squad A" in inits_html
     _assert_clean(_deck_text(report_mod.render_initiatives_pptx(inits)), "the initiatives PPTX")
 
     dep = report_mod.build_dependencies_data(db, None, YEAR)

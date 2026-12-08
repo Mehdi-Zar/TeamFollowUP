@@ -22,7 +22,7 @@ import { Sorted, SortTh } from "../../components/tableView";
 /** Admin > Squads: the table of the squads, one row each, to see and change at a
  *  glance who leads them. Name, tribe (admin), squad leader, co-leaders,
  *  contributors, order; create; delete, confirmed on the row. Everything else
- *  about a squad (OTD, initiatives, team, budget, committees) is in "My squads". */
+ *  about a squad (team, budget, committees) is in "My squads". */
 export function SquadsAdmin({ perms }: { perms: Permissions }) {
   const { t } = useI18n();
   const isAdmin = perms.role === "admin";

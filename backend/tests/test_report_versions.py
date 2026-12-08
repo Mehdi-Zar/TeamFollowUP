@@ -18,7 +18,7 @@ import datetime as dt
 from sqlalchemy import select
 
 from app import report as report_mod
-from app.models import Otd, ReportSnapshot, RoadmapItem, Squad, User
+from app.models import Initiative, ReportSnapshot, RoadmapItem, Squad, User
 from app.reportasof import freeze_report_data, list_versions
 from tests.conftest import login
 
@@ -54,17 +54,16 @@ def _titles(row):
 
 
 def _seed_cycle(client, db, seeded):
-    """Une squad avec un engagement date, deux jalons, et sa saisie soumise."""
+    """Une squad avec une initiative, deux jalons dates au mois, et sa saisie soumise."""
     login(client, seeded["admin"])
     squad = db.get(Squad, seeded["squad_a"])
-    otd = Otd(tribe_id=seeded["t1"], year=YEAR, title="Plan presente",
-              committed_date=_utc(6, 30), owner_user_id=squad.leader_user_id)
-    db.add(otd)
+    init = Initiative(tribe_id=seeded["t1"], year=YEAR, tag="Socle", title="Le socle cloud")
+    db.add(init)
     db.flush()
-    db.add(RoadmapItem(squad_id=squad.id, year=YEAR, quarter=1, title="Socle pose",
-                       status="blocked", otd_id=otd.id))
-    db.add(RoadmapItem(squad_id=squad.id, year=YEAR, quarter=2, title="Bascule",
-                       status="on_track", otd_id=otd.id))
+    db.add(RoadmapItem(squad_id=squad.id, year=YEAR, quarter=1, month=2, title="Socle pose",
+                       status="blocked", initiative_id=init.id))
+    db.add(RoadmapItem(squad_id=squad.id, year=YEAR, quarter=2, month=6, title="Bascule",
+                       status="on_track", initiative_id=init.id))
     squad.mood, squad.mood_at = "bad", _utc(6, 1)
     db.commit()
     return _submit(client, squad.id, "Soumission de juin")
@@ -83,7 +82,7 @@ def test_a_version_does_not_move_when_the_data_moves(client, db, seeded):
     item = db.scalar(select(RoadmapItem).where(RoadmapItem.title == "Socle pose"))
     item.status = "done"
     db.add(RoadmapItem(squad_id=seeded["squad_a"], year=YEAR, quarter=3,
-                       title="Jalon arrive apres", status="on_track"))
+                       title="Jalon arrive apres", status="on_track", initiative_id=item.initiative_id))
     db.get(Squad, seeded["squad_a"]).mood = "good"
     db.commit()
 
@@ -96,18 +95,28 @@ def test_a_version_does_not_move_when_the_data_moves(client, db, seeded):
     assert past["mood"] == "bad" and live["mood"] == "good"
 
 
-def test_a_version_carries_the_commitments_that_held_the_milestones(client, db, seeded):
-    """La frise range un jalon au mois de l'engagement qu'il tient. Sans les
-    engagements figes, une version passee aurait pose ces jalons ailleurs."""
+def test_a_version_carries_the_initiatives_as_they_were_named(client, db, seeded):
+    """La frise range les jalons par initiative et par trimestre, au mois connu.
+    Une initiative renommee apres coup ne renomme pas la version: le tag et le
+    titre sont figes dans la saisie (docs/41)."""
     snap = _seed_cycle(client, db, seeded)
     viewer = _viewer(db, seeded)
-    past = _squad_row(_data(db, seeded, viewer, as_of=snap["submitted_at"][:10]))
+    init = db.scalar(select(Initiative).where(Initiative.tag == "Socle"))
+    init.tag, init.title = "Fondations", "Les fondations"
+    db.commit()
 
-    otd = next(o for o in past["detail"]["otds"] if o["title"] == "Plan presente")
-    assert otd["month"] == 5, "juin"
-    posed = sorted(it["title"] for g in report_mod.timeline_groups(past["detail"])
-                   for it in g["items"] if g["month"] == 5)
-    assert posed == ["Bascule", "Socle pose"]
+    past = _squad_row(_data(db, seeded, viewer, as_of=snap["submitted_at"][:10]))
+    assert [(i["tag"], i["title"]) for i in past["detail"]["initiatives"]] == [("Socle", "Le socle cloud")]
+    items = {it["title"]: it for qd in past["detail"]["quarters"] for it in qd["items"]}
+    assert (items["Bascule"]["initiative_tag"], items["Bascule"]["month"]) == ("Socle", 6)
+    boxes = [(g["title"], g["month"], sorted(it["title"] for it in g["items"]))
+             for g in report_mod.timeline_groups(past["detail"])]
+    assert boxes == [("Socle", 1, ["Socle pose"]), ("Socle", 5, ["Bascule"])]
+    # Aucun engagement OTD dans une version: il est confidentiel.
+    assert "otds" not in past["detail"]
+
+    live = _squad_row(_data(db, seeded, viewer))
+    assert [i["tag"] for i in live["detail"]["initiatives"]] == ["Fondations"]
 
 
 def test_a_squad_that_had_not_submitted_is_named_not_replaced(client, db, seeded):

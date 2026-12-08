@@ -27,6 +27,16 @@ de modèle à créer, publier puis assigner à la main.
 Tout le reste (modèles, assignations, thèmes, fichiers, versions, verrous,
 héritage) est sous **Gestion avancée** et **Éditeur avancé**.
 
+**Aucun document du Studio ne montre d'OTD** depuis 5.0.0 : l'OTD est
+confidentiel et n'a que l'export de son propre menu (voir
+[36](36-statut-des-otd.md)). Le bloc et le widget « OTD de la tribe »
+(`tribe_otds`), la tuile « OTD en retard » de la synthèse (`otd_late`) et la case
+d'affichage des OTD de la frise (`show_otds`) ont disparu. La frise d'une squad et
+la roadmap rangent les jalons par initiative, titrée par son tag
+(`show_themes` règle l'affichage de ces couloirs). Le tableau des initiatives
+propose les colonnes description, squads, jalons et avancement ; porteur, squad et
+échéance n'existent plus.
+
 
 - **Studio des exports** (menu de gauche), ouvert par persona : capacité « Studio
   des exports » dans Administration > Personas, cochée par défaut pour
@@ -147,13 +157,18 @@ Tables `export_assets`, `export_themes`, `export_templates`,
 0043). Un modèle dérivé stocke un patch par identifiants de sections et de blocs,
 jamais par position. Voir [03](03-data-model.md).
 
+La migration `0059` (5.0.0) a réécrit les modèles et les versions enregistrés : les
+clés `show_otds` et `tribe_otds` et la tuile `otd_late` sont retirées, et dans le
+tableau des initiatives la colonne `squad` devient `squads`, `deadline` devient
+`jalons` et `progress`, `owner` disparaît. Cela vaut pour les modèles complets
+comme pour les patchs des modèles dérivés.
+
 ## 10. Limites connues
 
 - Un texte de l'aperçu peut couper sa ligne un mot plus tôt ou plus tard que
   PowerPoint (police du poste).
-- La frise d'une squad placée dans une zone étroite d'une mise en page libre range
-  les titres d'engagement par trimestre et ne relie plus les boîtes à leur mois
-  par un trait : il traverserait ces titres.
+- La frise d'une squad placée dans une zone étroite d'une mise en page libre ne
+  relie plus les boîtes à leur mois par un trait : chaque boîte dit son mois.
 - Le HTML d'origine (corps des mails, bouton HTML) n'est pas piloté par les
   modèles ; le bouton « Slides » montre, lui, le deck mis en page.
 

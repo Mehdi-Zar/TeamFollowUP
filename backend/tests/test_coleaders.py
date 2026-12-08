@@ -11,7 +11,7 @@ leader has, and not one more.
 from sqlalchemy import select
 
 from app.models import Otd, RoadmapItem, Squad, User
-from tests.conftest import login
+from tests.conftest import jalon_initiative, login
 
 
 def _add_coleader(client, squad_id: int, *user_ids: int):
@@ -41,7 +41,7 @@ def test_a_co_leader_edits_the_squad_like_its_leader(client, db, seeded):
     assert client.put(f"/api/squads/{squad_a}", json={"description": "vu par B"}).status_code == 403
     assert client.post("/api/roadmap-items", json={
         "squad_id": squad_a, "title": "Jalon", "quarter": 1, "year": 2026,
-        "theme": "Socle"}).status_code == 403
+        "initiative_id": jalon_initiative(squad_a, 2026)}).status_code == 403
 
     login(client, seeded["tribe"])
     _add_coleader(client, squad_a, sl_b.id)
@@ -51,7 +51,7 @@ def test_a_co_leader_edits_the_squad_like_its_leader(client, db, seeded):
     assert client.put(f"/api/squads/{squad_a}", json={"description": "vu par B"}).status_code == 200
     r = client.post("/api/roadmap-items", json={
         "squad_id": squad_a, "title": "Jalon", "quarter": 1, "year": 2026,
-        "theme": "Socle"})
+        "initiative_id": jalon_initiative(squad_a, 2026)})
     assert r.status_code == 201, r.text
     detail = client.get(f"/api/squads/{squad_a}").json()
     assert detail["description"] == "vu par B"
@@ -102,40 +102,44 @@ def test_removing_a_co_leader_closes_the_door_again(client, db, seeded):
     assert client.put(f"/api/squads/{seeded['squad_a']}", json={"description": "x"}).status_code == 403
 
 
-def test_a_co_leader_writes_the_squad_s_own_commitment(client, db, seeded):
-    """L'engagement d'une squad se tient a plusieurs: le co-leader l'ecrit aussi.
-
-    Ce test portait sur la visibilite, qui ne distingue plus le leader du
-    co-leader parce qu'elle ne distingue plus personne au sein d'une tribe: un
-    engagement management se lit par tous ses squad leaders. Ce qui reste a tenir
-    est donc l'ecriture, et c'est la que la co-direction se joue: `led_squad_ids`
-    compte les deux, donc l'engagement d'une squad appartient a qui la dirige, et
-    pas seulement a qui la dirige en premier.
-    """
+def test_a_co_leader_sees_the_squad_s_otd_and_declares_its_delivery(client, db, seeded):
+    """L'OTD est pose par le tribe leader sur un jalon de la squad (docs/41). Ses
+    squad leader et co-leaders le voient et en declarent la livraison, sans pouvoir
+    le creer, le modifier ni le supprimer. `led_squad_ids` compte les deux: le
+    co-leader y a donc acces au meme titre que le leader nomme."""
     sl_b = db.scalar(select(User).where(User.email == seeded["sl_b"]))
-    body = {"tribe_id": seeded["t1"], "year": 2026, "title": "Livrer la LZ",
-            "scope": "squad", "squad_id": seeded["squad_a"]}
+    jalon = RoadmapItem(squad_id=seeded["squad_a"], year=2026, quarter=1, title="Jalon",
+                        initiative_id=jalon_initiative(seeded["squad_a"], 2026))
+    db.add(jalon)
+    db.commit()
 
-    # Avant la co-direction, squad B ne s'engage pas pour squad A.
+    login(client, seeded["tribe"])
+    r = client.post("/api/otds", json={"roadmap_item_id": jalon.id,
+                                       "committed_date": "2026-03-31T00:00:00Z"})
+    assert r.status_code == 201, r.text
+    otd_id = r.json()["id"]
+
+    # Avant la co-direction, l'OTD de squad A n'existe pas pour le leader de B.
     login(client, seeded["sl_b"])
-    assert client.post("/api/otds", json=body).status_code == 403
+    assert client.get(f"/api/otds/{otd_id}").status_code == 404
+    assert client.get("/api/otds?year=2026").json()["items"] == []
 
     login(client, seeded["tribe"])
     _add_coleader(client, seeded["squad_a"], sl_b.id)
 
     login(client, seeded["sl_b"])
-    r = client.post("/api/otds", json=body)
-    assert r.status_code == 201, r.text
-    otd_id = r.json()["id"]
-    assert [o["title"] for o in client.get("/api/otds?year=2026").json()] == ["Livrer la LZ"]
-
-    # Et il l'ecrit jusqu'au bout: le jalon rattache, le titre, la suppression.
-    db.add(RoadmapItem(squad_id=seeded["squad_a"], year=2026, quarter=1, title="Jalon"))
-    db.commit()
-    jid = db.scalar(select(RoadmapItem.id).where(RoadmapItem.title == "Jalon"))
-    assert client.put(f"/api/otds/{otd_id}/jalons", json={"jalon_ids": [jid]}).status_code == 200
-    assert client.put(f"/api/otds/{otd_id}", json={"title": "Livrer la LZ v2"}).status_code == 200
-    assert client.delete(f"/api/otds/{otd_id}").status_code == 204
+    seen = client.get("/api/otds?year=2026").json()["items"]
+    assert [o["id"] for o in seen] == [otd_id]
+    assert seen[0]["can_declare"] is True and seen[0]["can_edit"] is False
+    r = client.put(f"/api/otds/{otd_id}/delivery",
+                   json={"delivered_on": "2026-03-20T00:00:00Z"})
+    assert r.status_code == 200, r.text
+    assert r.json()["declared_status"] is not None
+    # L'engagement lui-meme reste au tribe leader.
+    assert client.put(f"/api/otds/{otd_id}",
+                      json={"committed_date": "2026-06-30T00:00:00Z"}).status_code == 403
+    assert client.delete(f"/api/otds/{otd_id}").status_code == 403
+    assert db.get(Otd, otd_id) is not None
 
 
 def test_co_leading_a_squad_does_not_give_the_steerco(client, db, seeded):

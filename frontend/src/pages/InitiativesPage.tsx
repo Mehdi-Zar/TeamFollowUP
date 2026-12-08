@@ -1,41 +1,26 @@
-// InitiativesPage - the "Initiatives" tab of the dashboard.
-// Shows a flat, year-scoped list of initiatives (the top of the reporting chain).
-// Everyone can read it; tribe leaders manage their own tribe's initiatives and
-// admins can manage any tribe (and filter by tribe). Includes HTML/PPTX export.
+// InitiativesPage - the "Initiatives" tab of the dashboard (docs/41).
+// The subjects of the year of a tribe, each named by a short tag, across squads.
+// Everyone reads them with their jalons; the tribe leader (or an admin) creates,
+// renames, merges, carries over to the next year and deletes the empty ones.
+// Anyone who reports for a squad also creates one, from the jalon window.
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useI18n } from "../i18n";
-import PickOrType from "../components/PickOrType";
-import { usePeople } from "../components/usePeople";
 import { useAuth } from "../auth";
 import { useConfig } from "../config";
-import { Initiative, Squad, Tribe } from "../types";
+import { Initiative, RoadmapStatus, Tribe } from "../types";
 import { Spinner, ErrorBanner, EmptyState, Modal } from "../components/ui";
 import { HtmlPreviewButton } from "../components/HtmlPreview";
 import { useSetPageChrome } from "../components/pageChrome";
-import { ListControls, ListSearch, SortSpec, applyListView, useListView } from "../components/listView";
+import { ListSearch, SortSpec, applyListView, useListView } from "../components/listView";
 
-/** Trim an ISO datetime to its YYYY-MM-DD date part, or show a dash when absent. */
+const STATUS_COLOR: Record<RoadmapStatus, string> = {
+  on_track: "var(--green)", at_risk: "var(--orange)", blocked: "var(--red)", done: "var(--muted)",
+};
 
-/**
- * Global flat list of initiatives (initiative / owner / squad / deadline), set by
- * the tribe leader and visible to everyone. Each one surfaces in its squad's report.
- *
- * Business logic:
- * - `canEdit` = admin or tribe_leader; only they see create/edit/delete controls.
- * - Admins can pick any tribe via the tribe selector (`tribeId`); tribe leaders are
- *   implicitly scoped to their own `user.tribe_id`. `tribeForNew` resolves which
- *   tribe a newly created initiative belongs to.
- * - `qs` builds the shared query string (year, and tribe filter for admins) reused
- *   by both the list fetch and the export URLs.
- * - Data reloads whenever year/tribe/role changes or after a mutation (`reload`).
- *
- * Access: read = everyone; write = admin / tribe_leader (backend enforces scope).
- */
 export default function InitiativesPage() {
-  const { t, lang, formatDate: fmtDate } = useI18n();
-  const [delError, setDelError] = useState<string | null>(null);
+  const { t, lang } = useI18n();
   const { effectiveRole, user } = useAuth();
   const isAdmin = effectiveRole === "admin";
   const canEdit = isAdmin || effectiveRole === "tribe_leader";
@@ -50,27 +35,22 @@ export default function InitiativesPage() {
   const [tribes, setTribes] = useState<Tribe[]>([]);
   const [tribeId, setTribeId] = useState<string>("");
   const [items, setItems] = useState<Initiative[] | null>(null);
-  const [squads, setSquads] = useState<Squad[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Initiative | null>(null);
   const [editing, setEditing] = useState<Partial<Initiative> | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [reload, setReload] = useState(0);
-  // La table par defaut: une initiative se lit en colonnes (owner, squad, echeance).
-  const view = useListView("init", "title", true);
+  const view = useListView("init", "tag", true);
 
   const tribeForNew = isAdmin ? (tribeId ? Number(tribeId) : tribes[0]?.id) : user?.tribe_id;
   const qs = `?year=${year}${isAdmin && tribeId ? `&tribe_id=${tribeId}` : ""}&lang=${lang}`;
 
-  // Only admins get the tribe picker, so only they need the full tribe list.
   useEffect(() => { if (isAdmin) api.get<Tribe[]>("/api/tribes").then(setTribes).catch(() => {}); }, [isAdmin]);
-  // (Re)load initiatives + the squads used by the editor's squad dropdown.
   useEffect(() => {
     setItems(null); setError(null);
     api.get<Initiative[]>(`/api/initiatives${qs}`).then(setItems).catch((e) => setError(e.message));
-    api.get<Squad[]>(`/api/squads${isAdmin && tribeId ? `?tribe_id=${tribeId}` : ""}`).then(setSquads).catch(() => {});
   }, [year, tribeId, isAdmin, reload]);
 
-  // Bump the counter to trigger the effect above after a create/edit/delete.
   const refresh = () => setReload((n) => n + 1);
 
   useSetPageChrome({
@@ -80,14 +60,13 @@ export default function InitiativesPage() {
       { key: "initiatives", label: t("nav.initiatives") },
     ],
     activeTab: "initiatives",
-    onTab: (k) => {
-      if (k === "overview") navigate(`/?year=${year}`);
-    },
+    onTab: (k) => { if (k === "overview") navigate(`/?year=${year}`); },
     actions: (
       <div className="inline" style={{ gap: 10, flexWrap: "wrap" }}>
         <div className="seg">
           {[year - 1, year, year + 1].map((y) => (
-            <button key={y} className={y === year ? "active" : ""} aria-pressed={y === year} onClick={() => { setYearTouched(true); setYear(y); }}>{y}</button>
+            <button key={y} className={y === year ? "active" : ""} aria-pressed={y === year}
+              onClick={() => { setYearTouched(true); setYear(y); }}>{y}</button>
           ))}
         </div>
         {isAdmin && (
@@ -98,207 +77,269 @@ export default function InitiativesPage() {
         )}
         <button className="btn-secondary btn-sm" onClick={() => setExportOpen(true)}>{t("init.export")}</button>
         {canEdit && tribeForNew && (
-          <button className="btn-secondary btn-sm" onClick={() => setEditing({ tribe_id: tribeForNew, year, title: "", squad_id: null, owner: "", deadline: null })}>+ {t("init.new")}</button>
+          <button className="btn-secondary btn-sm"
+            onClick={() => setEditing({ tribe_id: tribeForNew, year, tag: "", title: "", description: "" })}>
+            + {t("init.new")}
+          </button>
         )}
       </div>
     ),
   }, [isAdmin, tribes, tribeId, year, t, tribeForNew, canEdit]);
 
-  // Une initiative sans echeance n'est pas « en retard », elle est sans date: elle
-  // passe apres celles qui en ont une, dans les deux sens du tri.
   const sorts: SortSpec<Initiative>[] = useMemo(() => [
-    { key: "title", label: t("init.sort_title"), cmp: (a, b) => a.title.localeCompare(b.title) },
-    { key: "owner", label: t("init.sort_owner"),
-      cmp: (a, b) => (a.owner || "\uffff").localeCompare(b.owner || "\uffff") },
-    { key: "squad", label: t("init.sort_squad"),
-      cmp: (a, b) => (a.squad_name || "\uffff").localeCompare(b.squad_name || "\uffff") },
-    { key: "deadline", label: t("init.sort_deadline"),
-      cmp: (a, b) => (a.deadline || "\uffff").localeCompare(b.deadline || "\uffff") },
+    { key: "tag", label: t("inits.h_tag"), cmp: (a, b) => a.tag.localeCompare(b.tag) },
+    { key: "jalons", label: t("inits.h_jalons"), cmp: (a, b) => (a.jalon_count ?? 0) - (b.jalon_count ?? 0) },
+    { key: "progress", label: t("inits.h_progress"), cmp: (a, b) => (a.progress ?? 0) - (b.progress ?? 0) },
   ], [t]);
 
   const rows = useMemo(
     () => applyListView(items ?? [], view, sorts,
-                        (i, q) => i.title.toLowerCase().includes(q)
-                               || (i.owner || "").toLowerCase().includes(q)
-                               || (i.squad_name || "").toLowerCase().includes(q)),
+      (i, q) => i.tag.toLowerCase().includes(q) || i.title.toLowerCase().includes(q)
+        || (i.squads ?? []).some((s) => s.toLowerCase().includes(q))),
     [items, view.query, view.sort, view.desc, sorts]);
 
   if (error) return <ErrorBanner message={error} />;
   if (!items) return <Spinner />;
 
-  const remove = async (i: Initiative) => {
-    if (!confirm(t("init.confirm_del"))) return;
-    setDelError(null);
-    try { await api.del(`/api/initiatives/${i.id}`); refresh(); }
-    catch (e) { setDelError(e instanceof Error && e.message ? e.message : t("common.error")); }
-  };
+  const toReview = items.filter((i) => i.needs_review).length;
 
   return (
     <div className="stack" style={{ gap: 14 }}>
-      <div className="small muted">{t("init.subtitle", { year })}</div>
-      {delError && <ErrorBanner message={delError} />}
+      <div className="small muted">{t("inits.subtitle", { year })}</div>
+      {canEdit && toReview > 0 && (
+        <div className="banner banner-amber">{t("inits.review_banner", { n: toReview })}</div>
+      )}
       {items.length === 0 ? (
-        <EmptyState message={t("init.empty")} />
+        <EmptyState message={t("inits.empty")} />
       ) : (
         <>
           <div className="card" style={{ padding: 14 }}>
             <div className="row" style={{ gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
               <ListSearch view={view} id="init-search" />
+              <div className="inline" style={{ gap: 6 }}>
+                {sorts.map((s) => (
+                  <button key={s.key} className={`btn-ghost btn-sm${view.sort === s.key ? " active" : ""}`}
+                    aria-pressed={view.sort === s.key} onClick={() => view.pickSort(s.key)}>{s.label}</button>
+                ))}
+              </div>
             </div>
           </div>
-
-          <ListControls view={view} sorts={sorts} />
-
           {rows.length === 0 ? (
             <EmptyState message={t("list.no_match")} />
-          ) : view.dense ? (
-            <div className="card" style={{ padding: 8, overflowX: "auto" }}>
-              <table className="init-tbl">
+          ) : (
+            <div className="card" style={{ padding: 8 }}>
+              <table className="init-tbl" style={{ tableLayout: "fixed", width: "100%" }}>
+                <colgroup>
+                  <col style={{ width: "16%" }} />
+                  <col />
+                  <col className="hide-narrow" style={{ width: "24%" }} />
+                  <col style={{ width: 80 }} />
+                  <col style={{ width: 96 }} />
+                </colgroup>
                 <thead>
                   <tr>
+                    <th>{t("inits.h_tag")}</th>
                     <th>{t("init.h_initiative")}</th>
-                    <th>{t("init.h_owner")}</th>
-                    <th>{t("init.h_squad")}</th>
-                    <th>{t("init.h_deadline")}</th>
-                    {canEdit && <th style={{ width: 90 }} />}
+                    <th className="hide-narrow">{t("inits.h_squads")}</th>
+                    <th>{t("inits.h_jalons")}</th>
+                    <th>{t("inits.h_progress")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((i) => (
-                    <tr key={i.id}>
-                      <td><strong>{i.title}</strong></td>
-                      <td>{i.owner || "-"}</td>
-                      <td>{i.squad_name || "-"}</td>
-                      <td>{fmtDate(i.deadline)}</td>
-                      {canEdit && (
-                        <td>
-                          <div className="inline" style={{ gap: 4 }}>
-                            <button className="btn-ghost btn-sm" onClick={() => setEditing(i)}>{t("action.edit")}</button>
-                            <button className="btn-ghost btn-sm" aria-label={`${t("action.delete")} ${i.title}`} onClick={() => remove(i)}>✕</button>
-                          </div>
-                        </td>
-                      )}
+                    <tr key={i.id} style={{ cursor: "pointer" }} onClick={() => setOpened(i)}>
+                      <td style={{ overflowWrap: "anywhere" }}>
+                        <strong>{i.tag}</strong>
+                        {i.needs_review && canEdit && (
+                          <div className="small" style={{ color: "var(--orange)" }}>{t("inits.to_review")}</div>
+                        )}
+                      </td>
+                      <td style={{ overflowWrap: "anywhere" }}>
+                        {i.title}
+                        {i.description && <div className="small muted">{i.description}</div>}
+                      </td>
+                      <td className="hide-narrow small" style={{ overflowWrap: "anywhere" }}>
+                        {(i.squads ?? []).join(", ") || "-"}
+                      </td>
+                      <td>{i.jalon_count ?? 0}</td>
+                      <td>{i.progress ?? 0} %</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          ) : (
-            <div className="squad-grid-2">
-              {rows.map((i) => (
-                <div key={i.id} className="card stack" style={{ gap: 8 }}>
-                  <div className="strong" style={{ fontSize: 16, color: "var(--title)" }}>{i.title}</div>
-                  <div className="small muted">
-                    {t("init.h_owner")}{t("common.colon")}{i.owner || "-"}, {t("init.h_squad")}{t("common.colon")}{i.squad_name || "-"}
-                  </div>
-                  <div className="small muted">{t("init.h_deadline")}{t("common.colon")}{fmtDate(i.deadline)}</div>
-                  {canEdit && (
-                    <div className="inline" style={{ gap: 6 }}>
-                      <button className="btn-secondary btn-sm" onClick={() => setEditing(i)}>{t("action.edit")}</button>
-                      <button className="btn-danger btn-sm" onClick={() => remove(i)}>{t("action.delete")}</button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
           )}
         </>
       )}
 
-      {editing && (
-        <InitiativeEditor init={editing} squads={squads} tribeId={Number(tribeForNew)}
-          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} t={t} />
+      {opened && (
+        <InitiativeSheet init={opened} all={items} canEdit={canEdit}
+          onClose={() => setOpened(null)}
+          onEdit={() => { setEditing(opened); setOpened(null); }}
+          onChanged={() => { setOpened(null); refresh(); }} />
       )}
-      {exportOpen && <ExportModal qs={qs} onClose={() => setExportOpen(false)} t={t} />}
+      {editing && (
+        <InitiativeEditor init={editing} tribeId={Number(tribeForNew)}
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />
+      )}
+      {exportOpen && <ExportModal qs={qs} onClose={() => setExportOpen(false)} />}
     </div>
   );
 }
 
-/**
- * Modal to create or edit a single initiative (title, squad, deadline, owner).
- * Reused for both cases: an existing `id` on the form means PUT (edit), otherwise
- * POST (create). Only rendered for users with edit rights by the parent page.
- *
- * @param init     initial/partial initiative (blank template when creating)
- * @param squads   squads offered in the "squad" dropdown (optional link)
- * @param tribeId  fallback tribe id applied when the form has none
- * @param onSaved  called after a successful save so the parent can refresh
- */
-function InitiativeEditor({ init, squads, tribeId, onClose, onSaved, t }: any) {
+/** An initiative opened over the list: its jalons, and for the tribe leader the
+ *  actions on it (edit, merge, carry over to next year, delete when empty). */
+function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged }: {
+  init: Initiative; all: Initiative[]; canEdit: boolean;
+  onClose: () => void; onEdit: () => void; onChanged: () => void;
+}) {
+  const { t, lang, roadmap } = useI18n();
+  const [mode, setMode] = useState<"view" | "merge" | "carry" | "delete">("view");
+  const [into, setInto] = useState<string>("");
+  const [copyOpen, setCopyOpen] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+  const jalons = init.jalons ?? [];
+  const siblings = all.filter((o) => o.id !== init.id && o.tribe_id === init.tribe_id && o.year === init.year);
+  const when = (q: number, m?: number | null) =>
+    (m ? new Date(2000, m - 1, 1).toLocaleString(lang, { month: "long" }) : `T${q}`);
+
+  async function run(fn: () => Promise<unknown>) {
+    setErr(null);
+    try { await fn(); onChanged(); }
+    catch (e) { setErr(e instanceof Error && e.message ? e.message : t("common.error")); }
+  }
+
+  const footer = mode === "view" ? (
+    <div className="inline" style={{ gap: 8, flexWrap: "wrap" }}>
+      <button className="btn-secondary" onClick={onClose}>{t("action.close")}</button>
+      {canEdit && <button className="btn-secondary" onClick={onEdit}>{t("action.edit")}</button>}
+      {canEdit && siblings.length > 0 && <button className="btn-secondary" onClick={() => setMode("merge")}>{t("inits.merge")}</button>}
+      {canEdit && !init.carried_to_id && <button className="btn-secondary" onClick={() => setMode("carry")}>{t("inits.carry", { year: init.year + 1 })}</button>}
+      {canEdit && <button className="btn-danger" onClick={() => setMode("delete")}>{t("action.delete")}</button>}
+    </div>
+  ) : (
+    <div className="inline" style={{ gap: 8 }}>
+      <button className="btn-secondary" onClick={() => { setMode("view"); setErr(null); }}>{t("action.cancel")}</button>
+      {mode === "merge" && (
+        <button disabled={!into} onClick={() => run(() => api.post(`/api/initiatives/${init.id}/merge`, { into_id: Number(into) }))}>
+          {t("inits.merge")}
+        </button>
+      )}
+      {mode === "carry" && (
+        <button onClick={() => run(() => api.post(`/api/initiatives/${init.id}/carry`, { copy_open_jalons: copyOpen }))}>
+          {t("inits.carry", { year: init.year + 1 })}
+        </button>
+      )}
+      {mode === "delete" && (
+        <button className="btn-danger" onClick={() => run(() => api.del(`/api/initiatives/${init.id}`))}>{t("action.delete")}</button>
+      )}
+    </div>
+  );
+
+  return (
+    <Modal width={720} title={`${init.tag} : ${init.title}`} onClose={onClose} footer={footer}>
+      <div className="stack" style={{ gap: 12 }}>
+        {err && <ErrorBanner message={err} />}
+        {init.description && <div className="small">{init.description}</div>}
+        {mode === "view" && (
+          jalons.length === 0 ? (
+            <div className="small muted">{t("inits.no_jalon")}</div>
+          ) : (
+            <table className="init-tbl" style={{ tableLayout: "fixed", width: "100%" }}>
+              <colgroup><col style={{ width: "26%" }} /><col /><col style={{ width: 90 }} /><col style={{ width: 120 }} /></colgroup>
+              <thead><tr>
+                <th>{t("init.h_squad")}</th><th>{t("inits.h_jalon")}</th>
+                <th>{t("inits.h_when")}</th><th>{t("inits.h_status")}</th>
+              </tr></thead>
+              <tbody>
+                {jalons.map((j) => (
+                  <tr key={j.id}>
+                    <td style={{ overflowWrap: "anywhere" }}>{j.squad_name}</td>
+                    <td style={{ overflowWrap: "anywhere" }}>{j.title}</td>
+                    <td>{when(j.quarter, j.month)}</td>
+                    <td style={{ color: STATUS_COLOR[j.status] }}>{roadmap(j.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        )}
+        {mode === "merge" && (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="small">{t("inits.merge_hint", { n: jalons.length, tag: init.tag })}</div>
+            <select value={into} onChange={(e) => setInto(e.target.value)}>
+              <option value="">{t("inits.merge_pick")}</option>
+              {siblings.map((o) => <option key={o.id} value={o.id}>{o.tag} : {o.title}</option>)}
+            </select>
+          </div>
+        )}
+        {mode === "carry" && (
+          <div className="stack" style={{ gap: 8 }}>
+            <div className="small">{t("inits.carry_hint", { tag: init.tag, year: init.year + 1 })}</div>
+            <label className="inline small" style={{ gap: 8 }}>
+              <input type="checkbox" checked={copyOpen} onChange={(e) => setCopyOpen(e.target.checked)} />
+              {t("inits.carry_copy", { n: jalons.filter((j) => j.status !== "done").length })}
+            </label>
+          </div>
+        )}
+        {mode === "delete" && (
+          <div className="small">{jalons.length ? t("inits.delete_has_jalons") : t("init.confirm_del")}</div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** Create or edit an initiative: tag (short, unique in the tribe and the year),
+ *  title, description. An existing `id` means PUT, otherwise POST. */
+function InitiativeEditor({ init, tribeId, onClose, onSaved }: {
+  init: Partial<Initiative>; tribeId: number; onClose: () => void; onSaved: () => void;
+}) {
+  const { t } = useI18n();
   const [f, setF] = useState<Partial<Initiative>>(init);
   const [err, setErr] = useState<string | null>(null);
-  const set = (k: string, v: any) => setF((p: any) => ({ ...p, [k]: v }));
-  const people = usePeople("all");
-  // Moving an initiative to another squad detaches the milestones it had in the
-  // old one (they belong to that squad): say so before saving, not after.
-  const leaving = f.id && init.squad_id != null && (f.squad_id ?? null) !== init.squad_id
-    ? (squads.find((s: Squad) => s.id === init.squad_id)?.name ?? "") : null;
+  const set = (k: keyof Initiative, v: string) => setF((p) => ({ ...p, [k]: v }));
+  const ok = !!f.tag?.trim() && !!f.title?.trim();
 
   async function save() {
-    // Title is the only required field; abort silently on empty.
-    if (!f.title?.trim()) return;
+    if (!ok) return;
     setErr(null);
-    const body = {
-      tribe_id: f.tribe_id ?? tribeId, year: f.year,
-      title: f.title, squad_id: f.squad_id ?? null,
-      owner: f.owner?.trim() || null,
-      // Normalize the date-only input into a UTC datetime the API expects.
-      deadline: f.deadline ? `${String(f.deadline).slice(0, 10)}T00:00:00Z` : null,
-    };
+    const body = { tag: f.tag!.trim(), title: f.title!.trim(), description: f.description?.trim() || null };
     try {
       if (f.id) await api.put(`/api/initiatives/${f.id}`, body);
-      else await api.post("/api/initiatives", body);
+      else await api.post("/api/initiatives", { ...body, tribe_id: f.tribe_id ?? tribeId, year: f.year });
       onSaved();
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : t("common.error")); }
   }
 
   return (
-    <Modal width={620} title={f.id ? t("init.edit") : t("init.new")} onClose={onClose}
+    <Modal width={560} title={f.id ? t("init.edit") : t("init.new")} onClose={onClose}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
-        <button onClick={save} disabled={!f.title?.trim()}>{t("action.save")}</button></>}>
+        <button onClick={save} disabled={!ok}>{t("action.save")}</button></>}>
       <div className="stack" style={{ gap: 14 }}>
         {err && <ErrorBanner message={err} />}
         <div className="stack" style={{ gap: 4 }}>
-          <label className="field-label">{t("init.title")} *</label>
-          <input value={f.title ?? ""} placeholder={t("init.title_ph")} style={{ fontSize: 15 }} onChange={(e) => set("title", e.target.value)} />
-        </div>
-        <div className="row">
-          <div className="col stack" style={{ gap: 4 }}>
-            <label className="field-label">{t("init.h_squad")}</label>
-            <select value={f.squad_id ?? ""} onChange={(e) => set("squad_id", e.target.value ? Number(e.target.value) : null)}>
-              <option value="">{t("init.no_squad")}</option>
-              {/* The initiative's own tribe only (its current squad is kept if elsewhere):
-                  under "all tribes", a new initiative took the first tribe but listed
-                  every tribe's squads. */}
-              {squads.filter((s: Squad) => s.id === f.squad_id || s.tribe_id === (f.tribe_id ?? tribeId))
-                .map((s: Squad) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            {leaving !== null && <div className="small" style={{ color: "var(--orange)" }}>{t("init.move_warning", { squad: leaving })}</div>}
-          </div>
-          <div className="col stack" style={{ gap: 4 }}>
-            <label className="field-label">{t("init.h_deadline")}</label>
-            <input type="date" value={f.deadline ? String(f.deadline).slice(0, 10) : ""} onChange={(e) => set("deadline", e.target.value)} />
-          </div>
+          <label className="field-label">{t("inits.h_tag")} *</label>
+          <input value={f.tag ?? ""} maxLength={40} placeholder={t("inits.tag_ph")} onChange={(e) => set("tag", e.target.value)} />
+          <div className="small muted">{t("inits.tag_hint")}</div>
         </div>
         <div className="stack" style={{ gap: 4 }}>
-          <label className="field-label">{t("init.h_owner")}</label>
-          <PickOrType maxLength={255} textPlaceholder={t("init.owner_ph")}
-            groups={[{ options: people.map((p) => ({ value: p.name, label: p.name })) }]}
-            picked={people.some((p) => p.name === f.owner) ? f.owner : null}
-            text={people.some((p) => p.name === f.owner) ? "" : f.owner}
-            onPick={(v) => set("owner", v ?? "")} onText={(txt) => set("owner", txt)} />
+          <label className="field-label">{t("init.title")} *</label>
+          <input value={f.title ?? ""} maxLength={300} placeholder={t("init.title_ph")} onChange={(e) => set("title", e.target.value)} />
+        </div>
+        <div className="stack" style={{ gap: 4 }}>
+          <label className="field-label">{t("inits.h_description")}</label>
+          <textarea rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />
         </div>
       </div>
     </Modal>
   );
 }
 
-/**
- * Export dialog offering the current (year/tribe-filtered) initiative list as an
- * HTML preview or a downloadable PPTX. `qs` is the same query string the page
- * uses for its data fetch, so exports match exactly what is on screen.
- */
-function ExportModal({ qs, onClose, t }: { qs: string; onClose: () => void; t: any }) {
+/** The initiatives list as an HTML preview (in-app window) or a PPTX download,
+ *  with the page's year and tribe. */
+function ExportModal({ qs, onClose }: { qs: string; onClose: () => void }) {
+  const { t } = useI18n();
   return (
     <Modal width={460} title={t("init.export_title")} onClose={onClose}
       footer={

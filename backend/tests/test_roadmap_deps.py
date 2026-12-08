@@ -1,31 +1,51 @@
 """Structured milestone dependencies (squad | tribe | free text) + cross-reference,
-and the auto-derived objective status."""
+and the initiative every milestone belongs to."""
 from datetime import datetime, timezone
 
-from tests.conftest import login
+from tests.conftest import initiative, jalon_initiative, login
 
 YEAR = datetime.now(timezone.utc).year
 
 
 def _mk_item(client, squad_id, **extra):
     body = {"squad_id": squad_id, "year": YEAR, "quarter": 1, "title": "J",
-            "theme": "Landing Zones", **extra}
+            "initiative_id": jalon_initiative(squad_id, YEAR, "Landing Zones"), **extra}
     r = client.post("/api/roadmap-items", json=body)
     assert r.status_code == 201, r.text
     return r.json()
 
 
-def test_theme_is_required(client, seeded):
+def test_every_milestone_belongs_to_an_initiative(client, seeded):
     login(client, seeded["admin"])
-    # Theme is mandatory: a milestone without one is rejected.
+    sa = seeded["squad_a"]
+    base = {"squad_id": sa, "year": YEAR, "quarter": 2, "title": "J"}
+    # No initiative: rejected.
+    assert client.post("/api/roadmap-items", json=base).status_code == 422
+    # An initiative of another tribe, or of another year: rejected.
+    other_tribe = initiative(seeded["t2"], YEAR, "Ailleurs")
+    assert client.post("/api/roadmap-items", json={**base, "initiative_id": other_tribe}).status_code == 400
+    other_year = jalon_initiative(sa, YEAR + 1, "Plus tard")
+    assert client.post("/api/roadmap-items", json={**base, "initiative_id": other_year}).status_code == 400
+    # The squad's tribe and the jalon's year: accepted, with its tag and title.
+    mine = jalon_initiative(sa, YEAR, "Managed Services")
+    out = _mk_item(client, sa, quarter=2, initiative_id=mine, month=5)
+    assert out["initiative_id"] == mine
+    assert out["initiative_tag"] == "Managed Services"
+    assert out["month"] == 5
+    assert "theme" not in out and "otd_id" not in out
+
+
+def test_the_month_falls_inside_the_quarter(client, seeded):
+    login(client, seeded["admin"])
+    sa = seeded["squad_a"]
     r = client.post("/api/roadmap-items", json={
-        "squad_id": seeded["squad_a"], "year": YEAR, "quarter": 1, "title": "No theme"})
+        "squad_id": sa, "year": YEAR, "quarter": 1, "title": "J", "month": 4,
+        "initiative_id": jalon_initiative(sa, YEAR)})
     assert r.status_code == 422
-    # Provided theme round-trips and is offered for reuse via the themes endpoint.
-    out = _mk_item(client, seeded["squad_a"], title="J", theme="Managed Services")
-    assert out["theme"] == "Managed Services"
-    themes = client.get("/api/roadmap-items/themes").json()
-    assert "Managed Services" in themes
+    out = _mk_item(client, sa, quarter=1, month=3)
+    assert out["month"] == 3
+    # Left out, the month stays empty: the jalon is dated by its quarter only.
+    assert _mk_item(client, sa, quarter=1)["month"] is None
 
 
 def test_release_stage_roundtrip_and_default(client, seeded):
@@ -122,7 +142,8 @@ def test_jalons_are_squad_leader_only(client, seeded):
     """Milestones (jalons) are stewarded by the squad's OWN leader (or admin) -
     the tribe leader is deliberately excluded (assert_leads_squad)."""
     sa = seeded["squad_a"]
-    body = {"squad_id": sa, "year": YEAR, "quarter": 1, "title": "J", "theme": "LZ"}
+    body = {"squad_id": sa, "year": YEAR, "quarter": 1, "title": "J",
+            "initiative_id": jalon_initiative(sa, YEAR, "LZ")}
 
     # Squad leader of squad A: allowed.
     login(client, seeded["sl_a"])

@@ -216,14 +216,26 @@ Three independent layers, all enforced **server-side** (the SPA only hides UI):
 Plus **tribe scoping** (`assert_tribe_scope`, `visible_tribe_id`) and **ownership**
 (`assert_can_edit_squad`) for data-level isolation. Every privileged mutation writes to `audit_log`.
 
-**Les deux portees d'un engagement OTD.** `scope="management"` est ecrit par le
-tribe leader (ou l'admin) de la tribe; `scope="squad"` par un leader de la squad
-designee, et par lui seul. Le tribe leader lit un engagement de squad, il ne
-l'ecrit pas: c'est ce qui fait qu'il reste l'engagement de la squad. La portee est
-posee a la creation et absente de `OtdUpdate`, sans quoi un squad leader se
-donnerait un droit d'ecriture sur un objet du tribe leader en rebaptisant le sien.
-Le rattachement des jalons suit la meme regle, et chaque portee ecrit sa propre
-colonne (`otd_id` contre `squad_otd_id`).
+**L'OTD est confidentiel (5.0, ADR 0026).** Un OTD est l'engagement du management
+sur la date d'un jalon, et il compte dans le bonus du squad leader. Il n'est lu que
+par `/api/otds` (le menu OTD et son export), et seulement par :
+- l'admin, partout;
+- le tribe leader, dans sa tribe : il pose, deplace, annule et supprime les OTD;
+- le squad leader et les co-leaders de la squad de l'OTD (`deps.leads_this_squad`) :
+  ils le voient et declarent sa livraison, rien de plus.
+
+Pour tout autre, un OTD n'existe pas : la liste est vide, le menu n'apparait pas
+(`GET /api/otds/access`), et `GET`, `PUT` ou `DELETE` sur un identifiant repond
+**404**, pas 403, pour ne pas confirmer qu'il existe. L'export (`/api/otds/export.{fmt}`)
+reprend exactement la liste de l'appelant. Aucune autre route ne transporte d'OTD :
+la reponse d'un jalon, la page squad, la roadmap, le tableau de bord, les rapports HTML
+et PPTX, le studio, les saisies figees et leurs versions (relues par `app/frozen.py`),
+les mails de diffusion et de changement, les notifications. La suppression d'un jalon
+qui porte un OTD est refusee (409) sans nommer l'OTD. Le test
+`backend/tests/test_otd_confidential.py` parcourt ces reponses avec un compte qui ne
+voit pas l'OTD et verifie qu'aucune trace n'y figure. La portee « squad », le
+rattachement de jalons depuis l'OTD ou depuis le jalon et le report automatique au
+1er janvier ont disparu avec la refonte.
 
 **Steerco (4.0, ADR 0018).** Le Steerco ne passe ni par la capacite `dashboard` ni par les droits de squad: il a ses propres gardes (`app/steercoaccess.py`). Ecrire (plateformes, saisie, validation, reouverture, import, envoi) est reserve aux Steerco leaders de la tribe: son tribe leader par defaut, les utilisateurs designes (table `steerco_leaders`), l'admin. Lire la consolidation et les documents demande la capacite `steerco`, fermee par defaut, ou d'etre Steerco leader. Designer est reserve a l'admin et au tribe leader de la tribe, et seul l'admin retire au tribe leader sa designation par defaut: une tribe ne peut pas perdre d'un clic toute personne capable de mener son Steerco. Un mois valide refuse toute ecriture (409), une reouverture exige un motif, et validations, reouvertures, designations et envois sont audites.
 
@@ -231,10 +243,9 @@ colonne (`otd_id` contre `squad_otd_id`).
 
 **Studio des exports.** Concevoir un modele: l'admin partout; un tribe leader sur sa tribe, ses squads et ses plateformes (avec la capacite `exports`); un Steerco leader sur les plateformes des tribes qu'il mene, meme sans cette capacite; un squad leader sur une squad qu'il dirige, en mode simple (le serveur refuse un ajout de section, 403). Un modele ne decide que de la mise en page: l'apercu et le rendu passent par les gates de module, de capacite et de perimetre de l'export du document, et le budget reste filtre. Les specifications sont validees par forme (types connus, bornes, couleurs `#rrggbb`, polices d'une liste fermee, aucun HTML), les fichiers par leur contenu (PNG, JPEG, GIF, `.pptx` sans macros, archive controlee avant ouverture, 12 Mo). Un fichier d'une autre tribe n'est ni lu ni reference. Tout est audite.
 
-**Rattacher un jalon a un OTD depuis le jalon.** Meme lien que la fenetre de l'OTD; un squad leader rattache a l'OTD management fixe sur sa squad ou qui lui est assigne, pas a un engagement de toute la tribe, et ne detache pas un lien qu'il n'aurait pas pu poser.
+**Initiatives.** Toute personne qui fait le reporting d'une squad de la tribe peut creer une initiative (depuis la fenetre d'un jalon); renommer, fusionner, reconduire et supprimer sont reserves au tribe leader et a l'admin. Un jalon n'accepte qu'une initiative de la tribe de sa squad et de son annee (400), et une initiative qui a des jalons ne se supprime pas (409). Tout est audite.
 
-**Co-leaders.** A squad has one named leader (`leader_user_id`, the identity an OTD is
-committed on) and any number of **co-leaders** (`squad_coleaders`) holding exactly the
+**Co-leaders.** A squad has one named leader (`leader_user_id`) and any number of **co-leaders** (`squad_coleaders`) holding exactly the
 same rights over that squad. Every squad-level check goes through a single helper,
 `deps.leads_this_squad(squad, user)` (and `deps.led_squad_ids` on the query side), so
 naming a co-leader opens every door the leader has and not one more. Naming them is

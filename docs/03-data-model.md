@@ -12,10 +12,10 @@ erDiagram
   TRIBES ||--o{ USERS : "home tribe"
   TRIBES ||--o{ ORG_NODES : "org chart"
   TRIBES ||--o{ FEED_POSTS : scopes
-  TRIBES ||--o{ INITIATIVES : "strategic initiatives"
-  TRIBES ||--o{ OTDS : "budget commitments"
-  SQUADS ||--o{ OBJECTIVES : has
+  TRIBES ||--o{ INITIATIVES : "tagged subjects of the year"
+  TRIBES ||--o{ OTDS : "commitments (confidential)"
   SQUADS ||--o{ ROADMAP_ITEMS : has
+  SQUADS ||--o{ OTDS : "seen by its leaders"
   SQUADS ||--o{ QUARTER_PROGRESS : has
   SQUADS ||--o{ KPIS : has
   SQUADS ||--o{ MEMBERS : has
@@ -29,9 +29,9 @@ erDiagram
   TRIBES ||--o{ CS_PROJECTS : "customer success projects"
   CS_PROJECTS ||--o{ CS_JOURNAL : "dated journal"
   CS_PROJECTS ||--o{ CS_ITEMS : "points to follow"
-  INITIATIVES ||--o{ OBJECTIVES : "contributes to"
-  OBJECTIVES ||--o{ ROADMAP_ITEMS : "jalons"
-  OTDS ||--o{ ROADMAP_ITEMS : groups
+  INITIATIVES ||--o{ ROADMAP_ITEMS : "jalons"
+  INITIATIVES |o--o{ INITIATIVES : "carried over to N+1"
+  ROADMAP_ITEMS ||--o| OTDS : "commitment on its date"
   USERS  ||--o{ SQUADS : leads
   USERS  ||--o{ MEMBERS : "linked account"
   MEMBERS ||--o{ MEMBERS : "reports to"
@@ -51,17 +51,16 @@ erDiagram
 |-------|-------------|-------|
 | **tribes** | id, name, description, display_order, created_at, **leaves_require_approval**, **leaves_overlap_threshold** | tenant-ish scope unit; last two configure the leave workflow per tribe |
 | **users** | id, email (uniq), display_name, **role** (str), **status** (pending/active/disabled), tribe_id→tribes, auth_subject, is_break_glass, password_hash, notify_tweets/replies, email_notifications, subscribe_weekly_report, report_interval_days, report_last_sent_at, last_login_at | `role` = built-in or **custom persona key** (free string); only `active` accounts may log in |
-| **squads** | id, tribe_id→tribes, name, description, leader_user_id→users, display_order, **kpis_enabled**, **budget_enabled**, **squad_type** (product/transverse), **products (JSON)**, **hardware (JSON)** | `squad_type` est **inerte**: il annonce un style de reporting (roadmap pour `product`, initiatives et OTD pour `transverse`) qu'aucun ecran ne lit. Il a quitte le formulaire de « Mes squads » pour ne plus passer pour un reglage actif, la colonne restant en base et l'import continuant de la remplir. La colonne `steerco_enabled` a disparu en 4.0 : l'API expose `steerco_platforms`, les plateformes du pack dont la squad est une squad concernee (voir [15](15-steerco.md)) |
+| **squads** | id, tribe_id→tribes, name, description, leader_user_id→users, display_order, **kpis_enabled**, **budget_enabled**, **products (JSON)**, **hardware (JSON)** | la colonne `squad_type`, qu'aucun ecran ne lisait, a ete supprimee en 5.0 (migration 0059, voir [41](41-refonte-initiatives-jalons-otd.md)). La colonne `steerco_enabled` a disparu en 4.0 : l'API expose `steerco_platforms`, les plateformes du pack dont la squad est une squad concernee (voir [15](15-steerco.md)) |
 | **squad_coleaders** | squad_id→squads, user_id→users (both ON DELETE CASCADE), pk(squad, user) | co-leaders of a squad: the same rights as `leader_user_id` over that squad, without being its named leader. One helper (`deps.leads_this_squad`) is the single definition, so a right cannot be opened in one screen and forgotten in another |
 | **members** | id, squad_id→squads, full_name, role_title, user_id→users, manager_id→members (self), display_order, **allocation_pct** (0-100, 100 = plein temps) | org chart of a squad; `role_title` se choisit dans `general.member_roles` (Administration > Parametres) ou se saisit en « Autre » |
 | **org_nodes** | id, tribe_id→tribes, parent_id→self, title, person_name, squad_id→squads, display_order | editable tribe org chart |
-| **initiatives** | id, tribe_id→tribes, year, title, description, squad_id→squads (assigned), owner (free text), deadline, display_order, is_active | strategic initiative set by the tribe leader; read-only below |
-| **otds** | id, tribe_id→tribes, year, title, description, **budget_ref**, **committed_date**, owner_user_id→users, display_order, **scope** (management\|squad), **squad_id→squads**, **initial_committed_date**, **declared_status** / declared_on / declared_note, **cancelled_at** / cancel_reason, **carried_from_id→otds**, created_at | engagement date. `scope` dit qui le possede: `management` est fixe par le tribe leader (comportement historique, valeur des lignes existantes), `squad` est pris par le squad leader sur une squad qu'il dirige. La portee est fixee a la creation et ne se modifie pas: un squad leader qui pourrait basculer son engagement en `management` s'attribuerait un droit d'ecriture sur un objet du tribe leader. Chaque portee a son propre lien vers les jalons (`otd_id` contre `squad_otd_id`); le statut reste derive, sauf trois faits ecrits sur l'OTD (annulation, livraison declaree avec sa date par le reporting de la squad, report sur l'annee suivante) : voir [36](36-statut-des-otd.md) |
-| **objectives** | id, squad_id→squads, year, title, description, **target_date** (deadline), rag_status (stored default; **derived on read**), weight, is_active, **initiative_id→initiatives** | status computed, not authoritative in column |
-| **roadmap_items** | id, squad_id→squads, year, quarter (1-4), title, **theme** (lane), **release_stage** (EA\|GA\|NP\|OT, NP = hors produit, OT = autre nomme dans **release_stage_other**; seuls EA et GA font un tag), description, success_criteria, user_benefit, dependencies (text), **dependency_kind** (text/squad/tribe), dependency_squad_id→squads, dependency_tribe_id→tribes, risks, owner, status (on_track/at_risk/blocked/done), **done_at** (pose au passage a « done »), display_order, **objective_id→objectives**, **initiative_id→initiatives**, **otd_id→otds**, **squad_otd_id→otds** | le "jalon". `initiative_id` dit quelle initiative il sert, et c'est ce que la frise des exports suit. Le chemin passait par `objective_id`, dont aucun ecran ne posait le maillon suivant: toute frise montrait des lignes d'initiative vides. `objective_id` reste, il dit a quel objectif le jalon repond, ce qui n'est pas la meme question. Les deux liens d'engagement sont distincts parce qu'un jalon sert en general les deux a la fois: avec un lien unique, le dernier qui rattache defaisait le travail de l'autre sans le lui dire. Depuis 3.0.0 ils se choisissent aussi depuis le jalon (deux listes deroulantes): c'est la meme colonne, vue de l'autre cote |
-| **quarter_progress** | id, squad_id→squads, year, quarter, progress_pct, comment, **not_applicable**, **uniq(squad,year,quarter)** | annual % = mean of the quarters that have milestones (`status.annual_mean`); `not_applicable` = trimestre sans jalon qui ne concerne pas la squad, affiche N/A (`status.quarter_na`) |
+| **initiatives** | id, tribe_id→tribes, year, **tag** (40 car. max), title, description, display_order, is_active, **needs_review**, **carried_from_id→initiatives**, **uniq(tribe,year,tag)** | sujet de l'annee d'une tribe, transverse aux squads. Le `tag` nomme le couloir de la roadmap; l'API le compare sans casse ni accents. `needs_review` marque les initiatives creees par la reprise 0059 (bandeau « a verifier » du tribe leader), `carried_from_id` l'initiative de l'annee precedente dont celle-ci est la reconduction. Plus de squad, de porteur ni d'echeance depuis 5.0. Voir [41](41-refonte-initiatives-jalons-otd.md) |
+| **otds** | id, tribe_id→tribes, year, **squad_id→squads**, **roadmap_item_id→roadmap_items** (unique, ON DELETE CASCADE), title, description, **budget_ref**, **committed_date**, **initial_committed_date**, display_order, **declared_status** / declared_on / declared_note, **cancelled_at** / cancel_reason, **frozen**, **frozen_snapshot (JSON)**, created_at | engagement du management sur la date d'**un** jalon (un jalon porte au plus un OTD). `squad_id` dit quel squad leader et quels co-leaders le voient. **Confidentiel**: seul le menu OTD le lit (voir [05](05-security.md)). Le statut reste derive du jalon, sauf deux faits ecrits sur l'OTD (annulation, livraison declaree). Les OTD d'avant 5.0 sont `frozen`: sans jalon (`roadmap_item_id` vide), avec leur portee, leurs squads, leurs jalons et leur statut du jour de la migration dans `frozen_snapshot`, et un titre propre; un OTD qui couvrait plusieurs squads a ete duplique, un par squad. Voir [36](36-statut-des-otd.md) |
+| **roadmap_items** | id, squad_id→squads, year, quarter (1-4), **month** (1-12, facultatif, dans le trimestre), title, **initiative_id→initiatives** (obligatoire, ON DELETE RESTRICT), **release_stage** (EA\|GA\|NP\|OT, NP = hors produit, OT = autre nomme dans **release_stage_other**; seuls EA et GA font un tag), description, success_criteria, user_benefit, dependencies (text), **dependency_kind** (text/squad/tribe), dependency_squad_id→squads, dependency_tribe_id→tribes, risks, owner, status (on_track/at_risk/blocked/done), **done_at** (pose au passage a « done »), display_order | le "jalon". `initiative_id` dit quelle initiative il sert; c'est le couloir de la roadmap et de la frise. L'initiative est de la tribe de la squad et de l'annee du jalon (refus 400 sinon), et `RESTRICT` empeche de supprimer une initiative qui a encore des jalons: on la fusionne. Le mois, quand il est donne, tombe dans le trimestre. Plus de `theme`, d'`objective_id`, d'`otd_id` ni de `squad_otd_id` depuis 5.0: l'OTD pointe vers le jalon (`otds.roadmap_item_id`), et un jalon qui porte un OTD ne se supprime pas |
+| **quarter_progress** | id, squad_id→squads, year, quarter, progress_pct, **not_applicable**, **uniq(squad,year,quarter)** | le pourcentage est derive des jalons (`status.year_progress`), `progress_pct` est un ancien chiffre saisi que plus rien ne lit; `not_applicable` = trimestre sans jalon qui ne concerne pas la squad, affiche N/A (`status.quarter_na`). Le commentaire de trimestre a ete supprime en 5.0 |
 | **kpis** | id, squad_id→squads, name, unit, target_value, current_value, trend_status (on_target/under_pressure/missed), comment | |
-| **report_snapshots** | id, squad_id→squads, submitted_by_user_id→users, submitted_at, **payload (JSON)**, cycle_label | immutable submission snapshots. Le payload porte de quoi comparer deux soumissions **et** rejouer un document date (objectifs, jalons avec leurs rattachements d'engagement, avancement, KPI, engagements OTD, initiatives, messages cles, moral, statut). Pas le budget: la saisie se lit par tout utilisateur qui voit la squad, ses chiffres non. Voir [29](29-versions-des-documents.md) |
+| **report_snapshots** | id, squad_id→squads, submitted_by_user_id→users, submitted_at, **payload (JSON)**, cycle_label | immutable submission snapshots. Le payload porte de quoi comparer deux soumissions **et** rejouer un document date (jalons avec le tag et le titre de leur initiative, avancement, KPI, initiatives, messages cles, moral, statut). Pas le budget: la saisie se lit par tout utilisateur qui voit la squad, ses chiffres non. Pas d'OTD non plus, pour la meme raison. Les payloads ne sont jamais reecrits: tout lecteur passe par `app/frozen.py` (`public_payload`), qui ramene un payload de 4.x a la forme actuelle (le theme devient le tag) et en retire les OTD, les objectifs et le commentaire de trimestre. Voir [29](29-versions-des-documents.md) |
 | **squad_budgets** | id, squad_id→squads, year, **total / spent / forecast** (Numeric), comment, updated_at, **uniq(squad,year)** | opt-in per squad (`budget_enabled`); visible to admin + tribe leader + own squad leader; on-track/overrun derived |
 | **key_messages** | id, squad_id→squads, year, **kind** (success/alert/risk), text, display_order, created_at, created_by_user_id→users | curated executive messages under the roadmap |
 | **committees** | id, squad_id→squads, name, objective, **frequency** (+frequency_other), day_of_week, time_of_day, duration_minutes, participants, is_active, display_order | recurring governance meetings ("comitologie"); standing, not year-scoped |
@@ -126,13 +125,14 @@ erDiagram
 ## Data lifecycle notes
 
 - **Snapshots** (`report_snapshots`) are write-once on cycle submission; never mutated → reliable history.
-- **Derived, not stored**: `objectives.rag_status` is overridden on read by `status.objective_status()`;
-  OTD on-time status and budget on-track/overrun are likewise derived on read.
+- **Derived, not stored**: quarter progress comes from the jalons; OTD on-time status (from its jalon,
+  except a frozen OTD, which keeps its `frozen_snapshot` status) and budget on-track/overrun are
+  likewise derived on read.
 - **Steerco one-pagers are never persisted**: the document is rebuilt from the report year's
   `steerco_entries` on every render, so the cards, the annual SLA average and the charts (which always
   start in January) cannot drift apart. Anything a client stores by hand in `data` (a trend, an SLA
   colour) is recomputed and ignored.
-- **Cascade deletes**: a squad cascades to its objectives/roadmap/quarter_progress/kpis/members/
+- **Cascade deletes**: a squad cascades to its roadmap/quarter_progress/kpis/members/
   snapshots/budgets/key_messages/committees (ORM `cascade="all, delete-orphan"`). Org nodes & feed posts
   referencing a deleted squad are detached (FK set null), not deleted. `steerco_entries` cascades at
   the **database** level (`ON DELETE CASCADE`), not via an ORM relationship.
@@ -148,5 +148,6 @@ erDiagram
 - `users.role` is a free string (custom personas). There is **no FK** to a personas table (personas
   live in `app_settings`), so an orphaned role is possible if config is edited out-of-band; the admin
   PUT reassigns orphans to `member`. See [10](10-tech-debt-and-risk-register.md) TD-DATA-1.
-- `objectives.rag_status` column is retained but unauthoritative - potential confusion (TD-DATA-2).
+- `quarter_progress.progress_pct` is retained but unread (the percentage comes from the jalons). The
+  `objectives` table (former TD-DATA-2) was dropped in 5.0.
 </content>

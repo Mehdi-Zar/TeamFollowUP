@@ -17,10 +17,10 @@ from sqlalchemy import String, event
 from sqlalchemy.orm import Session
 
 # Fields that name a row: blank (spaces only) is as missing as empty.
-_NAMING = {"title", "name", "full_name", "display_name", "text", "theme"}
+_NAMING = {"title", "name", "full_name", "display_name", "text", "tag"}
 # How a field reads in the message (French, like the server's other messages).
 _LABEL = {"title": "titre", "name": "nom", "full_name": "nom", "display_name": "nom",
-          "text": "texte", "theme": "thème", "owner": "porteur", "unit": "unité",
+          "text": "texte", "tag": "tag", "owner": "porteur", "unit": "unité",
           "comment": "commentaire", "description": "description", "role_title": "fonction",
           "cycle_label": "libellé", "email": "email"}
 YEAR_MIN, YEAR_MAX = 2000, 2100

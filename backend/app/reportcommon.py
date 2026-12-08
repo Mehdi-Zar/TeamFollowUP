@@ -20,7 +20,7 @@ _RT = {
         "year": "Année", "generated": "généré le", "window": "fenêtre {n} j",
         "generated_full": "Généré le {d}", "window_full": "Fenêtre {n} jours",
         "k_squads": "Squads", "k_progress": "Progression moy.", "k_blocked": "Jalons bloqués",
-        "k_atrisk": "Jalons à risque", "k_otd_late": "OTD en retard", "k_stale": "Reporting périmé",
+        "k_atrisk": "Jalons à risque","k_stale": "Reporting périmé",
         "attention": "Points d'attention", "blocked_n": "bloqué(s)", "stale": "périmé",
         "h_squad": "Squad", "h_leader": "Squad leader", "h_co_leaders": "Co-leaders", "h_contributors": "Contributeurs", "h_status": "Statut", "h_progress": "Progr.",
         "h_progress_long": "Progression", "h_delta": "Δ sem.", "h_blocked": "Bloqués",
@@ -28,35 +28,22 @@ _RT = {
         "squad_scope": "Squad {name}", "more_squads": "… +{n} autres squads",
         "subject": "Rapport hebdomadaire | {scope} | semaine {w}", "synthesis": "Synthèse",
         "subject_personal": "Rapport | {scope} | semaine {w}",
-        "detail_title": "Détail par squad", "h_objectives": "OTD",
-        "h_roadmap": "Roadmap & jalons", "deadline": "échéance",
-        "no_jalon": "Aucun jalon", "dep": "Dép.", "roadmap_report": "Roadmap",
+        "detail_title": "Détail par squad",        "h_roadmap": "Roadmap & jalons",        "no_jalon": "Aucun jalon", "dep": "Dép.", "roadmap_report": "Roadmap",
         "roadmap_subject": "Roadmap {year}",
         "stage_ea": "Accès anticipé", "stage_ga": "Disponibilité générale",
         "transverse_report": "Reporting transverse", "h_initiatives": "Initiatives",
         "no_initiative": "Aucune initiative", "h_jalons": "jalons",
-        "h_jalon": "Jalon", "h_stage": "Phase", "h_otd": "OTD (engagements de livraison)",
-        "no_otd": "Aucun OTD", "otd_commit": "engagé",
-        "h_otd_section": "OTD", "h_freshness_ok": "Données à jour",
+        "h_jalon": "Jalon", "h_stage": "Phase","h_freshness_ok": "Données à jour",
         # --- Versions: un document rejoué à une date passée ---
         "as_of_full": "version du {d}", "as_of_missing": "{n} squads sans saisie à cette date", "as_of_missing_one": "{n} squad sans saisie à cette date",
         "as_of_live": "Version courante",
-        # --- Frise annuelle (trimestres + engagements OTD + leurs jalons) ---
-        "h_timeline": "Frise {year}", "tl_hint": "Les engagements OTD sur l'axe, et sous chaque mois les jalons attendus",
-        "tl_empty": "Aucun engagement, aucun jalon",
-        "h_commitments": "Engagements et jalons",
-        "otd_scope_management": "OTD de la tribe",
-        "otd_scope_squad": "OTD de la squad",
-        "tl_no_date": "Engagements sans date",
+        # --- Frise annuelle (trimestres + jalons par initiative) ---
+        "h_timeline": "Frise {year}", "tl_hint": "Les jalons rangés par initiative, sous le mois où ils sont attendus",
+        "tl_empty": "Aucun jalon",
         "q_nothing": "rien de prévu",
         "q_na": "non concerné",
-        "h_tribe_otds": "Engagements de la tribe portés par aucune squad",
-        "tl_no_date_short": "sans date",
         "more_items": "+{n} autres, dans la version HTML",
         "tl_dropped": "Non affichés faute de place ({n})",
-        "otd_on_track": "Dans les temps", "otd_at_risk": "À risque", "otd_late": "En retard",
-        "otd_delivered": "Livré", "otd_delivered_late": "Livré en retard",
-        "otd_not_delivered": "Non livré", "otd_cancelled": "Annulé", "otd_unscoped": "À cadrer",
         # --- Moral de l'equipe ---
         "h_mood": "Moral de l'équipe", "mood_l1": "Moral", "mood_l2": "équipe",
         "mood_good": "Ça va bien", "mood_mixed": "Moyen",
@@ -77,7 +64,6 @@ _RT = {
         "chg_progress": "avancement {d} pts", "chg_status": "statut {frm} → {to}",
         "chg_ms_new": "nouveau jalon « {title} »", "chg_ms_status": "jalon « {title} » : {frm} → {to}",
         "chg_ms_removed": "jalon « {title} » retiré",
-        "chg_obj_new": "nouvel OTD « {title} »", "chg_obj_status": "OTD « {title} » : {frm} → {to}",
         "chg_budget": "budget mis à jour", "chg_km": "{n} nouveaux messages clés", "chg_km_one": "{n} nouveau message clé",
         "chg_stale": "reporting devenu périmé", "chg_unstale": "reporting de nouveau à jour",
         "chg_new_squad": "nouvelle squad « {name} »", "chg_squad_removed": "squad « {name} » retirée",
@@ -91,7 +77,7 @@ _RT = {
         "year": "Year", "generated": "generated on", "window": "window {n}d",
         "generated_full": "Generated on {d}", "window_full": "Window {n} days",
         "k_squads": "Squads", "k_progress": "Avg. progress", "k_blocked": "Blocked milestones",
-        "k_atrisk": "At-risk milestones", "k_otd_late": "Late OTDs", "k_stale": "Stale reporting",
+        "k_atrisk": "At-risk milestones","k_stale": "Stale reporting",
         "attention": "Attention points", "blocked_n": "blocked", "stale": "stale",
         "h_squad": "Squad", "h_leader": "Squad leader", "h_co_leaders": "Co-leaders", "h_contributors": "Contributors", "h_status": "Status", "h_progress": "Progr.",
         "h_progress_long": "Progress", "h_delta": "Δ wk", "h_blocked": "Blocked",
@@ -99,35 +85,22 @@ _RT = {
         "squad_scope": "Squad {name}", "more_squads": "… +{n} more squads",
         "subject": "Weekly report | {scope} | week {w}", "synthesis": "Summary",
         "subject_personal": "Report | {scope} | week {w}",
-        "detail_title": "Detail by squad", "h_objectives": "OTD",
-        "h_roadmap": "Roadmap & milestones", "deadline": "due",
-        "no_jalon": "No milestone", "dep": "Dep.", "roadmap_report": "Roadmap",
+        "detail_title": "Detail by squad",        "h_roadmap": "Roadmap & milestones",        "no_jalon": "No milestone", "dep": "Dep.", "roadmap_report": "Roadmap",
         "roadmap_subject": "Roadmap {year}",
         "stage_ea": "Early Access", "stage_ga": "General Availability",
         "transverse_report": "Transverse report", "h_initiatives": "Initiatives",
         "no_initiative": "No initiative", "h_jalons": "milestones",
-        "h_jalon": "Milestone", "h_stage": "Stage", "h_otd": "OTD (delivery commitments)",
-        "no_otd": "No OTD", "otd_commit": "committed",
-        "h_otd_section": "OTD", "h_freshness_ok": "Up to date",
+        "h_jalon": "Milestone", "h_stage": "Stage","h_freshness_ok": "Up to date",
         # --- Versions: a document replayed at a past date ---
         "as_of_full": "version of {d}", "as_of_missing": "{n} squads with no submission at that date", "as_of_missing_one": "{n} squad with no submission at that date",
         "as_of_live": "Current version",
-        # --- Annual timeline (quarters + OTD commitments + their milestones) ---
-        "h_timeline": "Timeline {year}", "tl_hint": "OTD commitments on the axis, and under each month the milestones it expects",
-        "tl_empty": "No commitment, no milestone",
-        "h_commitments": "Commitments and milestones",
-        "otd_scope_management": "Tribe OTD",
-        "otd_scope_squad": "Squad OTD",
-        "tl_no_date": "Commitments with no date",
+        # --- Annual timeline (quarters + milestones by initiative) ---
+        "h_timeline": "Timeline {year}", "tl_hint": "Milestones grouped by initiative, under the month they are expected",
+        "tl_empty": "No milestone",
         "q_nothing": "nothing planned",
         "q_na": "not concerned",
-        "h_tribe_otds": "Tribe commitments no squad carries",
-        "tl_no_date_short": "no date",
         "more_items": "+{n} more, in the HTML version",
         "tl_dropped": "Not shown for lack of room ({n})",
-        "otd_on_track": "On time", "otd_at_risk": "At risk", "otd_late": "Late",
-        "otd_delivered": "Delivered", "otd_delivered_late": "Delivered late",
-        "otd_not_delivered": "Not delivered", "otd_cancelled": "Cancelled", "otd_unscoped": "To be scoped",
         # --- Team mood ---
         "h_mood": "Team mood", "mood_l1": "Team", "mood_l2": "Mood",
         "mood_good": "Good", "mood_mixed": "Mixed",
@@ -148,7 +121,6 @@ _RT = {
         "chg_progress": "progress {d} pts", "chg_status": "status {frm} → {to}",
         "chg_ms_new": "new milestone “{title}”", "chg_ms_status": "milestone “{title}”: {frm} → {to}",
         "chg_ms_removed": "milestone “{title}” removed",
-        "chg_obj_new": "new OTD “{title}”", "chg_obj_status": "OTD “{title}”: {frm} → {to}",
         "chg_budget": "budget updated", "chg_km": "{n} new key messages", "chg_km_one": "{n} new key message",
         "chg_stale": "reporting went stale", "chg_unstale": "reporting back up to date",
         "chg_new_squad": "new squad “{name}”", "chg_squad_removed": "squad “{name}” removed",
@@ -285,14 +257,16 @@ def _status_label(status: str | None, lang: str = "fr") -> str:
     return _STATUS_LABELS[_lang(lang)].get(status or "", status or "-")
 
 
-def group_by_theme(items: list[dict]) -> list[tuple[str, list[dict]]]:
-    """Group roadmap items by their theme, preserving first-seen order.
+def group_by_initiative(items: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Group roadmap items by their initiative's tag, preserving first-seen order:
+    the roadmap shows one lane per tag with its jalons below (docs/41).
 
-    A blank/missing theme yields an empty key (rendered without a header)."""
+    A missing tag (a frozen payload that had none) yields an empty key, rendered
+    without a header."""
     groups: list[tuple[str, list[dict]]] = []
     index: dict[str, int] = {}
     for it in items:
-        key = (it.get("theme") or "").strip()
+        key = milestone_tag(it) or ""
         if key not in index:
             index[key] = len(groups)
             groups.append((key, []))
@@ -303,12 +277,11 @@ def group_by_theme(items: list[dict]) -> list[tuple[str, list[dict]]]:
 # ----- Initiatives list (flat: initiative / owner / squad / deadline) -------------
 
 _INIT_T = {
-    "fr": {"title": "Initiatives", "h_init": "Initiative", "h_owner": "Porteur",
-           "h_squad": "Squad", "h_deadline": "Échéance", "none": "Aucune initiative", "year": "Année"},
-    "en": {"title": "Initiatives", "h_init": "Initiative", "h_owner": "Owner",
-           "h_squad": "Squad", "h_deadline": "Deadline", "none": "No initiative", "year": "Year"},
+    "fr": {"title": "Initiatives", "h_tag": "Tag", "h_init": "Initiative", "h_squad": "Squads",
+           "h_jalons": "Jalons", "h_progress": "Avancement", "none": "Aucune initiative", "year": "Année"},
+    "en": {"title": "Initiatives", "h_tag": "Tag", "h_init": "Initiative", "h_squad": "Squads",
+           "h_jalons": "Milestones", "h_progress": "Progress", "none": "No initiative", "year": "Year"},
 }
-
 
 # =============================================================================
 # Milestone-dependency deck: every jalon that depends on another tribe / squad /
@@ -343,9 +316,8 @@ _MONTHS = {
 # =============================================================================
 # La frise annuelle, partagee par les trois exports (HTML, JPG, PPTX).
 #
-# Les initiatives, les engagements OTD et les jalons repondaient a la meme
-# question, "ou en est l'annee", dans trois blocs separes. Ici ils sont ramenes
-# sur un seul axe: le temps est la seule chose qu'ils ont en commun, et c'est ce
+# Les initiatives et leurs jalons repondent a la question "ou en est
+# l'annee". Ici ils sont ramenes sur un seul axe: le temps est la seule chose qu'ils ont en commun, et c'est ce
 # qui permet de les lire d'un regard.
 #
 # Le regroupement ne cree aucune donnee: le chainage existe deja en base, une
@@ -363,7 +335,6 @@ MOOD_COLOR = {"good": "green", "mixed": "amber", "bad": "red"}
 # vient du management, un cyan profond pour ce que la squad prend elle-meme. Deux
 # teintes soutenues et non une pale: sur un videoprojecteur, une nuance claire
 # disparait, et c'est justement la distinction qui est demandee.
-OTD_SCOPE_COLOR = {"management": "#1E2761", "squad": "#0E7490"}
 
 # Le moral se dessine en nuage plutot qu'en emoji. Un emoji depend de la police
 # installee: il sort en carre sur un poste sans jeu couleur, et il change de style
@@ -489,8 +460,6 @@ def mood_cloud_svg(mood: str | None, size: int = 34) -> str:
 # L'etoile d'un engagement, dessinee et non prise dans une police. Meme raison
 # que le nuage du moral: un caractere « etoile » sort en carre sur un poste qui
 # n'a pas le jeu, et le deck, lui, dessine deja une forme.
-_STAR_PATH = ("M12 1.8 L14.9 8.4 L22 9.2 L16.6 13.9 L18.2 21 "
-              "L12 17.3 L5.8 21 L7.4 13.9 L2 9.2 L9.1 8.4 Z")
 
 
 def version_suffix(data: dict, lang: str) -> str:
@@ -510,31 +479,14 @@ def version_suffix(data: dict, lang: str) -> str:
     return out
 
 
-def otd_star_svg(scope: str, size: int = 13) -> str:
-    """L'etoile qui pose un engagement sur son mois, a la couleur de sa portee."""
-    color = OTD_SCOPE_COLOR.get(scope, OTD_SCOPE_COLOR["management"])
-    return (f'<svg class="xtl-star" width="{size}" height="{size}" viewBox="0 0 24 24" '
-            f'role="img" aria-hidden="true" focusable="false">'
-            f'<path d="{_STAR_PATH}" fill="{color}"/></svg>')
-
-
 def mood_label(mood: str | None, lang: str) -> str:
     """Libelle du moral declare, ou « non renseigne » quand il ne l'est pas."""
     return rt(lang, f"mood_{mood}") if mood in MOOD_EMOJI else rt(lang, "mood_none")
 
 
-def milestone_theme(item: dict, initiatives: dict) -> str | None:
-    """Le theme d'un jalon: l'initiative qu'il sert, ou le theme saisi a la main.
-
-    Les deux disent la meme chose, « de quoi parle ce jalon », et un squad leader
-    utilise l'un ou l'autre selon que le sujet a ete porte au rang d'initiative ou
-    non. Un jalon sans l'un ni l'autre n'a pas de theme: il n'appartient pas a une
-    categorie « sans theme », il n'appartient a rien.
-    """
-    title = initiatives.get(item.get("initiative_id"))
-    if title:
-        return title
-    return (item.get("theme") or "").strip() or None
+def milestone_tag(item: dict) -> str | None:
+    """The tag of the initiative a jalon belongs to (a 4.x payload: its theme)."""
+    return (item.get("initiative_tag") or item.get("theme") or "").strip() or None
 
 
 def quarter_slots(groups: list[dict]) -> list[tuple[float, float]]:
@@ -585,58 +537,26 @@ def wrap_lines(text: str, cpl: int) -> int:
 
 
 def timeline_groups(det: dict) -> list[dict]:
-    """Une boite de jalons par engagement, et une par theme pour le reste.
+    """One box of jalons per initiative and per quarter (docs/41).
 
-    Une boite porte un titre et **une seule date**, ce qui est la condition pour
-    qu'un trait suffise a dire quand ses jalons sont attendus. Le titre est
-    l'engagement que ces jalons tiennent; a defaut d'engagement, le theme, c'est a
-    dire l'initiative qu'ils servent ou le theme que leur squad leader a saisi.
+    A box carries a title (the initiative's tag) and **one date**, which is what
+    lets a single line say when its jalons are expected: the earliest month known
+    among them, else the middle month of the quarter. An initiative whose jalons
+    fall in March and in October makes two boxes, one per quarter.
 
-    Les jalons sans engagement se groupent par theme **et par trimestre**: un
-    theme dont les jalons tombent en mars et en octobre ferait deux promesses dans
-    une boite qui n'en montre qu'une.
-
-    Un jalon qui tient deux engagements figure dans les deux boites: ce sont deux
-    promesses distinctes, et taire l'une reviendrait a dire qu'elle n'existe pas.
-
-    Rend les boites dans l'ordre des dates, ce qui est ce qui permet ensuite de
-    les poser sans que leurs traits se croisent.
+    Returns the boxes in date order, which is what then lets them be placed
+    without their lines crossing.
     """
-    otds = {o["id"]: o for o in det.get("otds") or []}
-    initiatives = {i["id"]: i.get("title") for i in det.get("initiatives") or []}
-    held: dict[object, list] = {}
-    orphans: dict[tuple, list] = {}
+    boxes: dict[tuple, list] = {}
     for qd in det.get("quarters") or []:
         for it in qd.get("items") or []:
-            item = dict(it, quarter=qd["q"])
-            keys = [k for k in (it.get("otd_id"), it.get("squad_otd_id"))
-                    if k is not None and k in otds]
-            if keys:
-                for key in keys:
-                    held.setdefault(key, []).append(item)
-            else:
-                orphans.setdefault((milestone_theme(it, initiatives) or "", qd["q"]),
-                                   []).append(item)
-
+            boxes.setdefault((milestone_tag(it) or "", qd["q"]), []).append(dict(it, quarter=qd["q"]))
     groups: list[dict] = []
-    for key, items in held.items():
-        otd = otds[key]
-        month = otd.get("month")
-        if month is None:
-            # Un engagement sans date se pose au milieu du trimestre de son premier
-            # jalon: sans cela sa boite n'aurait aucun trait, donc aucune date.
-            month = (min(it["quarter"] for it in items) - 1) * 3 + 1
-        # Le titre de la boite est l'engagement que ses jalons tiennent. Il est
-        # certes deja ecrit au-dessus, sur son etoile, mais la boite n'est pas
-        # posee sous cette etoile: elle est rangee dans l'ordre des dates, et son
-        # trait seul dirait « cette date-la » sans dire « cette promesse-la ».
-        groups.append({"title": otd["title"], "scope": otd.get("scope") or "management",
-                       "status": otd.get("status"),
-                       "month": month, "dated": otd.get("month") is not None,
-                       "items": items})
-    for (theme, quarter), items in orphans.items():
-        groups.append({"title": theme or None, "scope": None,
-                       "month": (quarter - 1) * 3 + 1, "dated": False, "items": items})
+    for (tag, quarter), items in boxes.items():
+        months = [it["month"] - 1 for it in items if it.get("month")]
+        groups.append({"title": tag or None, "scope": None, "status": None,
+                       "month": min(months) if months else (quarter - 1) * 3 + 1,
+                       "dated": bool(months), "items": items})
     groups.sort(key=lambda g: (g["month"], g["title"] or ""))
     return groups
 

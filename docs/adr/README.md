@@ -22,7 +22,7 @@ Risks, Future Evolution**.
 | [0012](0012-gcp-auth-keyless.md) | GCP auth for log export: keyless by default (ADC/WIF/impersonation, key last) | Accepted |
 | [0013](0013-tls-terminated-by-the-infrastructure.md) | TLS terminated by the infrastructure, never by the app | Accepted |
 | [0014](0014-platform-is-the-steerco-reporting-unit.md) | La plateforme est l'unite de reporting du Steerco | Accepted, propriete par element remplacee par 0018 |
-| [0015](0015-otd-has-two-scopes.md) | Un engagement OTD a deux portees, et deux liens vers les jalons | Accepted |
+| [0015](0015-otd-has-two-scopes.md) | Un engagement OTD a deux portees, et deux liens vers les jalons | Superseded by 0026 |
 | [0016](0016-a-version-is-a-day-replayed-from-frozen-submissions.md) | Une version est une journee, rejouee depuis les saisies figees | Accepted |
 | [0017](0017-templates-drive-the-renderers-and-the-preview-reads-the-deck.md) | Les modeles pilotent les renderers, et l'apercu lit le deck | Accepted |
 | [0018](0018-steerco-is-a-topic-of-its-own.md) | Le Steerco est un sujet a part, mene par des Steerco leaders | Accepted |
@@ -33,6 +33,7 @@ Risks, Future Evolution**.
 | [0023](0023-customer-success-finances.md) | Customer Success : des finances pour piloter, pas une comptabilité | Accepted |
 | [0024](0024-licence-par-tribe.md) | Licence par tribe, vérifiée hors ligne | Superseded by 0025 |
 | [0025](0025-licence-au-nom-de-la-tribe.md) | Une licence par tribe, au nom de la tribe | Accepted |
+| [0026](0026-initiative-tag-jalon-et-otd-confidentiel.md) | Une initiative nommee par un tag, un OTD par jalon, confidentiel | Accepted |
 
 ## Dependency map
 

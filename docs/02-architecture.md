@@ -76,9 +76,15 @@ test that opens every section and asserts it renders ([18](18-tests-e2e.md)).
 `report.py` builds the payloads and renders the HTML; `reportpptx.py` renders the
 four PowerPoint decks; `reportcommon.py` holds the eleven declarations both
 formats share (the translation table, the status labels and colours, the month
-labels, `group_by_theme`). The dependency runs one way only - `reportpptx` imports
+labels, `group_by_initiative`). The dependency runs one way only - `reportpptx` imports
 `reportcommon` and never `report` - and `report` re-exports the deck renderers, so
 `from .report import render_pptx` keeps working for every caller.
+
+Two modules sit beside them since 5.0.0 ([41](41-refonte-initiatives-jalons-otd.md)).
+`frozen.py` is the one reader of submitted reports (`report_snapshots.payload`): it
+turns a payload of any past shape into the current one and strips every OTD from it.
+`otdexport.py` renders the OTD menu's own Excel, HTML and PPTX files; the OTD is
+confidential, so no other renderer receives one.
 
 ## Backend module map
 
@@ -102,7 +108,7 @@ flowchart TB
 - **Routers** = HTTP boundary (validation via Pydantic schemas, dependency-injected guards).
 - **deps.py** = cross-cutting access control: `get_current_user`, `require_admin/_writer/_tribe_or_admin`,
   `require_module(module[,feature])`, `require_capability(cap)`, `assert_can_edit_squad`, etc.
-- **serializers.py** = ORM → DTO assembly (and derived values like objective status).
+- **serializers.py** = ORM → DTO assembly (and derived values like squad status and quarter progress).
 - **status.py / report.py** = domain logic (health/derived status, report & roadmap rendering).
 - **\*config.py** = typed accessors over the `app_settings` JSON key/value store ([ADR-0004](adr/0004-app-settings-json-config.md)).
 
@@ -117,7 +123,6 @@ sequenceDiagram
   loop every hour, just after the full hour
     L->>DB: ensure_weekly() (weekly progress points)
     L->>DB: send_due_weekly_reports() (scheduled email, idempotent per ISO week)
-    L->>DB: carry_over_otds() (January 1st only)
     L->>L: sleep 3600s
   end
 ```

@@ -3,6 +3,40 @@
 Journal des décisions prises sans validation, selon le principe « le plus simple
 qui satisfait la spec ».
 
+## Version 5.0.0 : initiatives à tag, jalons, OTD confidentiel (2026-12-08)
+
+Décision complète : [ADR 0026](docs/adr/0026-initiative-tag-jalon-et-otd-confidentiel.md),
+qui remplace l'ADR 0015. Plan et reprise des données :
+[docs/41](docs/41-refonte-initiatives-jalons-otd.md).
+
+- **Initiative** : un sujet de l'année d'une tribe, transverse aux squads, nommé par
+  un `tag` court (40 caractères au plus, unique dans la tribe et l'année sans tenir
+  compte de la casse ni des accents), avec un titre et une description. Obligatoire
+  sur chaque jalon. Créée à la volée par toute personne qui fait le reporting d'une
+  squad ; le tribe leader renomme, fusionne, reconduit sur N+1 (avec, au choix, les
+  jalons non terminés copiés au T1) et supprime les initiatives vides. La squad, le
+  porteur et l'échéance de l'initiative disparaissent.
+- **Jalon** : une squad, des dépendances, une initiative de la même tribe et de la
+  même année, un trimestre obligatoire et un mois facultatif dans ce trimestre. Le
+  thème disparaît : la roadmap et la frise font un couloir par tag.
+- **OTD** : l'engagement du management sur la date d'un seul jalon, posé par le
+  tribe leader ou l'admin, à risque dès que la fin prévue du jalon dépasse la date
+  engagée. Plus de plafond mensuel, plus de portée squad, plus d'OTD sur plusieurs
+  jalons, plus de report automatique au 1er janvier.
+- **OTD confidentiel** : il compte dans le bonus du squad leader, donc il n'apparaît
+  que dans le menu OTD et son export. Le squad leader et ses co-leaders voient ceux
+  de leurs squads et déclarent la livraison, le tribe leader voit sa tribe, l'admin
+  tout ; les autres reçoivent une 404. Aucun rapport, mail, instantané, version,
+  tableau de bord ou bloc du studio ne le transporte.
+- **Reprise** : les OTD d'avant 5.0 sont figés (date non modifiable, livraison
+  toujours déclarable), un OTD qui couvrait plusieurs squads est dupliqué par squad.
+  Les thèmes deviennent des initiatives à vérifier.
+- **Retirés** : objectifs de squad, type de squad, commentaire de trimestre (seule
+  reste la case « non concerné »), interrupteur de module de l'avancement
+  trimestriel, bloc de mail « OTD en retard », blocs du studio liés aux OTD, onglet
+  OTD de l'import Excel.
+- **Rupture d'API**, d'où la version majeure.
+
 ## Refonte v2 (squads + roadmap trimestrielle) - voir REFONTE_SPEC.md
 
 - **Charte graphique maison** : abandon de Tailwind au profit d'un

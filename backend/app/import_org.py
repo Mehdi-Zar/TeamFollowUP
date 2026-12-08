@@ -1,8 +1,8 @@
-"""Import a real organisation (tribe, squads, leaders, initiatives, OTDs) from an
-Excel (or YAML) definition into the database.
+"""Import a real organisation (tribe, squads, leaders, initiatives, platforms) from
+an Excel (or YAML) definition into the database.
 
 Idempotent by natural key: an existing tribe (by name), user (by email), squad
-(by name within the tribe) or initiative/OTD (by title within the tribe+year) is
+(by name within the tribe) or initiative (by tag within the tribe+year) is
 UPDATED rather than duplicated, so it is safe to re-run and can push updates to an
 already-populated environment. Nothing outside the described org is touched.
 
@@ -36,8 +36,8 @@ from .database import SessionLocal
 from .deps import ADMIN, SQUAD, TRIBE
 from . import platforms as plat
 from .memberlink import person_name
-from .models import Platform, Initiative, Otd, Squad, Tribe, User
-from .schemas import OTD_TITLE_MAX
+from .models import Platform, Initiative, Squad, Tribe, User
+from .schemas import INITIATIVE_TAG_MAX
 from .security import hash_password
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -122,7 +122,7 @@ def import_org(db: Session, data: dict) -> dict:
     a summary of what was processed (for the API response / CLI log)."""
     from .generalconfig import reference_year
     year = int(data.get("year") or reference_year(db))
-    created = {"users": 0, "squads": 0, "initiatives": 0, "otds": 0, "platforms": 0}
+    created = {"users": 0, "squads": 0, "initiatives": 0, "platforms": 0}
     # Everything the file asked for that the import could not do as written. A
     # summary that only counts successes reads as a success: an OTD naming a
     # squad that does not exist is imported with no owner, which makes it
@@ -138,13 +138,18 @@ def import_org(db: Session, data: dict) -> dict:
     if not (tribe_def.get("name") or "").strip():
         raise ValueError("La tribe n'a pas de nom : renseignez la colonne "
                          "\"Nom de la tribe\" de l'onglet Tribe.")
-    # Checked before anything is written: an OTD title the screens refuse would
-    # otherwise enter through the file and be impossible to edit afterwards.
-    too_long = [(o.get("title") or "").strip() for o in data.get("otds") or []
-                if len((o.get("title") or "").strip()) > OTD_TITLE_MAX]
+    # Checked before anything is written: a tag the screens refuse would otherwise
+    # enter through the file and be impossible to edit afterwards.
+    too_long = [_tag_of(it) for it in data.get("initiatives") or []
+                if len(_tag_of(it)) > INITIATIVE_TAG_MAX]
     if too_long:
-        raise ValueError(f"Titre d'OTD trop long ({OTD_TITLE_MAX} caracteres maximum) : "
+        raise ValueError(f"Tag d'initiative trop long ({INITIATIVE_TAG_MAX} caracteres maximum) : "
                          + ", ".join(f"« {t} »" for t in too_long) + ".")
+    if data.get("otds"):
+        # An OTD sits on a jalon and is posed by the tribe leader in the OTD menu
+        # (docs/41): a file has no jalon to put it on.
+        warnings.append("L'onglet OTD n'est plus importe : un OTD se pose sur un jalon, "
+                        "dans le menu OTD, par le tribe leader.")
     tribe = db.scalar(select(Tribe).where(Tribe.name == tribe_def["name"]))
     if tribe is None:
         tribe = Tribe(name=tribe_def["name"], description=tribe_def.get("description"), display_order=1)
@@ -156,7 +161,7 @@ def import_org(db: Session, data: dict) -> dict:
     # Declaring the tribe is free; filling it takes its licence (licensing.py).
     from . import licensing
     if licensing.ENFORCED and tribe.id not in licensing.open_tribe_ids(db) \
-            and any(data.get(k) for k in ("squads", "otds", "initiatives")):
+            and any(data.get(k) for k in ("squads", "initiatives")):
         raise ValueError(licensing.closed_message(tribe.name))
     if tribe_def.get("leader"):
         _, c = _get_or_create_user(db, tribe_def["leader"].get("email"),
@@ -173,7 +178,6 @@ def import_org(db: Session, data: dict) -> dict:
             name=sq["name"], tribe_id=tribe.id, description=sq.get("description"),
             leader_user_id=leader.id if leader else None,
             display_order=sq.get("display_order", i),
-            squad_type=sq.get("type", "product"),
             kpis_enabled=bool(sq.get("kpis_enabled", True)),
             budget_enabled=bool(sq.get("budget_enabled", False)),
             products=list(sq.get("products") or []),
@@ -196,13 +200,10 @@ def import_org(db: Session, data: dict) -> dict:
 
         The Squads sheet is where a squad is created or updated, not a condition
         for referring to one. Resolving a reference only against that sheet meant
-        a file carrying an OTD for a squad that already exists in the app
-        imported an OTD attached to nobody: no owner, no milestones, so it
-        matched neither branch of the squad panel's filter and the whole import
-        looked like it had done nothing at all.
+        a file naming a squad that already exists in the app attached the row
+        to nobody, and the whole import looked like it had done nothing at all.
 
-        An unknown name stays tolerated (the row lands at tribe level, which is a
-        valid shape for an initiative) but is logged, because silence is what
+        An unknown name stays tolerated but is logged, because silence is what
         made the case above so hard to read.
         """
         name = (name or "").strip()
@@ -219,70 +220,33 @@ def import_org(db: Session, data: dict) -> dict:
                 warnings.append(msg)
         return sq
 
-    def _warn_duplicate_titles(rows: list, label: str) -> None:
-        """Two rows sharing a title are one row after import, not two.
-
-        A row is identified by tribe + year + title, so the second occurrence
-        updates the first instead of creating anything. The file claims a count
-        the database will never hold, and nothing said so.
-        """
-        seen, dupes = set(), []
-        for r in rows or []:
-            title = (r.get("title") or "").strip()
-            if not title:
-                continue
-            if title in seen and title not in dupes:
-                dupes.append(title)
-            seen.add(title)
-        for title in dupes:
-            warnings.append(f"{label} « {title} » apparait plusieurs fois dans le fichier : "
-                            f"seule la derniere ligne a ete conservee.")
-
-    _warn_duplicate_titles(data.get("initiatives"), "Initiative")
-    _warn_duplicate_titles(data.get("otds"), "OTD")
-
-    # --- Initiatives (tribe-level, optionally assigned to a squad) ---
+    # --- Initiatives (matched by tag within the tribe and the year) ---
+    # Two rows of the same tag are one initiative: the second updates the first.
+    seen: set[str] = set()
     for i, it in enumerate(data.get("initiatives", []) or [], start=1):
-        squad = _referenced_squad(it.get("squad"))
-        fields = dict(
-            tribe_id=tribe.id, year=year, title=it["title"], description=it.get("description"),
-            squad_id=squad.id if squad else None, owner=it.get("owner"),
-            deadline=_to_datetime(it.get("deadline")), display_order=it.get("display_order", i),
-        )
-        init = db.scalar(select(Initiative).where(
-            Initiative.tribe_id == tribe.id, Initiative.year == year, Initiative.title == it["title"]))
+        tag = _tag_of(it)
+        if not tag:
+            continue
+        key = tag.lower()
+        if key in seen:
+            warnings.append(f"Initiative « {tag} » apparait plusieurs fois dans le fichier : "
+                            f"seule la derniere ligne a ete conservee.")
+        seen.add(key)
+        title = (it.get("title") or "").strip() or tag
+        init = next((x for x in db.scalars(select(Initiative).where(
+            Initiative.tribe_id == tribe.id, Initiative.year == year)).all()
+            if x.tag.strip().lower() == key), None)
         if init is None:
-            db.add(Initiative(**fields))
+            db.add(Initiative(tribe_id=tribe.id, year=year, tag=tag, title=title,
+                              description=it.get("description"), display_order=it.get("display_order", i)))
             # Flushed, not just staged: the session does not autoflush, so a
-            # second row with the same title would not see this one and would be
-            # inserted a second time. The import then duplicated exactly what it
-            # promises never to duplicate, inside a single file.
+            # second row with the same tag would not see this one.
             db.flush()
             created["initiatives"] += 1
-            log.info("Initiative created: %s", it["title"])
+            log.info("Initiative created: %s", tag)
         else:
-            for k, v in fields.items():
-                setattr(init, k, v)
-
-    # --- OTDs (On-Time Delivery): the owner is the referenced squad's leader ---
-    for i, o in enumerate(data.get("otds", []) or [], start=1):
-        squad = _referenced_squad(o.get("squad"))
-        fields = dict(
-            tribe_id=tribe.id, year=year, title=o["title"], description=o.get("description"),
-            committed_date=_to_datetime(o.get("committed_date")),
-            owner_user_id=squad.leader_user_id if squad else None,
-            display_order=o.get("display_order", i),
-        )
-        otd = db.scalar(select(Otd).where(
-            Otd.tribe_id == tribe.id, Otd.year == year, Otd.title == o["title"]))
-        if otd is None:
-            db.add(Otd(**fields))
-            db.flush()  # same reason as the initiatives above
-            created["otds"] += 1
-            log.info("OTD created: %s", o["title"])
-        else:
-            for k, v in fields.items():
-                setattr(otd, k, v)
+            init.title, init.description = title, it.get("description")
+            init.display_order = it.get("display_order", i)
 
     # --- Plateformes: le niveau auquel le comite lit, alimente par n squads ---
     for i, p in enumerate(data.get("platforms", []) or [], start=1):
@@ -319,7 +283,6 @@ def import_org(db: Session, data: dict) -> dict:
         "year": year,
         "squads": len(squads_by_name),
         "initiatives": len(data.get("initiatives") or []),
-        "otds": len(data.get("otds") or []),
         "platforms": len(data.get("platforms") or []),
         "created": created,
         "warnings": warnings,
@@ -331,6 +294,11 @@ def import_org(db: Session, data: dict) -> dict:
 # --------------------------------------------------------------------------- #
 # Input reading (Excel or YAML) and Excel template generation
 # --------------------------------------------------------------------------- #
+def _tag_of(it: dict) -> str:
+    """An initiative row's tag: its own, else its title (a 4.x file had no tag)."""
+    return str(it.get("tag") or it.get("title") or "").strip()
+
+
 def _yesno(v) -> bool:
     """Interpret an Excel cell as a boolean (oui/yes/true/1/x/vrai -> True)."""
     return str(v).strip().lower() in ("oui", "yes", "true", "1", "x", "vrai")
@@ -344,10 +312,14 @@ def _split(v) -> list[str]:
 
 
 def _read_xlsx(path: str) -> dict:
-    """Parse the org workbook (sheets Tribe / Squads / Initiatives / OTD /
-    Plateformes) into the
-    same dict shape as the YAML input. Columns are read by POSITION, so the header
-    text may be translated freely as long as the column order matches the template."""
+    """Parse the org workbook (sheets Tribe / Squads / Initiatives / Plateformes)
+    into the same dict shape as the YAML input. Columns are read by POSITION, so
+    the header text may be translated freely as long as the column order matches
+    the template.
+
+    Files made from the 4.x template are still read: their Squads sheet has a
+    "Type" second column, their Initiatives sheet starts with the title (no tag)
+    and their OTD sheet is reported as no longer imported (docs/41)."""
     from openpyxl import load_workbook
 
     wb = load_workbook(path, data_only=True)
@@ -374,22 +346,34 @@ def _read_xlsx(path: str) -> dict:
         "tribe": {"name": r[1], "description": r[2], "leader": {"name": r[3], "email": r[4]}},
         "squads": [], "initiatives": [], "otds": [], "platforms": [],
     }
+    def header(sheet: str) -> list[str]:
+        if sheet not in wb.sheetnames:
+            return []
+        first = next(wb[sheet].iter_rows(min_row=1, max_row=1, values_only=True), ())
+        return [str(c or "").strip().lower() for c in first]
+
+    typed = len(header("Squads")) > 1 and header("Squads")[1].startswith("type")
     for row in rows("Squads"):
-        name, typ, ln, le, products, hardware, kpis, budget = (list(row) + [None] * 8)[:8]
+        row = list(row)
+        if typed:
+            row = row[:1] + row[2:]
+        name, ln, le, products, hardware, kpis, budget = (row + [None] * 7)[:7]
         data["squads"].append({
-            "name": name, "type": (typ or "product"),
+            "name": name,
             "leader": {"name": ln, "email": le},
             "products": _split(products), "hardware": _split(hardware),
             "kpis_enabled": _yesno(kpis) if kpis is not None else True,
             "budget_enabled": _yesno(budget) if budget is not None else False,
         })
+    tagged = bool(header("Initiatives")) and header("Initiatives")[0].startswith("tag")
     for row in rows("Initiatives"):
-        title, squad, owner, deadline, desc = (list(row) + [None] * 5)[:5]
-        data["initiatives"].append({"title": title, "squad": squad, "owner": owner,
-                                    "deadline": deadline, "description": desc})
-    for row in rows("OTD"):
-        title, squad, cdate, desc = (list(row) + [None] * 4)[:4]
-        data["otds"].append({"title": title, "squad": squad, "committed_date": cdate, "description": desc})
+        if tagged:
+            tag, title, desc = (list(row) + [None] * 3)[:3]
+        else:
+            title, _squad, _owner, _deadline, desc = (list(row) + [None] * 5)[:5]
+            tag = None
+        data["initiatives"].append({"tag": tag, "title": title, "description": desc})
+    data["otds"] = [r for r in rows("OTD")]
     for row in rows("Plateformes"):
         name, squads, desc = (list(row) + [None] * 3)[:3]
         data["platforms"].append({"name": name, "squads": _split(squads), "description": desc})
@@ -419,7 +403,7 @@ def read_upload(filename: str, content: bytes) -> dict:
 
 
 def build_template_workbook():
-    """Build the empty-but-illustrated org workbook (5 sheets). Returned as an
+    """Build the empty-but-illustrated org workbook (4 sheets). Returned as an
     openpyxl ``Workbook`` so callers can save it to disk or stream it over HTTP."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -443,17 +427,14 @@ def build_template_workbook():
           ["Annee", "Nom de la tribe", "Description", "Tribe leader (nom)", "Tribe leader (email)"],
           [[2026, "Cloud Platform", "Socle cloud souverain", "Nadia Khaldi", "nadia@exemple.com"]])
     build(wb.create_sheet(), "Squads",
-          ["Nom", "Type (product/transverse)", "Squad leader (nom)", "Squad leader (email)",
+          ["Nom", "Squad leader (nom)", "Squad leader (email)",
            "Produits (separes par virgule)", "Materiel (separes par virgule)", "KPIs (oui/non)", "Budget (oui/non)"],
-          [["Portal", "product", "Leo Martin", "leo@exemple.com", "Portal self-service", "", "oui", "non"],
-           ["GCP / Sovereign", "product", "Sara Dubois", "sara@exemple.com", "", "", "oui", "non"],
-           ["Run & Operation", "transverse", "Paul Lemoine", "paul@exemple.com", "", "", "non", "non"]])
+          [["Portal", "Leo Martin", "leo@exemple.com", "Portal self-service", "", "oui", "non"],
+           ["GCP / Sovereign", "Sara Dubois", "sara@exemple.com", "", "", "oui", "non"],
+           ["Run & Operation", "Paul Lemoine", "paul@exemple.com", "", "", "non", "non"]])
     build(wb.create_sheet(), "Initiatives",
-          ["Titre", "Squad concernee", "Porteur", "Echeance (AAAA-MM-JJ)", "Description"],
-          [["Souverainete cloud & FinOps", "Portal", "Nadia Khaldi", "2026-12-31", "Reduire le cout du socle cloud."]])
-    build(wb.create_sheet(), "OTD",
-          ["Titre", "Squad concernee (engagement pris sur son leader)", "Date d'engagement (AAAA-MM-JJ)", "Description"],
-          [["Data lake GCP en production", "GCP / Sovereign", "2026-09-30", "Mise en production du data lake."]])
+          ["Tag (40 caracteres max)", "Titre", "Description"],
+          [["FinOps", "Souverainete cloud et FinOps", "Reduire le cout du socle cloud."]])
     build(wb.create_sheet(), "Plateformes",
           ["Nom", "Squads contributrices (separees par virgule)", "Description"],
           [["Socle GCP", "GCP / Sovereign, Run & Operation", "Une plateforme alimentee par plusieurs squads."],

@@ -15,7 +15,7 @@ The ``Literal`` aliases below centralise the small enumerations shared across
 schemas so allowed values stay consistent between input and output.
 """
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,11 +30,7 @@ ReleaseStage = Literal["EA", "GA", "NP", "OT"]
 QuarterHealth = Literal["on_track", "at_risk", "blocked"]
 Trend = Literal["on_target", "under_pressure", "missed"]
 Quarter = Literal[1, 2, 3, 4]
-# La portee d un engagement: fixe par le management, ou pris par la squad.
-OtdScope = Literal["management", "squad"]
-# Open-ended: "product" (roadmap) and "transverse" (initiatives/OTD) ship today, but
-# any custom type key is accepted so new squad types can be added without a schema change.
-SquadType = str
+Month = Annotated[int, Field(ge=1, le=12)]
 OtdStatus = Literal["on_track", "at_risk", "late", "delivered", "delivered_late",
                     "not_delivered", "cancelled", "unscoped"]
 # What can be declared by hand for an OTD whose story happened before the tool.
@@ -184,12 +180,14 @@ class DependencyOut(DependencyIn):
 
 
 class RoadmapItemCreate(BaseModel):
-    """Fields to create a roadmap milestone; theme and release_stage are mandatory here."""
+    """Fields to create a jalon. Its initiative is mandatory (same tribe and year);
+    the month is optional and must fall inside the quarter (docs/41)."""
     squad_id: int
     year: int
     quarter: Quarter
+    month: Optional[Month] = None
     title: str = Field(min_length=1)
-    theme: str = Field(min_length=1, max_length=120)  # mandatory, reusable grouping
+    initiative_id: int
     release_stage: ReleaseStage = "EA"  # mandatory EA/GA stage
     release_stage_other: Optional[str] = Field(default=None, max_length=80)
     description: Optional[str] = None
@@ -203,24 +201,15 @@ class RoadmapItemCreate(BaseModel):
     owner: Optional[str] = None
     status: RoadmapStatus = "on_track"
     display_order: int = 0
-    # The OTD this milestone delivers, management and squad, picked on the milestone
-    # itself (see RoadmapItemUpdate).
-    otd_id: Optional[int] = None
-    squad_otd_id: Optional[int] = None
     # Every dependency; when given it replaces the single dependency_* fields.
     dependency_list: Optional[list[DependencyIn]] = None
 
 
 class RoadmapItemUpdate(BaseModel):
-    """Partial edit of a roadmap milestone.
-
-    ``otd_id`` (engagement management) et ``squad_otd_id`` (engagement de la
-    squad) se choisissent aussi depuis le jalon. Ce n'est pas un second lien: le
-    jalon et l'ecran de l'OTD ecrivent la meme colonne, donc ils ne peuvent pas se
-    contredire, ils montrent la meme chose de deux cotes. ``initiative_id``, lui,
-    reste pose du seul cote de l'initiative."""
+    """Partial edit of a jalon. ``month`` set to null clears it; changing the year
+    needs an initiative of that year (``initiative_id``)."""
     title: Optional[str] = None
-    theme: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    initiative_id: Optional[int] = None
     release_stage: Optional[ReleaseStage] = None
     release_stage_other: Optional[str] = Field(default=None, max_length=80)
     description: Optional[str] = None
@@ -234,21 +223,24 @@ class RoadmapItemUpdate(BaseModel):
     owner: Optional[str] = None
     year: Optional[int] = None
     quarter: Optional[Quarter] = None
+    month: Optional[Month] = None
     status: Optional[RoadmapStatus] = None
     display_order: Optional[int] = None
-    otd_id: Optional[int] = None
-    squad_otd_id: Optional[int] = None
     dependency_list: Optional[list[DependencyIn]] = None
 
 
 class RoadmapItemOut(ORMModel):
-    """Roadmap milestone as returned; includes resolved dependency/OTD display labels."""
+    """A jalon as returned, with its initiative's tag and title. Never anything
+    about an OTD: the OTD is confidential and only its own menu shows it."""
     id: int
     squad_id: int
     year: int
     quarter: int
+    month: Optional[int] = None
     title: str
-    theme: Optional[str] = None
+    initiative_id: int
+    initiative_tag: Optional[str] = None
+    initiative_title: Optional[str] = None
     release_stage: ReleaseStage
     release_stage_other: Optional[str] = Field(default=None, max_length=80)
     description: Optional[str] = None
@@ -264,145 +256,99 @@ class RoadmapItemOut(ORMModel):
     owner: Optional[str] = None
     status: RoadmapStatus
     display_order: int
-    initiative_id: Optional[int] = None  # set from the initiative side (tribe/admin)
-    otd_id: Optional[int] = None  # the management commitment it delivers
-    otd_label: Optional[str] = None  # resolved OTD title
-    squad_otd_id: Optional[int] = None  # the squad's own commitment it delivers
-    squad_otd_label: Optional[str] = None
 
 
 # ---------- Initiative (tribe-level) & OTD ----------
+INITIATIVE_TAG_MAX = 40
+
+
 class InitiativeCreate(BaseModel):
-    """Fields to create a tribe-level strategic initiative."""
+    """Fields to create an initiative: the subject of the year, across squads."""
     tribe_id: int
     year: int
+    tag: str = Field(min_length=1, max_length=INITIATIVE_TAG_MAX)
     title: str = Field(min_length=1, max_length=300)
-    squad_id: Optional[int] = None
-    owner: Optional[str] = None
-    deadline: Optional[datetime] = None
     description: Optional[str] = None
     display_order: int = 0
-    is_active: bool = True
 
 
 class InitiativeUpdate(BaseModel):
-    """Partial edit of an initiative."""
+    """Partial edit of an initiative (tribe leader). Saving it marks it reviewed."""
+    tag: Optional[str] = Field(default=None, min_length=1, max_length=INITIATIVE_TAG_MAX)
     title: Optional[str] = Field(default=None, min_length=1, max_length=300)
-    squad_id: Optional[int] = None
-    owner: Optional[str] = None
-    deadline: Optional[datetime] = None
     description: Optional[str] = None
-    year: Optional[int] = None
     display_order: Optional[int] = None
     is_active: Optional[bool] = None
 
 
+class InitiativeJalonOut(BaseModel):
+    """A jalon as listed under its initiative."""
+    id: int
+    title: str
+    squad_id: int
+    squad_name: str
+    year: int
+    quarter: int
+    month: Optional[int] = None
+    status: RoadmapStatus
+    release_stage: ReleaseStage
+
+
 class InitiativeOut(ORMModel):
-    """Initiative as returned, with the assigned squad's name resolved for display."""
+    """An initiative as returned, with its jalons and the squads they belong to."""
     id: int
     tribe_id: int
     year: int
+    tag: str
     title: str
-    squad_id: Optional[int] = None
-    squad_name: Optional[str] = None
-    owner: Optional[str] = None
-    deadline: Optional[datetime] = None
     description: Optional[str] = None
     display_order: int
     is_active: bool
+    needs_review: bool = False
+    carried_from_id: Optional[int] = None
+    carried_to_id: Optional[int] = None
+    jalon_count: int = 0
+    progress: int = 0
+    squads: list[str] = []
+    jalons: list[InitiativeJalonOut] = []
 
 
-# Un engagement se lit d'un coup d'oeil dans la frise, les slides et les
-# listes : au-dela, le titre est coupe ou repousse la mise en page.
-OTD_TITLE_MAX = 30
+class InitiativeMerge(BaseModel):
+    """Merge an initiative into another of the same tribe and year: its jalons move."""
+    into_id: int
+
+
+class InitiativeCarry(BaseModel):
+    """Carry an initiative over to the next year. With ``copy_open_jalons``, every
+    jalon not done is copied into Q1 of the next year (the original stays where it
+    was, with its status: the year it belonged to keeps its story)."""
+    copy_open_jalons: bool = False
 
 
 class OtdCreate(BaseModel):
-    """Fields to create an OTD.
-
-    ``scope`` decides who owns it: ``management`` is fixed by the tribe leader,
-    ``squad`` is taken by a squad leader on a squad they lead, and then
-    ``squad_id`` is required.
-    """
-    tribe_id: int
-    year: int
-    title: str = Field(min_length=1, max_length=OTD_TITLE_MAX)
+    """The tribe leader commits on the date of one jalon (docs/41)."""
+    roadmap_item_id: int
+    committed_date: datetime
     description: Optional[str] = None
-    committed_date: Optional[datetime] = None
-    owner_user_id: Optional[int] = None  # the squad leader this OTD is assigned to
-    display_order: int = 0
-    scope: OtdScope = "management"
-    squad_id: Optional[int] = None
-    declared_status: Optional[OtdDeclared] = None
-    declared_on: Optional[datetime] = None
-    declared_note: Optional[str] = None
+    budget_ref: Optional[str] = Field(default=None, max_length=100)
 
 
 class OtdUpdate(BaseModel):
-    """Partial edit of an OTD.
-
-    ``scope`` is absent on purpose: it is fixed at creation. A squad leader able
-    to turn their own commitment into a management one would be granting
-    themselves write access to an object that is not theirs.
-    """
-    title: Optional[str] = Field(default=None, min_length=1, max_length=OTD_TITLE_MAX)
-    description: Optional[str] = None
+    """Partial edit of an OTD (tribe leader). Moving the date keeps the first one."""
     committed_date: Optional[datetime] = None
-    owner_user_id: Optional[int] = None
-    year: Optional[int] = None
-    display_order: Optional[int] = None
-    # A status declared by hand; null goes back to the computed one.
-    declared_status: Optional[OtdDeclared] = None
-    declared_on: Optional[datetime] = None
-    declared_note: Optional[str] = None
+    description: Optional[str] = None
+    budget_ref: Optional[str] = Field(default=None, max_length=100)
     # true cancels the OTD (a reason is required), false restores it.
     cancelled: Optional[bool] = None
     cancel_reason: Optional[str] = None
 
 
-class OtdOut(ORMModel):
-    """OTD as returned by the API."""
-    id: int
-    tribe_id: int
-    year: int
-    title: str
-    description: Optional[str] = None
-    committed_date: Optional[datetime] = None
-    owner_user_id: Optional[int] = None
-    display_order: int
-    scope: OtdScope = "management"
-    squad_id: Optional[int] = None
-    initial_committed_date: Optional[datetime] = None
-    declared_status: Optional[str] = None
-    declared_on: Optional[datetime] = None
-    declared_note: Optional[str] = None
-    cancelled_at: Optional[datetime] = None
-    cancel_reason: Optional[str] = None
-    carried_from_id: Optional[int] = None
-
-
-class InitiativeMembers(BaseModel):
-    """Les jalons qui servent une initiative (remplace l'ensemble courant)."""
-    jalon_ids: list[int] = []
-
-
-class OtdMembers(BaseModel):
-    """Set of milestone ids that make up an OTD.
-
-    With ``squad_id``, only that squad's part of the set is replaced: the
-    milestones of other squads stay as they are. This is how the reporting
-    people of a squad choose which of its milestones keep a management OTD,
-    without touching the other squads' share."""
-    jalon_ids: list[int] = []
-    squad_id: Optional[int] = None
-
-
 class OtdDelivery(BaseModel):
-    """The delivery of an OTD, declared by whoever does the squad's reporting.
+    """The delivery of an OTD, declared by the squad's leadership or the tribe leader.
 
     ``delivered_on`` set: delivered that day, on time or late depending on the
     committed date. ``not_delivered`` true: not delivered (the date is then
-    ignored). Neither: back to the status computed from the milestones."""
+    ignored). Neither: back to the computed (or frozen) status."""
     delivered_on: Optional[datetime] = None
     not_delivered: bool = False
     note: Optional[str] = Field(default=None, max_length=2000)
@@ -422,34 +368,21 @@ class DependentItemOut(BaseModel):
 
 # ---------- Quarter progress ----------
 class QuarterProgressIn(BaseModel):
-    """Upsert the COMMENT that explains one quarter of a squad's year.
+    """Say that a quarter does not concern the squad (it started later in the year).
 
-    The percentage is not typed in any more: it is derived from the quarter's
-    milestones (``status.year_progress``, "the share of that quarter's jalons that
-    are done") and that derived value is what every screen shows. Accepting a
-    hand-entered number here stored something nobody read back, which is exactly
-    the kind of figure that drifts from reality without anybody noticing.
-
-    ``progress_pct`` stays accepted for an API caller that still sends it, and is
-    otherwise filled with the derived value so what is stored matches what is
-    shown.
-    """
+    The percentage is derived from the jalons and never typed; the quarter comment
+    is gone (docs/41). Refused on a quarter that has jalons."""
     year: int
     quarter: Quarter
-    progress_pct: Optional[int] = Field(default=None, ge=0, le=100)
-    comment: Optional[str] = None
-    # None leaves it as it is; True is refused on a quarter that has jalons.
-    not_applicable: Optional[bool] = None
+    not_applicable: bool
 
 
 class QuarterProgressOut(ORMModel):
-    """A squad's quarterly progress entry as returned."""
+    """A squad's quarter flag as returned."""
     id: int
     squad_id: int
     year: int
     quarter: int
-    progress_pct: int
-    comment: Optional[str] = None
     not_applicable: bool = False
 
 
@@ -590,7 +523,6 @@ class SquadCreate(BaseModel):
     leader_user_id: Optional[int] = None
     display_order: int = 0
     kpis_enabled: bool = True
-    squad_type: SquadType = "product"
     products: list[str] = []
     hardware: list[str] = []
 
@@ -610,7 +542,6 @@ class SquadUpdate(BaseModel):
     contributor_user_ids: Optional[list[int]] = None
     budget_enabled: Optional[bool] = None
     tribe_id: Optional[int] = None
-    squad_type: Optional[SquadType] = None
     products: Optional[list[str]] = None
     hardware: Optional[list[str]] = None
 
@@ -649,7 +580,6 @@ class SquadOut(ORMModel):
     co_leader_user_ids: list[int] = []
     # Who fills in the reporting beside the leadership.
     contributor_user_ids: list[int] = []
-    squad_type: SquadType = "product"
     products: list[str] = []
     hardware: list[str] = []
 
@@ -732,10 +662,8 @@ class SquadDetail(SquadOut):
     annual_progress: int
     freshness: dict
     counts: dict
-    # Combien d'engagements la squad a pris pour l'annee. La page de saisie le dit
-    # dans sa liste de controle, au meme titre que les jalons ou les KPI: ce qui
-    # n'est pas rappele avant d'envoyer est ce qu'on oublie de remplir.
-    otd_count: int = 0
+    # {"1": {"progress_pct": derived, "not_applicable": bool}, ...}. No OTD here:
+    # the OTD is confidential and only its own menu shows it (docs/41).
     quarter_progress: dict
     roadmap_items: list[RoadmapItemOut]
     kpis: list[KpiOut]

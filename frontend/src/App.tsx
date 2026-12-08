@@ -40,6 +40,7 @@ const AccessRequestsPage = lazy(() => import("./pages/AccessRequestsPage"));
 const StudioPage = lazy(() => import("./pages/StudioPage"));
 const SteercoPage = lazy(() => import("./pages/SteercoPage"));
 const CsPage = lazy(() => import("./pages/CsPage"));
+const OtdPage = lazy(() => import("./pages/OtdPage"));
 import { PageChromeProvider } from "./components/pageChrome";
 
 /**
@@ -181,6 +182,8 @@ export default function App() {
         <Route path="/saisie" element={<Section module="reporting" cap="reporting"><EntryPage /></Section>} />
         <Route path="/organigramme" element={<Section module="org" cap="org"><OrgPage /></Section>} />
 
+        {/* OTD (docs/41): confidential, the API answers only to whom may see it. */}
+        <Route path="/otd" element={<OtdPage />} />
         <Route path="/mes-squads" element={<Section cap="mysquads"><MySquadsPage /></Section>} />
         <Route path="/exports" element={<StudioGuard><StudioPage /></StudioGuard>} />
         <Route path="/steerco" element={<SteercoGuard><SteercoPage /></SteercoGuard>} />

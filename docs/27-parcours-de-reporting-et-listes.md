@@ -1,10 +1,13 @@
 # 27 - Le parcours de reporting, et les trois listes du tableau de bord
 
-> **Mise a jour ([31](31-coherence-saisie-et-reporting.md)).** Les objectifs de squad sont
-> retires : l'OTD est le seul engagement. Celui du management se regle dans Mes squads, a
-> l'etape OTD. Quiconque dirige une squad (meme un tribe leader) en fait le reporting, avec
-> ses co-leaders et ses contributeurs. Les passages ci-dessous qui parlent d'objectifs
-> annuels, de l'etape Options ou du chiffre « objectifs rouges » decrivent l'etat d'avant.
+> **Mise a jour 5.0.0 ([41](41-refonte-initiatives-jalons-otd.md), ADR 0026).** La saisie
+> n'a plus d'etape OTD ni d'etape Avancement : l'OTD est confidentiel et vit dans son propre
+> menu, le commentaire de trimestre est retire. Chaque jalon choisit son initiative (ou la
+> cree a la volee) dans sa fenetre, avec un mois facultatif. Le theme d'un jalon et les
+> objectifs de squad n'existent plus. Quiconque dirige une squad (meme un tribe leader) en
+> fait le reporting, avec ses co-leaders et ses contributeurs. Les passages ci-dessous qui
+> parlent d'objectifs annuels, de portee squad ou d'etape OTD decrivent l'etat d'avant et
+> sont gardes pour l'historique des decisions.
 
 ## 1. Le reporting devient ce qu'il est : un parcours
 
@@ -65,7 +68,13 @@ Ils ne sont pas perdus, ils sont rendus a l'ecran ou l'on peut agir : « Mes
 squads » pour les ecrire, la page de la squad pour les lire, ou le squad leader
 les voit deja avec le reste de ce qui decrit son equipe.
 
-### Et l'etape des engagements est revenue, parce qu'il y a desormais a y faire
+### Et l'etape des engagements est revenue, puis repartie (5.0.0)
+
+*Historique (3.0.0 a 4.x). En 5.0.0, l'etape OTD a quitte la saisie : l'OTD porte
+sur un seul jalon, il est pose par le tribe leader et il est confidentiel, donc il
+ne se lit que dans le menu OTD ([36](36-statut-des-otd.md)). Il n'y a plus de
+portee squad, plus de rattachement d'un jalon a un OTD depuis la saisie, et plus
+de ligne « engagement pris par la squad » dans la liste de controle.*
 
 La regle n'a pas change, c'est l'objet qui a change. Quand l'etape est partie,
 un engagement se fixait uniquement par le tribe leader : son lecteur n'y pouvait
@@ -128,9 +137,9 @@ dont le steerco est actif. Le drapeau qui porte cette reponse existait deja
 steerco est coupe : il compte desormais celles ou il y a reellement quelque chose
 a saisir.
 
-**Ce qui reste** est ce que le squad leader ecrit lui-meme : les jalons, ses KPI
-s'il en a, le commentaire de chaque trimestre, les messages cles, le moral, puis
-l'envoi. Une etape en moins n'est pas une information en moins : c'est un ecran de
+**Ce qui reste** est ce que le squad leader ecrit lui-meme : les jalons (avec, pour
+un trimestre sans jalon, la case « non concerne »), ses KPI s'il en a, les
+messages cles, le moral, le budget quand il est suivi, puis l'envoi. Une etape en moins n'est pas une information en moins : c'est un ecran de
 moins a traverser pour trouver celui qui attend quelque chose de vous.
 
 ### Deux regles qui n'en etaient pas
@@ -147,10 +156,31 @@ contredit sans que rien ne bronche. Elle a disparu, et la regle est desormais
 verifiee la ou elle decide (`backend/tests/test_personas.py`).
 
 **Le champ « Objectif » du formulaire d'un jalon** posait `objective_id`, que plus
-rien ne lit depuis qu'un jalon designe son initiative directement : la relation
-`Objective.jalons` n'est lue nulle part cote serveur, et le statut d'un objectif se
-deduit de l'avancement de la squad, pas de ses jalons. Un champ de plus a remplir
-qui ne changeait aucun document.
+rien ne lisait depuis qu'un jalon designe son initiative directement. Il a disparu,
+et la table des objectifs avec lui en 5.0.0.
+
+### La fenetre d'un jalon (5.0.0)
+
+- **L'initiative est obligatoire.** La liste propose les initiatives de la tribe
+  pour l'annee du jalon, sous la forme « TAG : titre ». Sa derniere entree ouvre un
+  petit formulaire (tag, titre, description) : l'initiative est creee sur place
+  et choisie. Toute personne qui fait le reporting d'une squad de la tribe peut le
+  faire. Un tag deja pris dans la tribe et l'annee (sans tenir compte de la casse
+  ni des accents) est refuse, et le formulaire le dit. Le titre et l'initiative
+  sont requis pour enregistrer.
+- **Le trimestre est obligatoire, le mois facultatif.** Le mois se choisit parmi
+  les trois du trimestre ; le serveur refuse un mois hors du trimestre (422), et
+  un jalon deplace dans un autre trimestre perd son mois.
+- **Un jalon change d'annee** seulement vers une initiative de cette annee : la
+  copie reconduite du meme tag est reprise quand elle existe, sinon la fenetre
+  demande un choix.
+- **Pas de theme, pas d'OTD.** Le theme libre a ete remplace par le tag de
+  l'initiative. Un jalon qui porte un OTD ne se supprime pas (409) : le tribe
+  leader retire d'abord l'OTD dans le menu OTD. La saisie ne dit pas lequel, ni
+  qu'il en porte un, au-dela de ce refus.
+- **La liste des jalons** se filtre et se trie par initiative, et chaque ligne
+  montre le tag de son initiative (son titre au survol) et le mois quand il est
+  connu.
 
 ### Le bandeau : quel reporting, pour qui
 
@@ -190,9 +220,8 @@ se verifie pas.
 Partout ou l'on designe une squad, une tribe ou une personne, le champ est une liste
 deroulante de ce qui existe, terminee par « Autre (saisie libre) » quand le champ admet
 un texte (composant `PickOrType`). La dependance d'un jalon n'oblige plus a choisir
-d'abord un type : squads et tribes sont dans la meme liste. Sont concernes le porteur et
-le theme d'un jalon, sa dependance, le porteur d'une initiative, la case et la personne
-d'une case de l'organigramme, le destinataire d'un export par mail. Les participants d'un
+d'abord un type : squads et tribes sont dans la meme liste. Sont concernes le porteur
+d'un jalon, sa dependance, la case et la personne d'une case de l'organigramme, le destinataire d'un export par mail. Les participants d'un
 comite et les destinataires des rapports gardent leur saisie libre, avec une liste pour
 ajouter une personne existante. Les personnes proposees viennent de `GET
 /api/tribes/people` : toutes celles de l'application pour nommer quelqu'un (porteur,
@@ -225,7 +254,9 @@ texte ne pourrait rien y rattacher.
   Q3, par exemple) : il s'affiche N/A a l'ecran et « non concerne » dans les
   exports. Le calcul annuel ignorait deja les trimestres sans jalon, il ne change
   pas. La case n'existe pas sur un trimestre qui a des jalons (l'API refuse avec
-  un 409), et elle ne depend pas du module de commentaire des trimestres.
+  un 409). Depuis la 5.0.0, c'est tout ce qui reste de l'ancienne etape
+  Avancement : elle est a l'etape Jalons, et le commentaire de trimestre n'existe
+  plus.
 - **Jalon hors produit.** Aux phases EA et GA s'ajoutent « Hors produit » (comite
   securite, audit) et « Autre », a nommer. Ni l'une ni l'autre ne fait de tag,
   a l'ecran comme dans les exports.
@@ -247,7 +278,7 @@ visite a l'autre, par ecran, dans le navigateur de celui qui regarde.
 |---|---|---|
 | Apercu | risque, avancement, nom, fraicheur | cartes |
 | Steerco | nom, etat, mise a jour | cartes |
-| Initiatives | intitule, owner, squad, echeance | liste (une initiative se lit en colonnes) |
+| Initiatives | tag, nombre de jalons, avancement | liste (une initiative se lit en colonnes) |
 | Roadmap | tribe, nom, avancement | la matrice, qui est deja une vue |
 
 La roadmap ajoute ce qui lui manquait le plus : **le choix des squads affichees**.

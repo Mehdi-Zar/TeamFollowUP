@@ -22,7 +22,6 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from .. import pptxtpl
-from .. import status as st
 from ..database import get_db
 from ..generalconfig import reference_year
 from ..deps import (
@@ -172,14 +171,30 @@ def _name_leader(db: Session, user: User, squad: Squad, leader_id: int) -> None:
 
 
 def _leave_tribe(db: Session, squad: Squad, new_tribe: int) -> None:
-    """What a move to another tribe does to what hung on the old one."""
+    """What a move to another tribe does to what hung on the old one.
+
+    Its jalons belonged to initiatives of the old tribe: each one joins the
+    initiative of the same tag in the new tribe and year, created when there is
+    none (docs/41). Its OTDs follow the squad."""
     from ..models import Initiative, Otd
+    from .initiatives import norm_tag
     db.execute(update(OrgNode).where(OrgNode.squad_id == squad.id).values(squad_id=None))
-    db.execute(update(Initiative).where(Initiative.squad_id == squad.id,
-                                        Initiative.tribe_id != new_tribe).values(squad_id=None))
-    db.execute(update(Otd).where(Otd.squad_id == squad.id, Otd.scope == "management",
-                                 Otd.tribe_id != new_tribe).values(squad_id=None))
-    db.execute(update(Otd).where(Otd.squad_id == squad.id, Otd.scope == "squad").values(tribe_id=new_tribe))
+    targets: dict[tuple[int, str], Initiative] = {}
+    for item in db.scalars(select(RoadmapItem).where(RoadmapItem.squad_id == squad.id)).all():
+        old = item.initiative
+        key = (item.year, norm_tag(old.tag))
+        if key not in targets:
+            found = next((i for i in db.scalars(select(Initiative).where(
+                Initiative.tribe_id == new_tribe, Initiative.year == item.year)).all()
+                if norm_tag(i.tag) == key[1]), None)
+            if found is None:
+                found = Initiative(tribe_id=new_tribe, year=item.year, tag=old.tag, title=old.title,
+                                   description=old.description, needs_review=True)
+                db.add(found)
+                db.flush()
+            targets[key] = found
+        item.initiative_id = targets[key].id
+    db.execute(update(Otd).where(Otd.squad_id == squad.id).values(tribe_id=new_tribe))
     squad.co_leaders = [u for u in squad.co_leaders if u.tribe_id in (None, new_tribe)]
     squad.contributors = [u for u in squad.contributors if u.tribe_id in (None, new_tribe)]
 
@@ -435,10 +450,6 @@ def delete_squad(squad_id: int, db: Session = Depends(get_db), user: User = Depe
     for dep in db.scalars(select(RoadmapDependency).where(RoadmapDependency.squad_id == squad_id)).all():
         dep.kind, dep.text, dep.squad_id = "text", squad.name, None
     db.execute(delete(ReportSubscription).where(ReportSubscription.squad_id == squad_id))
-    # A management commitment set on this squad belongs to the tribe: it loses its
-    # squad, it does not go with it (the squad's own commitments do).
-    from ..models import Otd
-    db.execute(update(Otd).where(Otd.squad_id == squad_id, Otd.scope == "management").values(squad_id=None))
     # Members report to one another and the cascade deletes them in no set order.
     db.execute(update(Member).where(Member.squad_id == squad_id).values(manager_id=None))
     db.flush()  # write the detachments before the delete, whatever the unit-of-work order
@@ -485,28 +496,16 @@ def set_mood(squad_id: int, payload: MoodIn, db: Session = Depends(get_db),
 @router.put("/{squad_id}/quarter-progress", response_model=QuarterProgressOut)
 def set_quarter_progress(squad_id: int, payload: QuarterProgressIn, db: Session = Depends(get_db),
                          user: User = Depends(get_current_user)):
-    """PUT /api/squads/{squad_id}/quarter-progress: record a quarter's comment.
+    """PUT /api/squads/{squad_id}/quarter-progress: say a quarter does not concern
+    the squad (shown as N/A, not 0 %), or that it does again.
 
-    The percentage is derived from the quarter's milestones and is what the screens
-    display; it is stored here so the row matches what was shown, and only an
-    explicit ``progress_pct`` from an API caller overrides it.
-
-    ``not_applicable`` marks a quarter the squad is not concerned by (shown as
-    N/A, not 0 %); 409 on a quarter that has jalons.
-
-    Squad-leader reporting: requires ``assert_can_edit_squad``. Audited, then
-    emits ``notify_change(..., "progress", ...)``."""
+    The percentage is derived from the jalons and never typed; the quarter comment
+    is gone (docs/41). 409 on a quarter that has jalons. Whoever reports for the
+    squad. Audited."""
     squad = db.get(Squad, squad_id)
     if squad is None:
         raise HTTPException(status_code=404, detail="Squad introuvable")
     assert_can_report(db, user, squad_id)
-    # The comment belongs to the quarter_progress section, which can be switched
-    # off; saying a quarter does not concern the squad is part of the roadmap and
-    # always available.
-    if payload.model_fields_set - {"year", "quarter", "not_applicable"}:
-        from ..modulesconfig import get_modules, is_active
-        if not is_active(get_modules(db), "squad_content", "quarter_progress"):
-            raise HTTPException(status_code=404, detail="Service désactivé")
     row = db.scalar(
         select(QuarterProgress).where(
             QuarterProgress.squad_id == squad_id,
@@ -514,31 +513,21 @@ def set_quarter_progress(squad_id: int, payload: QuarterProgressIn, db: Session 
             QuarterProgress.quarter == payload.quarter,
         )
     )
-    pct = payload.progress_pct
-    if pct is None:
-        pct = st.year_progress(squad, payload.year).get(payload.quarter, 0)
     if payload.not_applicable and any(r.year == payload.year and r.quarter == payload.quarter
                                       for r in squad.roadmap_items):
         # A quarter with jalons concerns the squad: N/A would hide them.
         raise HTTPException(status_code=409, detail="Ce trimestre a des jalons : il ne peut pas être « non concerné »")
     if row is None:
         row = QuarterProgress(squad_id=squad_id, year=payload.year, quarter=payload.quarter,
-                              progress_pct=pct, comment=payload.comment,
-                              not_applicable=bool(payload.not_applicable))
+                              progress_pct=0, not_applicable=payload.not_applicable)
         db.add(row)
     else:
-        row.progress_pct = pct
-        # A call that only flips N/A leaves the comment alone.
-        if "comment" in payload.model_fields_set:
-            row.comment = payload.comment
-        if payload.not_applicable is not None:
-            row.not_applicable = payload.not_applicable
+        row.not_applicable = payload.not_applicable
     record_audit(db, user.id, "quarter_progress.set", entity="squad", entity_id=squad_id,
-                 detail={"year": payload.year, "quarter": payload.quarter, "progress_pct": pct,
+                 detail={"year": payload.year, "quarter": payload.quarter,
                          "not_applicable": row.not_applicable})
     db.commit()
     db.refresh(row)
-    notify_change(squad_id, "progress", user, payload.year)
     return row
 
 

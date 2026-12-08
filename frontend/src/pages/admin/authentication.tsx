@@ -594,7 +594,7 @@ export function ApiAdmin() {
         <div className="small muted">{t("api.guide_curl")}</div>
         <code style={{ display: "block", padding: 10, background: "rgba(127,127,127,.12)",
                        borderRadius: 6, wordBreak: "break-all", fontSize: 12 }}>
-          curl -H "Authorization: Bearer &lt;clé&gt;" {window.location.origin}/api/otds
+          curl -H "Authorization: Bearer &lt;clé&gt;" {window.location.origin}/api/squads
         </code>
       </div>
 

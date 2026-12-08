@@ -253,9 +253,8 @@ def _custom(prs, sec: dict, ctx: Context, deck, values: dict, lang: str) -> None
                     if name == "squad_table":
                         parts["squad_table"](slide, x, y, w, h, params)
                         return
-                    if name in ("attention_list", "tribe_otds"):
-                        parts[name](slide, "attention" if name == "attention_list" else "tribe_otds",
-                                    x, y, w, h)
+                    if name == "attention_list":
+                        parts[name](slide, "attention", x, y, w, h)
                         return
                     if entity is not None and kind == "squad":
                         if name == "squad_header":

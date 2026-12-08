@@ -20,8 +20,8 @@ from .serializers import annual_progress, budget_out, dependency_entries, depend
 
 # Shared with the PPTX renderers; see reportcommon.
 from .reportcommon import (_people_line, _sep, fmt_date, fmt_datetime, fmt_money, MOOD_EMOJI, STAGE_COLOR, _DEP_T, _INIT_T, _MONTHS, _lang,  # noqa: F401
-                           _status_label, _status_rag, group_by_theme, mood_cloud_svg,
-                           mood_label, otd_star_svg, rt, timeline_groups,
+                           _status_label, _status_rag, group_by_initiative, mood_cloud_svg,
+                           mood_label, rt, timeline_groups,
                            version_suffix)
 # Re-exported so `from .report import render_pptx` keeps working; the decks
 # themselves live in reportpptx.
@@ -111,74 +111,6 @@ def _change_text(ch: dict, lang: str = "fr") -> str:
 
 # ----- Data assembly --------------------------------------------------------------
 
-def otd_rows_for_tribes(db: Session, tribe_ids, year: int):
-    """Les engagements OTD de ces tribus pour cette annee, avec leurs jalons.
-
-    Une requete pour tout le monde: les engagements vivent au niveau de la tribu,
-    et un rapport de dix squads en aurait sinon tire dix fois les memes lignes.
-    """
-    from .models import Otd
-    tribe_ids = {t for t in tribe_ids if t is not None}
-    if not tribe_ids:
-        return []
-    return db.scalars(
-        select(Otd).where(Otd.year == year, Otd.tribe_id.in_(tribe_ids))
-        .options(selectinload(Otd.roadmap_items), selectinload(Otd.squad_items),
-                 selectinload(Otd.owner))
-        .order_by(Otd.display_order, Otd.id)).all()
-
-
-def concerns_squad(o, sq) -> bool:
-    """Does a management commitment concern this squad? When it was set on the
-    squad (``squad_id``) or carries one of its milestones. Only an older one with
-    neither falls back on its owner being the squad's leader: a leader of two
-    squads used to see every commitment of one under the other."""
-    if o.squad_id is not None and o.squad_id == sq.id:
-        return True
-    if any(j.squad_id == sq.id for j in o.roadmap_items):
-        return True
-    return (o.squad_id is None and not o.roadmap_items
-            and bool(o.owner_user_id) and o.owner_user_id == sq.leader_user_id)
-
-
-def otds_of_squad(sq, otd_rows, year: int, now: datetime) -> list[dict]:
-    """Les engagements que cette squad porte, des deux portees.
-
-    Un engagement du management concerne la squad s'il lui est assigne ou s'il
-    embarque un de ses jalons; un engagement de squad est le sien par
-    construction. Les deux sortent dans la meme liste, avec leur ``scope``, parce
-    que la frise les montre cote a cote et que c'est la couleur, pas la liste, qui
-    doit dire lequel vient d'ou. Meme regle que la page d'une squad, pour que les
-    deux ne racontent pas deux histoires.
-    """
-    out = []
-    for o in otd_rows:
-        if o.tribe_id != sq.tribe_id:
-            continue
-        if o.scope == "squad":
-            if o.squad_id != sq.id:
-                continue
-        elif not concerns_squad(o, sq):
-            continue
-        d = _aware(o.committed_date)
-        members = o.squad_items if o.scope == "squad" else o.roadmap_items
-        out.append({
-            "id": o.id, "title": o.title, "scope": o.scope,
-            "date": d.date().isoformat() if d else None,
-            # Le rang du mois est ce qui pose l'engagement sur l'axe; une date
-            # d'une autre annee n'a pas de place sur cette frise.
-            "month": (d.month - 1) if d is not None and d.year == year else None,
-            "status": st.otd_status(members, o.committed_date, now, o),
-            "owner": o.owner.display_name if o.owner else None,
-        })
-    # Le management d'abord, la squad ensuite: la frise se lit de l'engagement
-    # subi vers l'engagement choisi, et deux blocs se reperent mieux qu'un melange
-    # ou seule la couleur trierait.
-    out.sort(key=lambda x: (x["scope"] != "management",
-                            x["month"] if x["month"] is not None else 99))
-    return out
-
-
 def build_report_data(db: Session, scope_tribe: int | None, year: int | None = None,
                       since_days: int = 7, now: datetime | None = None,
                       squad_id: int | None = None, lang: str | None = None,
@@ -226,60 +158,49 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
             continue  # caller-chosen subset
         squads.append(s)
 
-    # Initiatives assigned to each squad (shown in that squad's report/dashboard).
-    from .models import Initiative
-    init_by_squad: dict[int, list[dict]] = {}
     sq_ids = [s.id for s in squads]
-    if sq_ids:
-        irows = db.scalars(
-            select(Initiative).where(Initiative.year == year, Initiative.squad_id.in_(sq_ids))
-            .order_by(Initiative.display_order, Initiative.id)).all()
-        for it in irows:
-            init_by_squad.setdefault(it.squad_id, []).append({
-                "id": it.id, "title": it.title, "owner": it.owner,
-                "deadline": it.deadline.date().isoformat() if it.deadline else None})
+    # The jalons' initiatives (docs/41): one lookup for every squad of the report.
+    from .models import Initiative
+    init_ids = {r.initiative_id for s in squads for r in s.roadmap_items if r.year == year}
+    inits = ({i.id: i for i in db.scalars(select(Initiative).where(Initiative.id.in_(init_ids))).all()}
+             if init_ids else {})
 
-    # Les engagements OTD vivent au niveau de la tribu, pas de la squad: on les
-    # charge une fois pour toutes les tribus concernees, puis chaque squad garde
-    # les siens.
-    otd_rows = otd_rows_for_tribes(db, {s.tribe_id for s in squads}, year)
-
-    def _otds_of(sq) -> list[dict]:
-        return otds_of_squad(sq, otd_rows, year, now)
+    def _init_of(r) -> dict:
+        i = inits.get(r.initiative_id)
+        return {"initiative_id": r.initiative_id, "initiative_tag": i.tag if i else None,
+                "initiative_title": i.title if i else None}
 
     by_tribe: dict[int | None, list[dict]] = {}
-    totals = {"squads": 0, "blocked": 0, "at_risk": 0, "otd_late": 0,
-              "stale": 0, "progress_sum": 0}
-    late_ids: set[int] = set()
+    totals = {"squads": 0, "blocked": 0, "at_risk": 0, "stale": 0, "progress_sum": 0}
 
     for s in squads:
         c = st.counts(s, year)
         f = st.freshness(s, threshold, now)
         prog = st.year_progress(s, year)
-        comments = st.quarter_comments(s, year)
         na = st.quarter_na(s, year)
         ann = annual_progress(s, year)
-        # Full per-squad content (OTD + roadmap by quarter + advancement), so the
-        # report/PPTX can show everything, not just the dashboard summary.
+        mine = sorted((r for r in s.roadmap_items if r.year == year),
+                      key=lambda x: (x.quarter, x.month or 0, x.display_order, x.id))
+        # The squad's initiatives are those of its jalons, in their first order.
+        seen_init: dict[int, dict] = {}
+        for r in mine:
+            if r.initiative_id not in seen_init and r.initiative_id in inits:
+                i = inits[r.initiative_id]
+                seen_init[r.initiative_id] = {"id": i.id, "tag": i.tag, "title": i.title}
+        # Full per-squad content (roadmap by quarter + advancement), so the
+        # report/PPTX can show everything, not just the dashboard summary. No OTD:
+        # it is confidential and lives in its own menu (docs/41).
         detail = {
             "year": year,
-            "initiatives": init_by_squad.get(s.id, []),
-            "otds": _otds_of(s),
+            "initiatives": list(seen_init.values()),
             "quarters": [
-                {"q": q, "pct": prog[q], "comment": comments.get(q), "na": q in na,
+                {"q": q, "pct": prog[q], "na": q in na,
                  "items": [
                      {"id": r.id, "title": r.title, "status": r.status, "owner": r.owner,
-                      "stage": stage_tag(r.release_stage), "theme": r.theme,
-                      "objective_id": r.objective_id,
-                      "initiative_id": r.initiative_id,
-                      # Les deux rattachements d'engagement, celui du management et
-                      # celui de la squad: la frise fait une ligne par engagement,
-                      # et un jalon qui sert les deux apparait sous les deux.
-                      "otd_id": r.otd_id,
-                      "squad_otd_id": r.squad_otd_id,
+                      "stage": stage_tag(r.release_stage), "month": r.month,
+                      **_init_of(r),
                       "dependency": dependency_label(r)}
-                     for r in sorted(s.roadmap_items, key=lambda x: (x.display_order, x.id))
-                     if r.year == year and r.quarter == q
+                     for r in mine if r.quarter == q
                  ]}
                 for q in (1, 2, 3, 4)
             ],
@@ -321,9 +242,6 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
             "annual_pct": ann,
             "blocked": c["roadmap_blocked"],
             "at_risk": c["roadmap_at_risk"],
-            # Late commitments (OTD) of the squad: the one number a committee asks
-            # first. Replaces the "red objectives", a notion the app no longer has.
-            "otd_late": sum(1 for o in detail["otds"] if o.get("status") == "late"),
             "age_days": f.get("age_days"),
             "is_stale": bool(f.get("is_stale")),
             "delta": 0,
@@ -337,16 +255,14 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
         totals["squads"] += 1
         totals["blocked"] += row["blocked"]
         totals["at_risk"] += row["at_risk"]
-        # A management OTD served by several squads is late once, not N times.
-        late_ids.update(o["id"] for o in detail["otds"] if o.get("status") == "late")
         totals["stale"] += 1 if row["is_stale"] else 0
         # Only the squads that planned something count in the average.
         if c.get("roadmap_total", 0) > 0:
             totals["progress_sum"] += ann
             totals["planned"] = totals.get("planned", 0) + 1
 
-    # Order squads within a tribe by severity: blocked, then at risk, then late
-    # commitments, then stale reporting, then by name. (The old key sorted on
+    # Order squads within a tribe by severity: blocked, then at risk, then stale
+    # reporting, then by name. (The old key sorted on
     # "delta", always 0, so the at-risk squads came out alphabetically and a cut
     # list could hide them behind green ones.)
     _severity = severity_key
@@ -368,18 +284,6 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
                  if is_attention(r)]
     attention.sort(key=_severity)
 
-    totals["otd_late"] = len(late_ids)
-    # A management commitment that no squad carries (no squad named, no milestone)
-    # appeared in no document at all: the tribe's part lists them.
-    carried = {o["id"] for blk in by_tribe.values() for r in blk for o in (r.get("detail") or {}).get("otds", [])}
-    tribe_otds = []
-    if squad_id is None:
-        for o in otd_rows:
-            if o.scope != "management" or o.id in carried:
-                continue
-            d = _aware(o.committed_date)
-            tribe_otds.append({"id": o.id, "title": o.title, "date": d.date().isoformat() if d else None,
-                               "status": st.otd_status(o.roadmap_items, o.committed_date, now, o)})
     avg = round(totals["progress_sum"] / totals["planned"]) if totals.get("planned") else 0
     if squad_id is not None:
         sq = db.get(Squad, squad_id)
@@ -406,13 +310,11 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
             "squads_total": totals["squads"],
             "blocked": totals["blocked"],
             "at_risk": totals["at_risk"],
-            "otd_late": totals["otd_late"],
             "stale": totals["stale"],
             "avg_progress": avg,
         },
         "tribes": tribe_blocks,
         "attention": attention,
-        "tribe_otds": tribe_otds,
         "leaves_upcoming": leaves_upcoming,
         "leaves_enabled": _leaves_enabled(db),
     }
@@ -509,8 +411,8 @@ def _kpis_html(det: dict, lang: str, e) -> str:
 
 def _squad_detail_parts(r: dict, lang: str, e, *, with_title: bool = True) -> list[str]:
     """One squad's detail block, in the order of the squad page: the annual
-    timeline (quarters, OTD commitments, initiatives and their milestones), then
-    key messages and budget."""
+    timeline (quarters, then the jalons boxed by initiative), then key messages
+    and budget."""
     det = r.get("detail") or {}
     parts: list[str] = ['<div class="sq-detail">']
     if with_title:
@@ -520,9 +422,8 @@ def _squad_detail_parts(r: dict, lang: str, e, *, with_title: bool = True) -> li
             parts.append(f'<div class="muted small">{e(rt(lang, "h_leader"))}{_sep(lang)}{e(r.get("leader") or "-")}'
                          f'{_people_line(r, lang, e)}</div>')
 
-    # La frise: les trimestres, les engagements OTD poses a leur date, puis une
-    # ligne par initiative avec les jalons qui la servent. Un seul bloc la ou il y
-    # en avait trois, parce qu'ils repondaient tous a la meme question.
+    # La frise: les trimestres, puis les jalons ranges par initiative et poses a
+    # leur date.
     parts.append(_timeline_html(det, lang, e, det.get("year") or 0))
 
     parts.append(_kpis_html(det, lang, e))
@@ -789,24 +690,21 @@ def _grid_width(det: dict) -> int:
     """La largeur minimale de la frise, en pixels, selon le trimestre le plus charge.
 
     Les boites d'un trimestre s'empilent au lieu de se partager sa largeur, donc la
-    frise ne s'elargit plus a chaque boite: elle s'elargit quand un engagement de la
-    bande du haut, lui, n'a plus la largeur d'un mois pour son titre. Douze mois a
-    quatre-vingt-dix pixels tiennent n'importe quel titre, et la page reste a une
-    largeur qu'un ecran montre en entier.
+    frise ne s'elargit plus a chaque boite. Douze mois a quatre-vingt-dix pixels
+    et la page reste a une largeur qu'un ecran montre en entier.
     """
     return max(920, 190 + 90 * 12)
 
 
 def _timeline_html(det: dict, lang: str, e, year: int) -> str:
-    """La frise: les trimestres, la bande des mois, les engagements poses sur leur
-    mois, puis les boites de jalons reliees a leur date.
+    """La frise: les trimestres, la bande des mois, puis les boites de jalons (une
+    par initiative et par trimestre) reliees a leur date.
 
     Meme dessin et meme groupement que la slide (``timeline_groups``): deux mises
     en page qui se contrediraient sur la place d'un jalon seraient pires qu'une
     seule imparfaite.
     """
     months = _MONTHS[_lang(lang)]
-    otds = det.get("otds") or []
     quarters = {qd["q"]: qd for qd in det.get("quarters") or []}
     P = [f'<div class="xtl"><div class="between" style="align-items:flex-start">'
          f'<div><h2 style="margin:0">{e(rt(lang, "h_timeline", year=year))}</h2>'
@@ -818,20 +716,19 @@ def _timeline_html(det: dict, lang: str, e, year: int) -> str:
          f'</div></div><div class="xtl-scroll">'
          f'<div class="xtl-grid" style="min-width:{_grid_width(det)}px">']
 
-    # Les trimestres, avec l'avancement calcule de chacun et son commentaire.
+    # Les trimestres, avec l'avancement calcule de chacun.
     P.append('<div class="xtl-row"><div class="xtl-label"></div>')
     for q in (1, 2, 3, 4):
-        qd = quarters.get(q) or {"pct": 0, "comment": None}
+        qd = quarters.get(q) or {"pct": 0}
         pct = max(0, min(100, int(qd.get("pct") or 0)))
         planned = bool(qd.get("items"))
-        cm = f'<div class="xtl-qc">{e(qd["comment"])}</div>' if qd.get("comment") else ""
         # Nothing planned is not "0 % delivered": the annual figure ignores it too.
         # A quarter the squad is not concerned by says so, rather than "nothing planned".
         shown = f"{pct} %" if planned else e(rt(lang, "q_na" if qd.get("na") else "q_nothing"))
         P.append(f'<div style="grid-column:span 3"><div class="xtl-q">'
                  f'<div class="xtl-q-head"><b>Q{q}</b><span>{shown}</span></div>'
                  + (f'<div class="xtl-bar"><span style="width:{pct}%"></span></div>' if planned else "")
-                 + f'{cm}</div></div>')
+                 + '</div></div>')
     P.append('</div>')
 
     # Les mois, qui donnent la resolution de l'axe, juste sous les trimestres.
@@ -839,51 +736,18 @@ def _timeline_html(det: dict, lang: str, e, year: int) -> str:
     P.extend(f'<div class="xtl-m">{e(m)}</div>' for m in months)
     P.append('</div>')
 
-    # Les boites sont calculees avant la bande des engagements: c'est dans cette
-    # bande que descend leur trait, etire sur toute sa hauteur.
-    groups_for_drops = timeline_groups(det)
-
-    # Les engagements: une etoile sur le mois, le titre dessous, dans la largeur
-    # d'une case. Deux engagements du meme mois se suivent l'un sous l'autre.
-    by_month: dict[int, list] = {}
-    for o in otds:
-        if o.get("month") is not None:
-            by_month.setdefault(o["month"], []).append(o)
-    P.append(f'<div class="xtl-row xtl-otds">'
-             f'<div class="xtl-label small strong">{e(rt(lang, "h_otd_section"))}</div>')
-    for month, column in sorted(by_month.items()):
-        P.append(f'<div class="xtl-otd-cell" style="grid-column:{2 + month}">')
-        for o in column:
-            scope = o.get("scope") or "management"
-            P.append(f'<div class="xtl-otd xtl-scope-{scope}"'
-                     f' title="{e(o["title"])}{_sep(lang)}{e(rt(lang, "otd_" + o["status"]))}'
-                     f' ({e(rt(lang, "otd_scope_" + scope))})">'
-                     f'{otd_star_svg(scope, 12)}<span>{e(o["title"])}</span>'
-                     + (f' <span class="pill" style="background:{RAG_COLOR["red"]}">{e(rt(lang, "otd_late"))}</span>'
-                        if o.get("status") == "late" else "")
-                     + '</div>')
+    groups = timeline_groups(det)
+    # Les traits descendent des mois vers les boites.
+    if groups:
+        P.append('<div class="xtl-row xtl-otds"><div class="xtl-label"></div><div class="xtl-cell"></div>')
+        for g in groups:
+            P.append(f'<i class="xtl-drop" aria-hidden="true"'
+                     f' style="grid-column:{2 + g["month"]};grid-row:1"></i>')
         P.append('</div>')
-    if not by_month:
-        P.append('<div class="xtl-cell"></div>')
-    for g in groups_for_drops:
-        P.append(f'<i class="xtl-drop" aria-hidden="true"'
-                 f' style="grid-column:{2 + g["month"]};grid-row:1"></i>')
-    P.append('</div>')
-    # Un engagement sans date n'a pas de place sur l'axe, ce qui n'est pas une
-    # raison de le taire: il est cite sous la bande.
-    undated = [o for o in otds if o.get("month") is None]
-    if undated:
-        names = ", ".join(o["title"] for o in undated)
-        P.append(f'<div class="xtl-row"><div class="xtl-label"></div>'
-                 f'<div class="xtl-none">{e(rt(lang, "tl_no_date"))}{_sep(lang)}{e(names)}</div></div>')
-    if not otds:
-        P.append(f'<div class="xtl-row"><div class="xtl-label"></div>'
-                 f'<div class="xtl-none">{e(rt(lang, "no_otd"))}</div></div>')
 
     # Les traits, puis les boites. Les boites sont rangees dans l'ordre des dates
     # et de largeur egale: un trait relie chacune a son mois sans jamais croiser
-    # son voisin, et aucun ne remonte au-dessus des engagements.
-    groups = groups_for_drops
+    # son voisin.
     if groups:
         # Un trimestre, une cellule: ses boites s'en partagent la largeur et n'en
         # sortent pas. Une boite a cheval sur deux trimestres se lisait sous le
@@ -897,8 +761,7 @@ def _timeline_html(det: dict, lang: str, e, year: int) -> str:
             for g in by_quarter.get(quarter, []):
                 P.append('<div class="xtl-box">')
                 if g["title"]:
-                    cls = f' class="xtl-scope-{g["scope"]}"' if g["scope"] else ""
-                    P.append(f'<div class="xtl-box-title"{cls}>{e(g["title"])}</div>')
+                    P.append(f'<div class="xtl-box-title">{e(g["title"])}</div>')
                 for it in g["items"]:
                     stage = f' <em>{e(it["stage"])}</em>' if it.get("stage") else ""
                     # La dependance est souvent la seule ligne qui explique un
@@ -919,21 +782,18 @@ def _timeline_html(det: dict, lang: str, e, year: int) -> str:
                  f'<div class="xtl-none">{e(rt(lang, "tl_empty"))}</div></div>')
 
     P.append('</div>')
-    P.append('<div class="xtl-legend">' + "".join(
-        f'<span class="xtl-scope-{sc}">{otd_star_svg(sc)}{e(rt(lang, "otd_scope_" + sc))}</span>'
-        for sc in ("management", "squad")) + '</div>')
     P.append('</div></div>')
     return "".join(P)
 
 def severity_key(r: dict):
-    """Order of squads in every document: blocked, then at risk, then late
-    commitments, then stale reporting, then by name."""
-    return (-r["blocked"], -r["at_risk"], -r["otd_late"], not r.get("is_stale"), r["name"].lower())
+    """Order of squads in every document: blocked, then at risk, then stale
+    reporting, then by name."""
+    return (-r["blocked"], -r["at_risk"], not r.get("is_stale"), r["name"].lower())
 
 
 def is_attention(r: dict) -> bool:
     """A squad the documents list under "attention points"."""
-    return r["blocked"] > 0 or r["otd_late"] > 0 or bool(r.get("is_stale"))
+    return r["blocked"] > 0 or bool(r.get("is_stale"))
 
 
 def _leaves_enabled(db: Session) -> bool:
@@ -1005,12 +865,6 @@ def _ms_lbl(status: str, lang: str) -> str:
         if status in ("on_track", "at_risk", "blocked", "done") else status
 
 
-def _otd_lbl(status: str | None, lang: str) -> str:
-    """Localized OTD status label for the changelog (passes unknown values through)."""
-    from .status import OTD_STATUSES
-    return rt(lang, "otd_" + status) if status in OTD_STATUSES else (status or "-")
-
-
 def report_signature(data: dict) -> dict:
     """Compact, diff-friendly snapshot of a report's per-squad state."""
     sig: dict = {}
@@ -1025,9 +879,6 @@ def report_signature(data: dict) -> dict:
                 "is_stale": bool(r.get("is_stale")),
                 "milestones": {it["title"]: it["status"]
                                for q in d.get("quarters", []) for it in q.get("items", [])},
-                # The commitments, by title: what the change mail reports on (the
-                # retired squad objectives used to stand here, labelled "OTD").
-                "otds": {o["title"]: o.get("status") for o in d.get("otds", [])},
                 "budget": {k: b.get(k) for k in ("total", "spent", "forecast", "status")} if b else None,
                 "km": len(d.get("key_messages", [])),
             }
@@ -1066,14 +917,6 @@ def diff_report(prev: dict | None, cur: dict, lang: str) -> dict:
             for title in p["milestones"]:
                 if title not in c["milestones"]:
                     items.append(rt(lang, "chg_ms_removed", title=title))
-            # A signature stored before this change has no "otds": nothing to compare.
-            prev_otds = p.get("otds")
-            for title, stt in (c.get("otds") or {}).items() if prev_otds is not None else ():
-                if title not in prev_otds:
-                    items.append(rt(lang, "chg_obj_new", title=title))
-                elif prev_otds[title] != stt:
-                    items.append(rt(lang, "chg_obj_status", title=title,
-                                    frm=_otd_lbl(prev_otds[title], lang), to=_otd_lbl(stt, lang)))
             if (c.get("budget") or {}) != (p.get("budget") or {}):
                 items.append(rt(lang, "chg_budget"))
             if c.get("km", 0) > p.get("km", 0):
@@ -1202,7 +1045,6 @@ def render_html(data: dict, *, standalone: bool = True, changes: dict | None = N
         (rt(lang, "k_progress"), f'{s["avg_progress"]}%', RAG_COLOR["green"]),
         (rt(lang, "k_blocked"), s["blocked"], RAG_COLOR["red"] if s["blocked"] else "#111827"),
         (rt(lang, "k_atrisk"), s["at_risk"], RAG_COLOR["amber"] if s["at_risk"] else "#111827"),
-        (rt(lang, "k_otd_late"), s["otd_late"], RAG_COLOR["red"] if s["otd_late"] else "#111827"),
         (rt(lang, "k_stale"), s["stale"], RAG_COLOR["amber"] if s["stale"] else "#111827"),
     ]
     parts.append('<div class="cards">')
@@ -1262,16 +1104,7 @@ def render_html(data: dict, *, standalone: bool = True, changes: dict | None = N
             )
         parts.append('</tbody></table>')
 
-    # --- The tribe's commitments no squad carries (no squad named, no milestone).
-    if data.get("tribe_otds"):
-        parts.append(f'<h2>{e(rt(lang, "h_tribe_otds"))}</h2><ul class="attn">')
-        for o in data["tribe_otds"]:
-            when = fmt_date(o["date"], lang) if o.get("date") else rt(lang, "tl_no_date_short")
-            parts.append(f'<li><strong>{e(o["title"])}</strong>{_sep(lang)}{e(when)}, '
-                         f'{e(rt(lang, "otd_" + o["status"]))}</li>')
-        parts.append('</ul>')
-
-    # --- Full detail per squad: OTD + roadmap/milestones by quarter.
+    # --- Full detail per squad: roadmap/milestones by quarter.
     all_squads = [r for blk in data["tribes"] for r in blk["squads"]]
     if any(r.get("detail") for r in all_squads):
         parts.append(f'<h2 class="detail-h">{e(rt(lang, "detail_title"))}</h2>')
@@ -1328,7 +1161,7 @@ def render_roadmap_html(data: dict, *, standalone: bool = True) -> str:
         for q in (1, 2, 3, 4):
             items = qmap.get(q, [])
             parts.append('<td colspan="3"><div class="rm-card">' if items else '<td colspan="3">')
-            for theme, group in group_by_theme(items):
+            for theme, group in group_by_initiative(items):
                 if theme:
                     parts.append(f'<div class="rm-theme">{e(theme)}</div>')
                 for it in group:
@@ -1407,33 +1240,27 @@ _CSS = """<style>
 </style>"""
 
 
-def _deadline_str(d) -> str:
-    """Format a deadline as an ISO date string (YYYY-MM-DD), '-' when missing.
-    Accepts a datetime, a date, or an already-string value."""
-    if not d:
-        return "-"
-    if isinstance(d, datetime):
-        return d.date().isoformat()
-    return str(d)[:10]
-
-
 def build_initiative_list(db: Session, scope_tribe: int | None, year: int, lang: str = "fr") -> dict:
-    """Flat list of initiatives in scope: title, owner, squad, deadline."""
-    from .models import Initiative, Tribe
+    """The initiatives in scope: tag, title, description, the squads of their
+    jalons, how many jalons and their progress (docs/41)."""
+    from .models import Initiative, RoadmapItem, Tribe
+    from sqlalchemy.orm import selectinload as _sl
     tribes = {t.id: t.name for t in db.scalars(select(Tribe)).all()}
     q = (select(Initiative).where(Initiative.year == year)
-         .order_by(Initiative.display_order, Initiative.id))
+         .options(_sl(Initiative.jalons).selectinload(RoadmapItem.squad))
+         .order_by(Initiative.display_order, Initiative.tag))
     if scope_tribe is not None:
         q = q.where(Initiative.tribe_id == scope_tribe)
-    items = [{"id": i.id, "title": i.title, "owner": i.owner,
-              "squad_name": i.squad.name if i.squad else None,
-              "deadline": _deadline_str(i.deadline)} for i in db.scalars(q).all()]
+    items = [{"id": i.id, "tag": i.tag, "title": i.title, "description": i.description or "",
+              "squads": sorted({j.squad.name for j in i.jalons}),
+              "jalons": len(i.jalons), "progress": st.rollup_progress(i.jalons)}
+             for i in db.scalars(q).all()]
     scope_name = tribes.get(scope_tribe) if scope_tribe is not None else rt(_lang(lang), "all_tribes")
     return {"year": year, "scope_name": scope_name or "-", "items": items}
 
 
 def render_initiatives_html(data: dict, *, lang: str = "fr", standalone: bool = True) -> str:
-    """Render the flat initiatives list (title / owner / squad / deadline) as HTML."""
+    """Render the initiatives list (tag / title / squads / jalons / progress) as HTML."""
     e = html.escape
     lang = _lang(lang)
     T = _INIT_T[lang]
@@ -1443,13 +1270,16 @@ def render_initiatives_html(data: dict, *, lang: str = "fr", standalone: bool = 
         parts.append(f'<div class="muted small">{e(T["none"])}</div>')
     else:
         parts.append('<table><thead><tr>'
-                     f'<th>{e(T["h_init"])}</th><th>{e(T["h_owner"])}</th>'
-                     f'<th>{e(T["h_squad"])}</th><th>{e(T["h_deadline"])}</th></tr></thead><tbody>')
+                     f'<th>{e(T["h_tag"])}</th><th>{e(T["h_init"])}</th>'
+                     f'<th>{e(T["h_squad"])}</th><th>{e(T["h_jalons"])}</th>'
+                     f'<th>{e(T["h_progress"])}</th></tr></thead><tbody>')
         for it in data["items"]:
-            parts.append(f'<tr><td><strong>{e(it["title"])}</strong></td>'
-                         f'<td>{e(it["owner"] or "-")}</td>'
-                         f'<td>{e(it["squad_name"] or "-")}</td>'
-                         f'<td>{e(fmt_date(it["deadline"], lang) if it["deadline"] else "-")}</td></tr>')
+            desc = f'<div class="muted small">{e(it["description"])}</div>' if it.get("description") else ""
+            parts.append(f'<tr><td><strong>{e(it["tag"])}</strong></td>'
+                         f'<td>{e(it["title"])}{desc}</td>'
+                         f'<td>{e(", ".join(it["squads"]) or "-")}</td>'
+                         f'<td>{it["jalons"]}</td>'
+                         f'<td>{it["progress"]} %</td></tr>')
         parts.append('</tbody></table>')
     body = "\n".join(parts)
     if not standalone:

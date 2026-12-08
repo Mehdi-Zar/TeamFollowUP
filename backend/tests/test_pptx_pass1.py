@@ -80,14 +80,19 @@ def test_the_weekly_deck_ends_on_its_attention_points(db, seeded):
 
 
 def test_the_initiatives_deck_is_dated_and_keeps_every_row(db, seeded):
-    items = [{"id": i, "title": f"Initiative {i:02d}", "owner": None, "squad_name": None,
-              "deadline": f"{YEAR - 1}-0{1 + i % 9}-10"} for i in range(20)]
+    items = [{"id": i, "tag": f"I{i:02d}", "title": f"Initiative {i:02d}",
+              "description": None, "squads": ["Squad A", "Squad B"] if i % 2 else [],
+              "jalons": i, "progress": 5 * i} for i in range(20)]
     prs = _prs(report_mod.render_initiatives_pptx({"year": YEAR, "scope_name": "T", "items": items}, lang="fr"))
     txt = "\n".join(_text(s) for s in prs.slides)
     assert len(prs.slides) == 2
-    assert all(f"Initiative {i:02d}" in txt for i in range(20))
+    assert all(f"Initiative {i:02d}" in txt and f"I{i:02d}" in txt for i in range(20))
     assert "Généré le" in _text(prs.slides[0]) or "généré le" in _text(prs.slides[0])
-    assert "(dépassée)" in txt
+    # The squads holding jalons in it, its jalon count and its progress.
+    assert "Squad A, Squad B" in txt and "95 %" in txt
+    # Sorted by tag: the first slide starts with I00, the second ends with I19.
+    first, last = _text(prs.slides[0]), _text(prs.slides[1])
+    assert "I00" in first and "I19" in last and "I19" not in first
 
 
 def test_an_empty_org_chart_says_so(db):

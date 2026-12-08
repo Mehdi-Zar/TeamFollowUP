@@ -1,5 +1,43 @@
 # Changelog
 
+## 5.0.0 (2026-12-08)
+
+Refonte Initiatives, Jalons, OTD (docs/41, ADR 0026). Version majeure : l'API change.
+Avant de déployer, prendre une sauvegarde dans Administration > Données.
+
+- **L'initiative est le sujet de l'année d'une tribe, nommé par un tag.** Transverse aux
+  squads, elle a un tag court (unique dans la tribe et l'année), un titre et une
+  description. Le porteur, la squad et l'échéance disparaissent. Onglet Initiatives du
+  tableau de bord : liste par tag avec les squads, les jalons et l'avancement ; le tribe
+  leader renomme, fusionne deux initiatives, reconduit une initiative sur l'année
+  suivante (avec, au choix, ses jalons non terminés copiés au premier trimestre) et
+  supprime celles qui n'ont plus de jalon.
+- **Chaque jalon appartient à une initiative.** Le choix est obligatoire dans la fenêtre
+  du jalon, et une personne qui fait le reporting d'une squad crée l'initiative si elle
+  n'existe pas. Le thème en texte libre disparaît. Un mois facultatif, dans le trimestre,
+  précise la date. La roadmap et la frise font une ligne par tag, ses jalons dessous.
+- **L'OTD devient confidentiel, dans un menu OTD à part.** Un OTD est l'engagement du
+  management sur la date d'un seul jalon, posé par le tribe leader. Il est à risque dès
+  que la fin prévue du jalon dépasse la date engagée. Le squad leader et ses co-leaders
+  voient les OTD de leurs squads et déclarent la livraison ; le tribe leader voit sa
+  tribe ; personne d'autre. Le menu a son propre export (Excel, HTML, PowerPoint). L'OTD
+  ne figure plus dans aucun autre écran, rapport, mail, version ou instantané.
+- **Plus de plafond mensuel, de portée squad, d'OTD sur plusieurs jalons ni de report
+  automatique au 1er janvier.**
+- **Avancement du trimestre calculé.** Il vient des jalons ; le commentaire de trimestre
+  disparaît, seul « non concerné » reste.
+- **Retirés** : thèmes, objectifs, type de squad, bloc « Engagements en retard » des
+  mails, blocs OTD du studio d'export, interrupteur du module « Avancement
+  trimestriel ».
+- **Migration des données (0059).** Chaque thème et chaque ancienne initiative devient
+  une initiative à tag, signalée « à revoir » au tribe leader ; un jalon qui n'avait rien
+  reçoit une initiative de reprise. Les OTD existants sont gardés et figés (date non
+  modifiable, livraison déclarable) ; un OTD qui couvrait plusieurs squads est dupliqué,
+  un par squad. Les saisies soumises avant la version 5 restent lisibles, sans leurs OTD.
+- **Import Excel.** Feuille Initiatives en [Tag, Titre, Description], plus de colonne
+  Type ni de feuille OTD. Un ancien classeur s'importe encore : ses OTD sont ignorés avec
+  un avertissement.
+
 ## 4.10.0 (2026-12-08)
 
 Filets de sécurité avant la refonte Initiatives, Jalons, OTD (docs/41), sans changement

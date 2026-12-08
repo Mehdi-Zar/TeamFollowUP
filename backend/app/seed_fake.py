@@ -1,15 +1,15 @@
 """Test fixture seed: the Cloud Platform tribe filled with rich FAKE data.
 
-Keeps the example squad names but generates fake users, members, OTD,
-milestones (jalons), OTD commitments, KPIs, quarter progress, snapshots (varied
+Keeps the example squad names but generates fake users, members, initiatives,
+milestones (jalons), OTDs, KPIs, quarter progress, snapshots (varied
 freshness), an org chart, a live feed and a multi-week progress-review timeline -
 so the app can be exercised end to end.
 
 Dense on purpose: the yearly timeline exports are a layout, and a layout only
 breaks under load. Nine milestones per squad of varied title lengths, quarters
-that sometimes carry three, milestones wired to initiatives so the timeline has
-several rows, one row of milestones serving no initiative, and five dated
-commitments per squad reaching November and December. See
+that sometimes carry three, every milestone in one of three initiatives (one
+timeline row per tag), half of them with a month, and three OTDs per squad on
+their milestones (docs/41). See
 `tests/test_export_timeline_dense.py`, which holds that density in place.
 
 Wipes business data first (preserves app_settings config and the break-glass
@@ -85,7 +85,7 @@ ROLE_TITLES = ["Ingénieur cloud", "SRE", "Data engineer", "Backend", "QA",
 # coupe sur des points de suspension. Une squad en tire neuf, decales selon son
 # rang, pour que deux squads voisines ne racontent pas la meme annee et qu'un
 # trimestre porte parfois trois jalons plutot qu'un.
-# (titre, trimestre, theme, stage)
+# (titre, trimestre, tag de l'initiative, stage)
 JALON_CATALOG = [
     ("Cadrage & architecture", 1, "Landing Zones", "EA"),
     ("Mise en place du socle", 1, "Landing Zones", "EA"),
@@ -106,25 +106,16 @@ JALON_CATALOG = [
 ]
 JALONS_PER_SQUAD = 9
 
-# Les engagements OTD, dates et de longueurs variees. Le dernier tombe en
-# decembre avec un titre long: c'est le cas ou plus rien ne tient a droite du
-# repere sur la frise, et il n'existait dans aucun jeu de donnees.
-# (titre, mois)
-OTD_SPECS = [
-    ("Region secondaire ouverte", 1),
-    ("Socle multi-cloud disponible", 2),
-    ("Landing zones certifiees", 3),
-    ("Portail self-service ouvert", 4),
-    ("Catalogue manage publie", 5),
-    ("Deploiement continu generalise", 6),
-    ("Observabilite unifiee", 7),
-    ("Revue de securite annuelle", 8),
-    ("Reversibilite demontree", 9),
-    ("Bascule du trafic client", 10),
-    ("Ancien socle decommissionne", 11),
-    ("Bilan annuel du programme", 12),
+# Les initiatives de la tribe (docs/41): un tag court, le titre et la description.
+# Chaque jalon du catalogue en designe une par son tag.
+INITIATIVE_SPECS = [
+    ("Landing Zones", "Landing zones certifiees", "Des socles prets a l'emploi, securises et conformes."),
+    ("Managed Services", "Catalogue de services manages", "Les services que la tribe opere pour les produits."),
+    ("Software Factory", "Usine logicielle", "Construire, signer et deployer sans friction."),
 ]
-OTDS_PER_SQUAD = 5
+# Combien de jalons de chaque squad portent un OTD (le tribe leader en pose un par
+# jalon). Le dernier tombe en decembre: c'est le cas ou plus rien ne tient a droite.
+OTDS_PER_SQUAD = 3
 
 PROFILES = {
     # statuses pool weighted by health, quarter progress vector, obj rags, kpi trends
@@ -166,15 +157,6 @@ def _wipe(db: Session) -> None:
     db.commit()
 
 
-# Les engagements que la squad prend elle-meme, a cote de ceux du management.
-# Deux par squad suffisent a montrer la distinction sur une slide: la couleur du
-# repere, celle du titre de la carte, et la legende du bas.
-SQUAD_OTD_SPECS = [
-    ("Montee de version sans coupure", 3),
-    ("Bascule des environnements", 9),
-]
-
-
 def run(db: Session) -> None:
     """Wipe and regenerate the Cloud Platform tribe with rich fake data.
 
@@ -211,17 +193,20 @@ def run(db: Session) -> None:
     db.flush()
 
     squads = []
-    squad_refs = []  # (squad, squad_type, unused, jalons): for initiatives/OTD wiring
+    inits = {}
+    for ii, (tag, title, desc) in enumerate(INITIATIVE_SPECS):
+        inits[tag] = Initiative(tribe_id=tribe.id, year=year, tag=tag, title=title,
+                                description=desc, display_order=ii)
+        db.add(inits[tag])
+    db.flush()
+    squad_refs = []  # (squad, jalons): for the OTD wiring
     for order, (name, leader_name, slug, profile, domain) in enumerate(SQUADS, start=1):
         leader = User(email=f"{slug}@local", display_name=leader_name, role="squad_leader",
                       tribe_id=tribe.id, password_hash=pw, created_at=now)
         db.add(leader)
         db.flush()
-        # Pilotage / Opérations squads are cross-cutting → transverse (initiatives/OTD);
-        # the rest deliver a product roadmap.
-        squad_type = "transverse" if domain in ("Pilotage", "Opérations") else "product"
         s = Squad(name=name, description=f"Squad {name} - {domain}.", tribe_id=tribe.id,
-                  leader_user_id=leader.id, display_order=order, squad_type=squad_type)
+                  leader_user_id=leader.id, display_order=order)
         db.add(s)
         db.flush()
         squads.append((s, profile, domain, leader))
@@ -229,7 +214,7 @@ def run(db: Session) -> None:
 
         db.flush()
 
-        # Milestones (jalons) across quarters - grouped by reusable theme. La
+        # Milestones (jalons) across quarters, each in an initiative. La
         # tranche du catalogue tourne avec le rang de la squad, donc la forme de
         # la frise change d'une squad a l'autre: un trimestre charge ici, vide
         # la, ce qui est ce qu'une mise en page doit savoir encaisser.
@@ -237,12 +222,13 @@ def run(db: Session) -> None:
         picks = [JALON_CATALOG[(start + k) % len(JALON_CATALOG)] for k in range(JALONS_PER_SQUAD)]
         picks.sort(key=lambda p: p[1])
         squad_jalons = []
-        for ji, (jt, q, theme, stage) in enumerate(picks):
+        for ji, (jt, q, tag, stage) in enumerate(picks):
             owner = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
             status = rng.choice(prof["jalon"])
             jal = RoadmapItem(
                 squad_id=s.id, year=year, quarter=q, title=jt,
-                theme=theme, release_stage=stage,
+                initiative_id=inits[tag].id, release_stage=stage,
+                month=(q - 1) * 3 + 1 + ji % 3 if ji % 2 == 0 else None,
                 status=status, display_order=ji, owner=owner,
                 description=f"{jt} pour la squad {name}.",
                 success_criteria="Critères de succès définis et validés avec les parties prenantes.",
@@ -252,12 +238,11 @@ def run(db: Session) -> None:
             )
             db.add(jal)
             squad_jalons.append(jal)
-        squad_refs.append((s, squad_type, [], squad_jalons))
+        squad_refs.append((s, squad_jalons))
 
-        # Quarter progress
-        comments = ["Cadrage terminé, socle posé.", "Industrialisation en cours.", None, None]
-        for q, v, c in zip((1, 2, 3, 4), prof["progress"], comments):
-            db.add(QuarterProgress(squad_id=s.id, year=year, quarter=q, progress_pct=v, comment=c))
+        # Quarter progress (derived from the jalons, stored for the record)
+        for q, v in zip((1, 2, 3, 4), prof["progress"]):
+            db.add(QuarterProgress(squad_id=s.id, year=year, quarter=q, progress_pct=v))
 
         # KPIs
         kpi_defs = [
@@ -286,96 +271,20 @@ def run(db: Session) -> None:
             ms[2].manager_id = ms[1].id
     db.flush()
 
-    # ---- Initiatives: a flat list set by the tribe leader, one assigned per squad
-    # (owner + deadline), so each surfaces in its squad's report/dashboard.
-    init_specs = [
-        ("Portail self-service unifié", 9),
-        ("Industrialisation multi-cloud", 11),
-        ("Excellence opérationnelle & FinOps", 6),
-        ("Sécurisation des landing zones", 3),
-        ("Catalogue de services managés", 5),
-        ("Observabilité unifiée", 8),
-        ("Reversibilité et sortie de dépendance", 10),
-        ("Socle de données de la tribe", 7),
-        ("Automatisation du provisioning", 4),
-        ("Conformité et souveraineté", 12),
-        ("Réduction de la dette technique", 6),
-        ("Expérience développeur", 9),
-        ("Continuité de service et plan de reprise", 11),
-        ("Maîtrise de la consommation cloud", 5),
-    ]
-    by_squad: dict[int, list[Initiative]] = {}
-    for ii, (title, month) in enumerate(init_specs):
-        s = squads[ii % len(squads)][0]
-        owner = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
-        ini = Initiative(tribe_id=tribe.id, year=year, title=title, squad_id=s.id,
-                         owner=owner, deadline=datetime(year, month, 28, tzinfo=timezone.utc),
-                         display_order=ii)
-        db.add(ini)
-        by_squad.setdefault(s.id, []).append(ini)
-    db.flush()
-
-    # Un jalon designe l'initiative qu'il sert, et c'est ce que la frise suit pour
-    # faire ses lignes. Sans ce lien, tous les jalons tombent dans la ligne « sans
-    # titre » et la frise n'a qu'une ligne quel que soit leur nombre: de quoi croire
-    # une mise en page juste alors qu'elle n'a jamais rien eu a ranger. Le dernier
-    # jalon de chaque squad reste volontairement libre, pour que cette ligne sans
-    # titre existe aussi dans le jeu de donnees.
-    for sq, _stype, _objs, jalons in squad_refs:
-        inis = by_squad.get(sq.id) or []
-        if not inis:
-            continue
-        for ji, jal in enumerate(jalons[:-1]):
-            jal.initiative_id = inis[ji % len(inis)].id
-    db.flush()
-
-    # ---- Les engagements OTD: des promesses datees, fixees par le management et
-    # servies par des jalons. Sans eux la bande du haut de la frise reste vide,
-    # et c'est celle que le comite regarde en premier.
-    otds = []
-    for oi, (title, month) in enumerate(OTD_SPECS):
-        otd = Otd(tribe_id=tribe.id, year=year, title=title, owner_user_id=tl.id,
-                  budget_ref=f"BUD-{year}-{oi + 1:02d}", display_order=oi,
-                  committed_date=datetime(year, month, 20, tzinfo=timezone.utc),
-                  description=f"Engagement pris pour l'année {year} : {title.lower()}.")
-        db.add(otd)
-        otds.append((otd, month))
-    db.flush()
-
-    # Cinq engagements par squad, pris de deux en deux et decales d'une squad a
-    # l'autre: pris a la suite, une squad sur deux heritait exactement du meme jeu
-    # et la moitie des slides racontaient la meme annee. Un engagement est servi
-    # par le jalon du trimestre ou il tombe, faute de quoi la bande du haut et la
-    # roadmap du dessous donneraient deux calendriers differents.
-    for si, (sq, _stype, _objs, jalons) in enumerate(squad_refs):
-        for k in range(OTDS_PER_SQUAD):
-            otd, month = otds[(si * 5 + k * 2) % len(otds)]
-            q = (month - 1) // 3 + 1
-            free = [j for j in jalons if j.otd_id is None]
-            same_q = [j for j in free if j.quarter == q]
-            target = (same_q or free)
-            if target:
-                target[0].otd_id = otd.id
-    db.flush()
-
-    # ---- Les engagements que la squad prend elle-meme. Sans eux, la slide ne
-    # montre qu'une seule des deux portees, et la distinction que le document doit
-    # rendre lisible n'a rien a distinguer. Le premier jalon rattache tient AUSSI
-    # un engagement du management: c'est le cas que les deux liens existent pour,
-    # et il faut le voir sur une slide pour juger si la lecture tient.
-    for si, (sq, _stype, _objs, jalons) in enumerate(squad_refs):
-        for k, (title, month) in enumerate(SQUAD_OTD_SPECS):
-            own = Otd(tribe_id=tribe.id, year=year, title=title, scope="squad",
-                      squad_id=sq.id, owner_user_id=sq.leader_user_id,
-                      display_order=len(OTD_SPECS) + k,
-                      committed_date=datetime(year, month, 15, tzinfo=timezone.utc),
-                      description=f"Engagement pris par la squad {sq.name} : {title.lower()}.")
-            db.add(own)
-            db.flush()
-            q = (month - 1) // 3 + 1
-            candidates = [j for j in jalons if j.quarter == q] or jalons
-            for j in candidates[k::2][:2]:
-                j.squad_otd_id = own.id
+    # ---- OTD: the tribe leader commits on the date of one jalon (docs/41). The
+    # date is the end of the jalon's planned month or quarter, sometimes before it
+    # (an OTD at risk from the start), and the jalons taken shift from one squad to
+    # the next so the slides do not all tell the same year.
+    from .status import planned_end
+    for si, (sq, jalons) in enumerate(squad_refs):
+        picks = [jalons[(si + k * 3) % len(jalons)] for k in range(OTDS_PER_SQUAD)]
+        for k, j in enumerate(dict.fromkeys(picks)):
+            end = planned_end(j)
+            when = datetime(end.year, end.month, 20 if (si + k) % 4 else 5, tzinfo=timezone.utc)
+            db.add(Otd(tribe_id=tribe.id, year=year, squad_id=sq.id, roadmap_item_id=j.id,
+                       committed_date=when, initial_committed_date=when,
+                       budget_ref=f"BUD-{year}-{si + 1:02d}{k + 1}",
+                       description=f"Engagement de la tribe sur « {j.title} »."))
     db.flush()
 
     # ---- Org chart (grouped by domain) ----
@@ -447,8 +356,8 @@ def run(db: Session) -> None:
     logger.info("Fake data seedée : tribe '%s', %d squads, %d jalons, %d engagements OTD, "
                 "%d initiatives, users/membres/KPIs/fil/frise. "
                 "Mot de passe : '%s' (tribe leader : thomas.tl@local).",
-                TRIBE_NAME, len(squads), len(squads) * JALONS_PER_SQUAD, len(OTD_SPECS),
-                len(init_specs), PASSWORD)
+                TRIBE_NAME, len(squads), len(squads) * JALONS_PER_SQUAD, len(squads) * OTDS_PER_SQUAD,
+                len(INITIATIVE_SPECS), PASSWORD)
 
 def main() -> None:
     """Entry point for `python -m app.seed_fake`: run the fake seed in a session."""

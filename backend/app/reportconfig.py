@@ -50,10 +50,12 @@ MAX_INTRO = 20000
 DOC_TYPES = ("weekly", "dashboard", "roadmap", "dependencies")
 # The blocks of a mail's body, in the order they appear (mailbody.render_email).
 # "squads" (the table of squads) only applies to a tribe or a whole-scope mail.
-BODY_SECTIONS = ("changes", "kpis", "squads", "key_messages", "late_otds", "kpi_watch", "milestones")
+# No "late_otds": the OTD is confidential and reaches no mail (docs/41); a stored
+# diffusion naming it drops it on read.
+BODY_SECTIONS = ("changes", "kpis", "squads", "key_messages", "kpi_watch", "milestones")
 # What a mail held before the body could be chosen: a diffusion without "body" keeps it.
 DEFAULT_BODY = {"tribe": ["changes", "kpis", "squads"], "all": ["changes", "kpis", "squads"],
-                "squad": ["changes", "kpis", "key_messages", "late_otds", "kpi_watch", "milestones"]}
+                "squad": ["changes", "kpis", "key_messages", "kpi_watch", "milestones"]}
 # Scheduler bookkeeping: never taken from a screen.
 BOOKKEEPING = ("last_sent_day", "last_sent_week", "last_reminder_day", "v", "id")
 
@@ -135,6 +137,10 @@ def _from_row(row: AppSetting) -> dict | None:
     if "body" not in stored:
         # Saved before the content could be chosen: its mails keep what they held.
         cfg["body"] = {k: list(DEFAULT_BODY[k]) for k in cfg["docs"]}
+    elif isinstance(cfg.get("body"), dict):
+        # A block that no longer exists (late_otds, docs/41) leaves on read.
+        cfg["body"] = {k: [b for b in v if b in BODY_SECTIONS] if isinstance(v, list) else v
+                       for k, v in cfg["body"].items()}
     cfg["id"] = did
     return cfg
 

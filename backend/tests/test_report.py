@@ -2,7 +2,19 @@ import pytest
 
 from app import status as st
 from app.report import build_report_data, render_html, render_pptx, send_due_weekly_reports
-from tests.conftest import login, diffusion
+from tests.conftest import diffusion, jalon_initiative, login
+
+
+def _init(db, tribe_id, year, tag="Socle"):
+    """The initiative ``tag`` of a tribe and a year, in this session (every jalon
+    belongs to one, docs/41)."""
+    from app.models import Initiative
+    found = db.query(Initiative).filter_by(tribe_id=tribe_id, year=year, tag=tag).first()
+    if found is None:
+        found = Initiative(tribe_id=tribe_id, year=year, tag=tag, title=tag)
+        db.add(found)
+        db.flush()
+    return found.id
 
 
 # ---- data + rendering ----------------------------------------------------------
@@ -195,7 +207,8 @@ def test_roadmap_pptx_many_squads_paginate_readably(db, seeded):
         db.flush()
         for k in range(12):
             db.add(RoadmapItem(squad_id=s.id, year=year, quarter=1 + k % 4, title=f"Jalon {i}-{k} de la squad",
-                               theme=f"Theme {k % 3}", status="on_track"))
+                               initiative_id=_init(db, seeded["t1"], year, f"Theme {k % 3}"),
+                               status="on_track"))
     db.commit()
     data = build_report_data(db, None, year, 7)
     prs = pptx.Presentation(io.BytesIO(render_roadmap_pptx(data)))
@@ -222,7 +235,8 @@ def test_attention_points_continue_instead_of_counting_away(db, seeded):
         s = Squad(name=f"Attention {i}", tribe_id=seeded["t1"], display_order=10 + i)
         db.add(s)
         db.flush()
-        db.add(RoadmapItem(squad_id=s.id, year=year, quarter=1, title="Bloque", status="blocked"))
+        db.add(RoadmapItem(squad_id=s.id, year=year, quarter=1, title="Bloque", status="blocked",
+                           initiative_id=_init(db, seeded["t1"], year)))
     db.commit()
     data = build_report_data(db, None, year, 7)
     prs = pptx.Presentation(io.BytesIO(render_pptx({**data, "doc": "weekly"})))
@@ -239,18 +253,20 @@ def test_dependencies_cross_tribe_only_and_no_drop(db, seeded):
     from app.models import RoadmapItem
     from app.report import build_dependencies_data, render_dependencies_pptx
     year = st.current_year_quarter()[0]
+    init = _init(db, seeded["t1"], year)
     # cross-tribe dep (squad A / t1 → tribe t2): kept
     db.add(RoadmapItem(squad_id=seeded["squad_a"], year=year, quarter=2, title="Dep vers T2",
-                       owner="Alice", status="at_risk", release_stage="EA",
+                       owner="Alice", status="at_risk", release_stage="EA", initiative_id=init,
                        dependency_kind="tribe", dependency_tribe_id=seeded["t2"]))
     # same-tribe dep (A → B, both t1): excluded in cross_tribe mode
     db.add(RoadmapItem(squad_id=seeded["squad_a"], year=year, quarter=1, title="Interne",
-                       status="on_track", release_stage="EA",
+                       status="on_track", release_stage="EA", initiative_id=init,
                        dependency_kind="squad", dependency_squad_id=seeded["squad_b"]))
     for i in range(45):  # force pagination across slides
         db.add(RoadmapItem(squad_id=seeded["squad_b"], year=year, quarter=(i % 4) + 1,
                            title=f"Besoin T2 #{i:02d}", owner=f"O{i}", status="on_track",
-                           release_stage="EA", dependency_kind="tribe", dependency_tribe_id=seeded["t2"]))
+                           release_stage="EA", dependency_kind="tribe", dependency_tribe_id=seeded["t2"],
+                           initiative_id=init))
     db.commit()
 
     data = build_dependencies_data(db, None, year, mode="cross_tribe")
@@ -287,7 +303,8 @@ def test_the_dependencies_export_shows_dependencies_inside_a_tribe(client, seede
     year = st.current_year_quarter()[0]
     login(client, seeded["admin"])
     r = client.post("/api/roadmap-items", json={
-        "squad_id": seeded["squad_a"], "year": year, "quarter": 1, "theme": "Socle",
+        "squad_id": seeded["squad_a"], "year": year, "quarter": 1,
+        "initiative_id": jalon_initiative(seeded["squad_a"], year),
         "title": "Attend le socle de B", "release_stage": "GA", "status": "at_risk",
         "dependency_kind": "squad", "dependency_squad_id": seeded["squad_b"]})
     assert r.status_code == 201, r.text
@@ -413,7 +430,8 @@ def test_whats_new_since_last_report(db, seeded, monkeypatch):
     year = st.current_year_quarter(now)[0]
     diffusion(db, None, enabled=True, recipients=["copil@test"], weekdays=[now.weekday()], hour=0)
     db.add(RoadmapItem(squad_id=seeded["squad_a"], year=year, quarter=1,
-                       title="API v2", status="at_risk", release_stage="EA"))
+                       title="API v2", status="at_risk", release_stage="EA",
+                       initiative_id=_init(db, seeded["t1"], year)))
     db.commit()
 
     caps: list[dict] = []
@@ -466,3 +484,30 @@ def test_send_now_to_squad_leaders(client, db, seeded, monkeypatch):
     assert r.status_code == 200, r.text
     assert r.json()["sent"] == 2                       # Squad A and B, tribe 1 only
     assert sorted(s[0] for s in sent) == ["sl_a@test", "sl_b@test"]
+
+
+def test_no_otd_reaches_the_report(db, seeded):
+    """The OTD is confidential (docs/41): it lives in the OTD menu only. A jalon
+    carrying one is reported like any other, and nothing of the OTD follows it."""
+    import datetime as dt
+    import json
+    from app.models import Otd, RoadmapItem
+    year = st.current_year_quarter()[0]
+    item = RoadmapItem(squad_id=seeded["squad_a"], year=year, quarter=1, title="Jalon engage",
+                       status="on_track", initiative_id=_init(db, seeded["t1"], year))
+    db.add(item)
+    db.flush()
+    db.add(Otd(tribe_id=seeded["t1"], year=year, squad_id=seeded["squad_a"], roadmap_item_id=item.id,
+               description="Engagement confidentiel", budget_ref="BUD-SECRET",
+               committed_date=dt.datetime(year, 1, 15, tzinfo=dt.timezone.utc)))
+    db.commit()
+
+    data = build_report_data(db, seeded["t1"], year, 7)
+    assert "otd_late" not in data and "tribe_otds" not in data
+    row = next(r for blk in data["tribes"] for r in blk["squads"] if r["name"] == "Squad A")
+    assert "otds" not in row["detail"]
+    dumped = json.dumps(data, default=str)
+    assert "Engagement confidentiel" not in dumped and "BUD-SECRET" not in dumped
+    html = render_html(data)
+    assert "Jalon engage" in html
+    assert "Engagement confidentiel" not in html and "BUD-SECRET" not in html and "OTD" not in html

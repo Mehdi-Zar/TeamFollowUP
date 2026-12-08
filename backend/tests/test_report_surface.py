@@ -131,10 +131,16 @@ def test_the_schedulers_entry_points_are_callable(db, seeded):
 
 # ---- helpers used from outside --------------------------------------------------
 
-def test_group_by_theme_keeps_every_item(data):
-    items = [{"theme": "A", "id": 1}, {"theme": None, "id": 2}, {"theme": "A", "id": 3}]
-    grouped = report_mod.group_by_theme(items)
-    assert sum(len(v) for _, v in grouped) == 3
+def test_group_by_initiative_keeps_every_item(data):
+    """One lane per initiative tag, in first-seen order; an item without a tag
+    still lands somewhere, and a frozen payload's legacy "theme" key still groups."""
+    from app.reportcommon import group_by_initiative
+    items = [{"initiative_tag": "A", "id": 1}, {"initiative_tag": None, "id": 2},
+             {"initiative_tag": "A", "id": 3}, {"theme": "Legacy", "id": 4}]
+    grouped = group_by_initiative(items)
+    assert sum(len(v) for _, v in grouped) == 4
+    assert [k for k, _ in grouped] == ["A", "", "Legacy"]
+    assert [it["id"] for it in dict(grouped)["A"]] == [1, 3]
 
 
 def test_translation_helper_answers_in_both_languages():

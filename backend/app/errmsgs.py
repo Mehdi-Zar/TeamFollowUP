@@ -77,10 +77,6 @@ EN: dict[str, str] = {
     "Type de point inconnu": "Unknown point type",
     "Le point doit avoir un libellé": "The point needs a label",
     "Le module Customer Success est désactivé": "The Customer Success module is off",
-    # Rattacher un jalon a un OTD depuis le jalon.
-    "Ce jalon est rattaché à un OTD que vous ne gérez pas": "This milestone is linked to an OTD you do not manage",
-    "Cet OTD n'est pas celui de cette squad": "This OTD is not this squad's",
-    "Cet OTD est géré par le tribe leader": "This OTD is managed by the tribe leader",
     "20 dépendances au plus par jalon": "20 dependencies at most per milestone",
     # Studio des exports (docs/35).
     "Archive refusée (trop d'entrées ou trop compressée)": "Archive refused (too many entries or too compressed)",
@@ -302,14 +298,26 @@ EN: dict[str, str] = {
     "Supprimez ou déplacez d'abord les squads de cette tribe": "Delete or move this tribe's squads first",
     "Le budget n'est pas activé pour cette squad": "Budget is not enabled for this squad",
 
-    # OTD, initiatives, milestones
-    "Le porteur doit diriger une squad de cette tribe": "The owner must lead a squad in this tribe",
-    "Le porteur doit être le leader ou un co-leader de cette squad": "The owner must be this squad's leader or a co-leader",
-    "Un engagement de squad doit désigner sa squad": "A squad commitment must name its squad",
-    "Un jalon n'appartient pas à cette tribe": "A milestone does not belong to this tribe",
-    "Un jalon n'appartient pas à cette squad": "A milestone does not belong to this squad",
-    "Un jalon n'est pas de l'année de cet engagement": "A milestone is not in this commitment's year",
-    "Un jalon tient déjà un autre engagement de la squad": "A milestone already carries another commitment of the squad",
+    # OTD, initiatives, jalons (docs/41)
+    "Seul le tribe leader pose et modifie les OTD": "Only the tribe leader sets and edits OTDs",
+    "Ce jalon porte déjà un OTD": "This milestone already carries an OTD",
+    "Un OTD figé garde sa date d'engagement": "A frozen OTD keeps its committed date",
+    "La date d'engagement est obligatoire": "The committed date is required",
+    "Le motif d'annulation est obligatoire": "The cancellation reason is required",
+    "Format inconnu": "Unknown format",
+    "Ce tag est déjà utilisé par une autre initiative de cette tribe et de cette année":
+        "This tag is already used by another initiative of this tribe and year",
+    "Vous ne faites le reporting d'aucune squad de cette tribe": "You do not report for any squad of this tribe",
+    "On ne fusionne que deux initiatives différentes de la même tribe et de la même année":
+        "Only two different initiatives of the same tribe and year can be merged",
+    "Cette initiative est déjà reconduite sur l'année suivante": "This initiative is already carried over to next year",
+    "Cette initiative a des jalons : fusionnez-la dans une autre plutôt que de la supprimer":
+        "This initiative has milestones: merge it into another one instead of deleting it",
+    "Cette initiative n'est pas de la tribe de la squad": "This initiative is not in the squad's tribe",
+    "Cette initiative n'est pas de l'année du jalon": "This initiative is not in the milestone's year",
+    "Le mois n'est pas dans le trimestre du jalon": "The month is not in the milestone's quarter",
+    "Ce jalon porte un engagement : le tribe leader doit d'abord le retirer":
+        "This milestone carries a commitment: the tribe leader must remove it first",
 
     # Leaves
     "Cette absence a déjà été traitée": "This leave has already been handled",
@@ -364,7 +372,7 @@ EN: dict[str, str] = {
 }
 
 # Field labels used by writeguard in its messages ("Le champ « titre » ...").
-_LABELS = {"titre": "title", "nom": "name", "texte": "text", "thème": "theme", "porteur": "owner",
+_LABELS = {"titre": "title", "nom": "name", "texte": "text", "tag": "tag", "porteur": "owner",
            "unité": "unit", "commentaire": "comment", "fonction": "role", "libellé": "label"}
 
 

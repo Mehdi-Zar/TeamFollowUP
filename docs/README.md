@@ -45,11 +45,12 @@ understand, run, operate and extend the product **without further explanation**.
 | 33 | [Sécurité : pentest et durcissement](33-securite-et-pentest.md) | Admins / Ops |
 | 34 | [Annuaire d'entreprise et provisioning SCIM](34-annuaire-et-scim.md) | Admins |
 | 35 | [Studio des exports : mettre en page les documents](35-studio-des-exports.md) | Tribe leaders, squad leaders, admins |
-| 36 | [Statut des OTD : règles et cas particuliers](36-statut-des-otd.md) | Tribe leaders, squad leaders |
+| 36 | [Statut des OTD : règles, confidentialité et cas particuliers](36-statut-des-otd.md) | Tribe leaders, squad leaders |
 | 37 | [Customer Success : suivre les projets livrés](37-customer-success.md) | Équipe CS, tribe leaders, admins |
 | 38 | [Customer Success : corbeille, sauvegarde et copie GCS](38-sauvegarde-customer-success.md) | Équipe CS, admins, infra GCP |
 | 39 | [Licence](39-licence.md) | Éditeur, admins |
 | 40 | [Relance du reporting](40-relance-reporting.md) | Tribe leaders, admins |
+| 41 | [Refonte Initiatives, Jalons, OTD (5.0.0) : modèle, reprise de l'existant](41-refonte-initiatives-jalons-otd.md) | Tribe leaders, admins, engineers |
 | - | [Guide des menus (captures, regenerable)](Guide-des-menus.html) | Tout le monde |
 | - | [Architecture Decision Records (ADR)](adr/README.md) | Engineers / Architects |
 
@@ -59,7 +60,8 @@ understand, run, operate and extend the product **without further explanation**.
 - **Packaging**: single Docker image (multi-stage) - the API also serves the built SPA. `docker compose` adds Postgres.
 - **Auth**: signed session cookie, local password (Argon2), OIDC (Authlib), SAML (python3-saml), break-glass admin.
 - **Authorization**: role tiers + a configurable **persona → capability** matrix + per-module on/off switches.
-- **Per squad**: products & hardware, OTD (dated delivery commitments), detailed roadmap, curated key messages, and **budget tracking** (total / spent / forecast → on-track / at-risk / over), visible only to admin, the tribe leader and the squad's leader and co-leaders.
+- **Per squad**: products & hardware, detailed roadmap (jalons grouped by tribe initiative tags), curated key messages, and **budget tracking** (total / spent / forecast → on-track / at-risk / over), visible only to admin, the tribe leader and the squad's leader and co-leaders.
+- **OTD**: one dated management commitment per jalon, confidential: only the OTD menu (and its own export) shows it, to the squad's leader and co-leaders, the tribe leader and the admin ([36](36-statut-des-otd.md)).
 - **Size**: ~18k LOC backend, ~16k LOC frontend, 25 API routers, 32 tables, 32 migrations.
 - **Tests**: 52 backend modules (**523 tests**, 77% covered, gated in CI) + 6 frontend modules (Vitest, **23 tests**) + **48 Playwright** end-to-end against the real Docker stack (every page opened and checked for render errors, failed calls and untranslated labels) + an 18-check Kubernetes/Keycloak SSO bench.
 - **Observability**: Prometheus `/metrics`, seven alert rules, a ready-to-run Grafana stack (`ops/`).

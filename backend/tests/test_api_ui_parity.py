@@ -56,9 +56,13 @@ def _covers(ui: str, api: str) -> bool:
     api_head, _, api_last = api.rpartition("/")
     if ui_head != api_head:
         return False
-    pattern = "^" + "".join(".+?" if part == "{}" else re.escape(part)
-                            for part in re.split(r"(\{\})", ui_last) if part)
-    return re.match(pattern, api_last) is not None
+    def pattern(last: str) -> str:
+        return "^" + "".join(".+?" if part == "{}" else re.escape(part)
+                             for part in re.split(r"(\{\})", last) if part)
+    # Either side may hold the parameter: `/api/org/export.${fmt}` in the
+    # interface, or `/api/otds/export.{fmt}` in the route with literal links.
+    return (re.match(pattern(ui_last), api_last) is not None
+            or ("{}" in api_last and re.fullmatch(pattern(api_last), ui_last) is not None))
 
 
 def _api_paths() -> set[str]:
@@ -111,65 +115,32 @@ def test_the_comparison_actually_compares_something():
     assert not _covers("/api/squads", "/api/tribes")
 
 
-def test_the_quarter_comment_is_the_part_a_person_writes(client, db, seeded):
-    """Le pourcentage est calcule, le commentaire est saisi: les deux doivent l'etre
-    par le bon cote.
-
-    L'endpoint acceptait un pourcentage a la main qu'aucun ecran ne relisait: la
-    valeur affichee partout vient des jalons termines. Un editeur pour ce nombre
-    aurait reintroduit le chiffre qui derive de la realite sans que personne le voie.
+def test_a_quarter_is_flagged_not_concerned_and_its_percentage_is_derived(client, db, seeded):
+    """Le pourcentage vient des jalons termines, jamais d'une saisie; la seule
+    chose qu'on dit d'un trimestre est qu'il ne concerne pas la squad (docs/41).
+    Plus de commentaire de trimestre, ni d'interrupteur de module devant la route.
     """
     from app.models import RoadmapItem
-    from tests.conftest import login
+    from tests.conftest import jalon_initiative, login
 
     sid = seeded["squad_a"]
-    db.add(RoadmapItem(squad_id=sid, year=2026, quarter=1, title="Fait", status="done"))
-    db.add(RoadmapItem(squad_id=sid, year=2026, quarter=1, title="En cours", status="on_track"))
+    init = jalon_initiative(sid, 2026)
+    db.add(RoadmapItem(squad_id=sid, year=2026, quarter=1, title="Fait", status="done", initiative_id=init))
+    db.add(RoadmapItem(squad_id=sid, year=2026, quarter=1, title="En cours", status="on_track",
+                       initiative_id=init))
     db.commit()
 
-    _turn_quarter_comment_on(client, seeded)
     login(client, seeded["sl_a"])
+    # Un trimestre qui a des jalons concerne la squad.
     r = client.put(f"/api/squads/{sid}/quarter-progress",
-                   json={"year": 2026, "quarter": 1, "comment": "Le socle a pris deux semaines"})
-    assert r.status_code == 200, r.text
-    # Stocke = derive: un jalon sur deux est termine.
-    assert r.json()["progress_pct"] == 50
-
-    detail = client.get(f"/api/squads/{sid}?year=2026").json()["quarter_progress"]["1"]
-    assert detail["comment"] == "Le socle a pris deux semaines"
-    assert detail["progress_pct"] == 50          # ce que l'ecran affiche, et il concorde
-
-
-def _turn_quarter_comment_on(client, seeded):
-    """Le commentaire de trimestre est derriere un interrupteur de module, eteint
-    par defaut: la section n'est pas jugee prete. Les deux tests qui suivent
-    portent sur ce que fait la route, pas sur sa disponibilite."""
-    from tests.conftest import login
-
-    login(client, seeded["admin"])
-    r = client.put("/api/admin/modules-config",
-                   json={"squad_content": {"enabled": True, "quarter_progress": True}})
-    assert r.status_code == 200, r.text
-
-
-def test_the_quarter_comment_is_closed_while_the_section_sleeps(client, db, seeded):
-    """Un ecran retire et une route ouverte, c'est l'API qui ment sur ce que
-    l'application sait faire."""
-    from tests.conftest import login
-
-    login(client, seeded["sl_a"])
-    r = client.put(f"/api/squads/{seeded['squad_a']}/quarter-progress",
-                   json={"year": 2026, "quarter": 1, "comment": "x"})
-    assert r.status_code == 404
-
-
-def test_an_api_caller_may_still_send_its_own_percentage(client, db, seeded):
-    """Compatibilite: un appelant qui envoie encore le nombre n'est pas casse."""
-    from tests.conftest import login
-
-    sid = seeded["squad_a"]
-    _turn_quarter_comment_on(client, seeded)
-    login(client, seeded["sl_a"])
+                   json={"year": 2026, "quarter": 1, "not_applicable": True})
+    assert r.status_code == 409
     r = client.put(f"/api/squads/{sid}/quarter-progress",
-                   json={"year": 2026, "quarter": 2, "progress_pct": 80, "comment": None})
-    assert r.status_code == 200 and r.json()["progress_pct"] == 80
+                   json={"year": 2026, "quarter": 4, "not_applicable": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["not_applicable"] is True and "comment" not in r.json()
+
+    qp = client.get(f"/api/squads/{sid}?year=2026").json()["quarter_progress"]
+    assert qp["1"]["progress_pct"] == 50          # un jalon sur deux est termine
+    assert qp["4"]["not_applicable"] is True
+    assert not any("comment" in v for v in qp.values())

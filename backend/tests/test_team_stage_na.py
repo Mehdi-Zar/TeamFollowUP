@@ -1,6 +1,6 @@
 """Time on the squad, role list, jalons outside a product release, quarters a
 squad is not concerned by."""
-from .conftest import login
+from .conftest import jalon_initiative, login
 
 YEAR = 2026
 
@@ -33,7 +33,8 @@ def test_role_list_is_set_by_the_admin_and_published(seeded, client):
 
 def _jalon(client, sa, **kw):
     return client.post("/api/roadmap-items", json={
-        "squad_id": sa, "year": YEAR, "quarter": 2, "title": "Comite securite", "theme": "Securite", **kw})
+        "squad_id": sa, "year": YEAR, "quarter": 2, "title": "Comite securite",
+        "initiative_id": jalon_initiative(sa, YEAR, "Securite"), **kw})
 
 
 def test_stage_outside_a_product_release_draws_no_tag(seeded, client):
@@ -59,17 +60,18 @@ def test_quarter_not_concerned_is_na_and_refused_when_it_has_jalons(seeded, clie
     sa = seeded["squad_a"]
     login(client, seeded["sl_a"])
     url = f"/api/squads/{sa}/quarter-progress"
-    # N/A belongs to the roadmap: available while the comment section is off.
+    # N/A is the only thing typed about a quarter: its % comes from the jalons and
+    # its comment is gone (docs/41).
     r = client.put(url, json={"year": YEAR, "quarter": 1, "not_applicable": True})
     assert r.status_code == 200, r.text
-    assert client.put(url, json={"year": YEAR, "quarter": 1, "comment": "x"}).status_code == 404
-    login(client, seeded["admin"])
-    client.put("/api/admin/modules-config", json={"squad_content": {"quarter_progress": True}})
-    login(client, seeded["sl_a"])
-    # A comment saved later keeps the flag.
-    assert client.put(url, json={"year": YEAR, "quarter": 1, "comment": "Squad creee en avril"}).status_code == 200
+    assert r.json()["not_applicable"] is True and "comment" not in r.json()
+    assert client.put(url, json={"year": YEAR, "quarter": 1}).status_code == 422
     cell = client.get(f"/api/squads/{sa}?year={YEAR}").json()["quarter_progress"]["1"]
-    assert cell["not_applicable"] is True and cell["comment"] == "Squad creee en avril"
+    assert cell["not_applicable"] is True
+    # And back.
+    assert client.put(url, json={"year": YEAR, "quarter": 4, "not_applicable": True}).status_code == 200
+    r = client.put(url, json={"year": YEAR, "quarter": 4, "not_applicable": False})
+    assert r.status_code == 200 and r.json()["not_applicable"] is False
 
     assert _jalon(client, sa, quarter=3, release_stage="GA").status_code == 201
     assert client.put(url, json={"year": YEAR, "quarter": 3, "not_applicable": True}).status_code == 409

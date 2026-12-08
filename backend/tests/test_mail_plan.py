@@ -20,7 +20,7 @@ from app.mailplan import plan_for
 from app.models import AppSetting, ReportBaseline, ReportSend, RoadmapItem, User
 from app.reportconfig import (create_diffusion, defaults, ensure_diffusions, get_diffusion,
                               list_diffusions, normalize)
-from tests.conftest import login
+from tests.conftest import jalon_initiative, login
 
 MONDAY = dt.datetime(2026, 9, 21, 9, tzinfo=dt.timezone.utc)
 
@@ -138,7 +138,8 @@ def test_only_when_something_is_new_is_decided_mail_by_mail(db, seeded, monkeypa
     sent = _mailbox(db, monkeypatch)
     _tribe(db, seeded, leader_tribe=False, leader_squads=True, only_when_changes=True)
     assert report_mod.send_due_weekly_reports(db, MONDAY) == 2         # first: every mail
-    db.add(RoadmapItem(squad_id=seeded["squad_a"], year=MONDAY.year, quarter=4, title="Nouveau"))
+    db.add(RoadmapItem(squad_id=seeded["squad_a"], year=MONDAY.year, quarter=4, title="Nouveau",
+                       initiative_id=jalon_initiative(seeded["squad_a"], MONDAY.year)))
     db.commit()
     sent.clear()
     assert report_mod.send_due_weekly_reports(db, MONDAY + dt.timedelta(days=7)) == 1
@@ -317,7 +318,8 @@ def test_only_people_of_the_tribe_are_named(client, db, seeded):
 def test_the_mail_holds_the_blocks_chosen(client, db, seeded):
     # A blocked milestone in Squad A: an attention point for its tribe and for it.
     db.add(RoadmapItem(squad_id=seeded["squad_a"], year=dt.date.today().year, quarter=4,
-                       title="Migration bloquee", status="blocked"))
+                       title="Migration bloquee", status="blocked",
+                       initiative_id=jalon_initiative(seeded["squad_a"], dt.date.today().year)))
     db.commit()
     login(client, seeded["admin"])
     base = {"tribe_id": seeded["t1"], "enabled": True, "leader_squads": True, "squad_ids": [seeded["squad_a"]]}
@@ -332,16 +334,19 @@ def test_the_mail_holds_the_blocks_chosen(client, db, seeded):
     usual = html({"tribe": ["kpis", "squads"], "squad": []})
     assert "Jalons bloqu" in usual and "Migration bloquee" not in usual
     # Attention points only: the milestone, named after its squad, and no table.
-    att = html({"tribe": ["milestones", "late_otds"], "squad": []})
+    att = html({"tribe": ["milestones"], "squad": []})
     assert "Migration bloquee" in att and "Squad A" in att and "Dernière saisie" not in att
     # The squad mail keeps its own choice; the table of squads never applies to it.
     sq = html({"tribe": [], "squad": ["kpis", "squads"]}, "squad")
     assert "Migration bloquee" not in sq and "Squad leader" in sq
     # Nothing to flag says so instead of an empty mail.
-    calm = html({"tribe": ["late_otds", "kpi_watch"], "squad": []})
+    calm = html({"tribe": ["kpi_watch"], "squad": []})
     assert "Aucun point d" in calm and "cette semaine" in calm
-    # Saved, in the fixed order, unknown blocks dropped.
-    d = client.post("/api/admin/diffusions", json={**base, "body": {"tribe": ["squads", "bogus", "changes"],
+    # Saved, in the fixed order, unknown blocks dropped. The late OTDs block is
+    # gone with the OTD leaving the mails (docs/41): a client still sending it
+    # gets it dropped like any unknown block.
+    d = client.post("/api/admin/diffusions", json={**base, "body": {"tribe": ["squads", "bogus", "late_otds",
+                                                                               "changes"],
                                                                       "squad": ["squads", "kpis"]}}).json()
     assert d["body"] == {"tribe": ["changes", "squads"], "squad": ["kpis"]}
 
@@ -354,8 +359,20 @@ def test_a_diffusion_saved_before_the_choice_keeps_its_usual_mail(db, seeded):
     row.value = json.dumps(stored)
     db.commit()
     assert get_diffusion(db, d["id"])["body"] == {"tribe": ["changes", "kpis", "squads"],
-                                                 "squad": ["changes", "kpis", "key_messages", "late_otds",
+                                                 "squad": ["changes", "kpis", "key_messages",
                                                            "kpi_watch", "milestones"]}
+
+
+def test_a_body_saved_with_the_late_otds_block_loses_it(db, seeded):
+    """A 4.x diffusion chose "late_otds"; the OTD reaches no mail any more (docs/41)."""
+    d = _tribe(db, seeded)
+    row = db.get(AppSetting, f"report_diffusion:{d['id']}")
+    stored = json.loads(row.value)
+    stored["body"] = {"tribe": ["late_otds", "kpis"], "squad": ["late_otds", "milestones"]}
+    row.value = json.dumps(stored)
+    db.commit()
+    # Dropped as soon as the diffusion is normalised (any save, the screen's plan).
+    assert normalize(get_diffusion(db, d["id"]), {})["body"] == {"tribe": ["kpis"], "squad": ["milestones"]}
 
 
 def test_the_minute_is_kept_and_a_failure_retries_once_an_hour(db, seeded, monkeypatch):

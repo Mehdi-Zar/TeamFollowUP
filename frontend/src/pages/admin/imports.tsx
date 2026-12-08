@@ -14,8 +14,8 @@ import { ErrorBanner } from "../../components/ui";
 import { useErr } from "./shared";
 
 export type ImportSummary = {
-  tribe: string; year: number; squads: number; initiatives: number; otds: number;
-  created: { users: number; squads: number; initiatives: number; otds: number };
+  tribe: string; year: number; squads: number; initiatives: number;
+  created: { users: number; squads: number; initiatives: number };
   // What the file asked for that the import could not do as written (an unknown
   // squad name, a title repeated twice). Counting only successes made a partly
   // wrong file look like a clean import.
@@ -24,7 +24,7 @@ export type ImportSummary = {
 
 
 /** Admin > Import: fill an Excel file with your real organisation (tribe, squads,
- *  leaders, initiatives, OTD), upload it here, and the app imports it directly.
+ *  leaders, initiatives, platforms), upload it here, and the app imports it directly.
  *  Idempotent and rebuild-free: works the same locally and in production.
  *  Admin only. */
 export function ImportOrgAdmin() {
@@ -82,7 +82,6 @@ export function ImportOrgAdmin() {
             {t("import.result_counts", {
               squads: String(result.squads),
               initiatives: String(result.initiatives),
-              otds: String(result.otds),
             })}
           </div>
           <div className="small muted">
@@ -90,7 +89,6 @@ export function ImportOrgAdmin() {
               users: String(result.created.users),
               squads: String(result.created.squads),
               initiatives: String(result.created.initiatives),
-              otds: String(result.created.otds),
             })}
           </div>
           {!!result.warnings?.length && (

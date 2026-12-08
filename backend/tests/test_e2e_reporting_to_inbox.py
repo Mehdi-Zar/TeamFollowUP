@@ -1,7 +1,8 @@
 """From the reporting to the inbox, end to end.
 
-A squad leader fills the weekly reporting (milestones with dependencies, a
-commitment, KPIs, key messages, mood, the quarter's comment) and submits it. Then
+A squad leader fills the weekly reporting (milestones in initiatives, with
+dependencies, KPIs, key messages, mood, a quarter not concerned) and submits it;
+the tribe leader poses a confidential OTD on one of the milestones. Then
 every document the users take away is produced, and every mail the application
 sends leaves through a real SMTP connection to a local server that keeps what it
 receives. Each document and each mail is read back the way its reader gets it:
@@ -10,6 +11,7 @@ client would, its attachments opened.
 
 What is checked everywhere:
 - the figures typed in the reporting are the ones in the documents and the mails;
+- the OTD, confidential since 5.0 (docs/41), is in none of them;
 - no placeholder or leaked value reaches the reader (None, undefined, NaN, "{x}");
 - no em dash or middle dot (the project's typography rule);
 - a mail has a subject, a sender, a date, an id, an HTML and a text part, and its
@@ -33,7 +35,7 @@ import app.database as dbmod
 from app import report as report_mod
 from app.changeconfig import ALL_EVENTS, set_change_notify
 from app.smtpconfig import set_smtp
-from tests.conftest import TestingSessionLocal, diffusion, login
+from tests.conftest import TestingSessionLocal, diffusion, jalon_initiative, login
 
 YEAR = dt.datetime.now(dt.timezone.utc).year
 OUT = os.environ.get("E2E_OUT")
@@ -42,9 +44,8 @@ OUT = os.environ.get("E2E_OUT")
 MILESTONE_BLOCKED = "Migration Vault vers HSM managé"
 MILESTONE_ON_TRACK = "Portail self-service des landing zones"
 DEP_TEXT_VENDOR = "Livraison firewall par le fournisseur réseau"
-OTD_TITLE = "Kubernetes managé ouvert"
+OTD_NOTE = "Engagement confidentiel Kubernetes managé"
 KEY_MESSAGE = "Premier client migré sur le socle sans incident"
-QUARTER_COMMENT = "Trimestre tenu malgré le retard du HSM"
 KPI_NAME = "Clusters en production"
 
 LEAKS = re.compile(r"\bNone\b|\bundefined\b|\bNaN\b|\bnull\b|\{[a-z_]+\}|\[object Object\]")
@@ -175,38 +176,43 @@ def _enable_everything(client):
 def _fill_reporting(client, seeded) -> dict:
     """The squad leader's week, through the same API calls as the screens."""
     sa, sb, t2 = seeded["squad_a"], seeded["squad_b"], seeded["t2"]
+    security = jalon_initiative(sa, YEAR, "Sécurité")
+    platform = jalon_initiative(sa, YEAR, "Plateforme")
     login(client, seeded["sl_a"])
     ids = {}
     r = client.post("/api/roadmap-items", json={
-        "squad_id": sa, "year": YEAR, "quarter": 2, "title": MILESTONE_BLOCKED, "theme": "Sécurité",
+        "squad_id": sa, "year": YEAR, "quarter": 2, "month": 5, "title": MILESTONE_BLOCKED,
+        "initiative_id": security,
         "release_stage": "GA", "status": "blocked", "owner": "Claire Dubois",
         "dependency_kind": "squad", "dependency_squad_id": sb})
     assert r.status_code == 201, r.text
     ids["blocked"] = r.json()["id"]
     r = client.post("/api/roadmap-items", json={
-        "squad_id": sa, "year": YEAR, "quarter": 3, "title": MILESTONE_ON_TRACK, "theme": "Plateforme",
+        "squad_id": sa, "year": YEAR, "quarter": 3, "title": MILESTONE_ON_TRACK, "initiative_id": platform,
         "release_stage": "EA", "status": "on_track", "owner": "Karim Benali",
         "dependency_kind": "tribe", "dependency_tribe_id": t2})
     assert r.status_code == 201, r.text
     ids["on_track"] = r.json()["id"]
     r = client.post("/api/roadmap-items", json={
-        "squad_id": sa, "year": YEAR, "quarter": 4, "title": "Durcissement CIS des images", "theme": "Sécurité",
+        "squad_id": sa, "year": YEAR, "quarter": 4, "title": "Durcissement CIS des images", "initiative_id": security,
         "release_stage": "EA", "status": "at_risk", "dependency_kind": "text", "dependencies": DEP_TEXT_VENDOR})
     assert r.status_code == 201, r.text
-    # The squad's own commitment, held by the blocked milestone.
+    # The tribe leader's OTD on the blocked milestone, dated in the past so it
+    # would be late: confidential, it must not surface anywhere below.
+    login(client, seeded["tribe"])
     r = client.post("/api/otds", json={
-        "tribe_id": seeded["t1"], "year": YEAR, "scope": "squad", "squad_id": sa, "title": OTD_TITLE,
-        "committed_date": f"{YEAR}-06-30T00:00:00Z"})
+        "roadmap_item_id": ids["blocked"], "committed_date": f"{YEAR}-01-15T00:00:00Z",
+        "description": OTD_NOTE})
     assert r.status_code == 201, r.text
-    otd = r.json()["id"]
-    assert client.put(f"/api/otds/{otd}/jalons", json={"jalon_ids": [ids["blocked"]]}).status_code == 200
+    login(client, seeded["sl_a"])
     r = client.post("/api/kpis", json={"squad_id": sa, "name": KPI_NAME, "unit": "", "target_value": 12,
                                         "current_value": 9, "trend_status": "under_pressure"})
     assert r.status_code == 201, r.text
     r = client.post(f"/api/squads/{sa}/key-messages?year={YEAR}", json={"kind": "success", "text": KEY_MESSAGE})
     assert r.status_code == 201, r.text
     assert client.put(f"/api/squads/{sa}/mood", json={"mood": "mixed", "comment": "Équipe fatiguée par l'astreinte"}).status_code == 200
-    r = client.put(f"/api/squads/{sa}/quarter-progress?year={YEAR}", json={"year": YEAR, "quarter": 2, "comment": QUARTER_COMMENT})
+    r = client.put(f"/api/squads/{sa}/quarter-progress?year={YEAR}",
+                   json={"year": YEAR, "quarter": 1, "not_applicable": True})
     assert r.status_code in (200, 201), r.text
     r = client.post(f"/api/squads/{sa}/snapshots", json={"year": YEAR})
     assert r.status_code in (200, 201), r.text
@@ -267,7 +273,7 @@ def test_from_the_reporting_to_the_documents(client, db, seeded):
         "squad_roadmap": [MILESTONE_BLOCKED, MILESTONE_ON_TRACK],
         "steerco": ["Cloud Platform", "5060", "760"],
         "steerco_platform": ["Cloud Platform", "Mise en production du portail"],
-        "initiatives": [],
+        "initiatives": ["Sécurité", "Plateforme", "Squad A"],
         "org": [],
     }
     problems = []
@@ -291,6 +297,7 @@ def test_from_the_reporting_to_the_documents(client, db, seeded):
                     _clean(text, where)
                     missing = [w for w in expect[name] if w not in text]
                     assert not missing, f"missing {missing}"
+                    assert OTD_NOTE not in text, "the confidential OTD leaked"
                 except AssertionError as e:
                     problems.append(f"{where}: {e}")
     assert not problems, "\n".join(problems)
@@ -319,21 +326,25 @@ def test_from_the_reporting_to_the_inbox(client, db, seeded, inbox, monkeypatch)
     m = mails["manual"] = _read_mail(got[0], "manual weekly")
     assert MILESTONE_BLOCKED in m["visible"] and "Squad A" in m["subject"]
     # The signals a reader must get without opening the attachment.
-    assert OTD_TITLE in m["visible"], "the late commitment is not in the mail"
     assert KPI_NAME in m["visible"], "the KPI under pressure is not in the mail"
     assert KEY_MESSAGE in m["visible"]
-    assert OTD_TITLE in m["text"] and KPI_NAME in m["text"], "the text part lacks what the HTML says"
+    assert KPI_NAME in m["text"], "the text part lacks what the HTML says"
+    # The OTD is confidential: no section, no line, not in the attachment either.
+    assert OTD_NOTE not in m["html"] and OTD_NOTE not in m["text"]
+    assert "Engagements en retard" not in m["visible"]
     assert any(n.endswith(".pptx") for n in m["atts"]), m["atts"].keys()
     pptx_name = next(n for n in m["atts"] if n.endswith(".pptx"))
     assert MILESTONE_BLOCKED in _pptx_text(m["atts"][pptx_name])
+    assert OTD_NOTE not in _pptx_text(m["atts"][pptx_name])
     assert "https://teamfollowup.example.org" in m["html"], "no link back to the application"
 
     # 1 bis. The same mail in English says everything in English.
     r = client.post("/api/reports/weekly/email", json={"year": YEAR, "squad_id": sa, "lang": "en"})
     assert r.status_code == 200, r.text
     en = _read_mail(inbox.take()[0], "manual weekly en")
-    for label in ("Late commitments", "KPIs to watch", "Milestones to watch", "Key messages", "Open in the app"):
+    for label in ("KPIs to watch", "Milestones to watch", "Key messages", "Open in the app"):
         assert label in en["visible"], f"English mail lacks {label!r}"
+    assert "Late commitments" not in en["visible"]
     for french in ("Engagements en retard", "Jalons à surveiller", "Ouvrir dans"):
         assert french not in en["visible"], f"French left in the English mail: {french!r}"
 
@@ -356,6 +367,7 @@ def test_from_the_reporting_to_the_inbox(client, db, seeded, inbox, monkeypatch)
         mails[f"scheduled_{i}"] = _read_mail(g, f"scheduled {i} {g['To']}")
     squad_mail = next(v for k, v in mails.items() if k.startswith("scheduled") and "Squad A" in v["subject"])
     assert MILESTONE_BLOCKED in squad_mail["visible"]
+    assert not [k for k, v in mails.items() if OTD_NOTE in v["html"] or OTD_NOTE in v["text"]]
 
     # 3. The Test button sends one of the diffusion's mails to the caller.
     r = client.post(f"/api/admin/diffusions/{tribe_d['id']}/test", json={})

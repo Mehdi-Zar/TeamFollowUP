@@ -2,13 +2,14 @@
  * SquadDetailPage - the read-oriented detail view of a single squad for a year.
  *
  * Assembles the full squad picture: header (progress, freshness, products), the
- * assigned initiatives, dated commitments (OTD), the per-quarter roadmap, key
- * messages + budget, incoming dependencies, KPIs, committees, the team org chart
- * and the reporting history. Each section is gated by its module flag and, where
- * data is sensitive (OTD, KPIs, budget), by role: see the `privileged`,
+ * initiatives of its jalons, the per-quarter roadmap, key messages + budget,
+ * incoming dependencies, KPIs, committees, the team org chart and the reporting
+ * history. OTDs are confidential and live in their own menu only (docs/41).
+ * Each section is gated by its module flag and, where data is sensitive (KPIs,
+ * budget), by role: see the `privileged`,
  * `canToggleBudget` and `leadsThisSquad` checks in the main component. Editing of
  * key messages / budget / committees happens inline via small panels here; the
- * heavy roadmap/objective editing lives on the reporting (EntryPage) instead.
+ * heavy roadmap editing lives on the reporting (EntryPage) instead.
  */
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -17,10 +18,9 @@ import { useI18n } from "../i18n";
 import { usePeople } from "../components/usePeople";
 import { useModule } from "../config";
 import { fte } from "../components/RolePicker";
-import { Budget, Committee, CommitteeFrequency, DependentItem, Initiative, Member, RoadmapItem, SnapshotMeta, SquadDetail, Weekday, stageTag } from "../types";
+import { Budget, Committee, CommitteeFrequency, DependentItem, Member, RoadmapItem, SnapshotMeta, SquadDetail, Weekday, stageTag } from "../types";
 import { Dot, FreshnessBadge, ProgressBar, Spinner, ErrorBanner, Collapsible, StageBadge } from "../components/ui";
 import { InitiativesCard } from "../components/InitiativesCard";
-import { OtdPanel } from "../components/OtdPanel";
 import KeyMessagesPanel from "../components/KeyMessagesPanel";
 import TeamMood from "../components/TeamMood";
 import { useAuth } from "../auth";
@@ -30,10 +30,16 @@ import { roadmapRag, trendRag } from "../labels";
 import { contributesTo, leadsSquad } from "../perms";
 import { Sorted, SortTh } from "../components/tableView";
 
+/** A month of the year in words, in the interface language ("Mai", "May"). */
+function monthLabel(m: number, lang: string): string {
+  const s = new Date(2000, m - 1, 1).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /**
  * Squad detail root. Reads the squad id from the route and the year from the
- * `?year=` query param; loads the squad, its snapshots, incoming dependents and
- * initiatives, then computes the viewer's edit rights before rendering sections.
+ * `?year=` query param; loads the squad, its snapshots and incoming dependents,
+ * then computes the viewer's edit rights before rendering sections.
  */
 export default function SquadDetailPage() {
   const { id } = useParams();
@@ -50,7 +56,6 @@ export default function SquadDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [openJalon, setOpenJalon] = useState<RoadmapItem | null>(null);
   const [dependents, setDependents] = useState<DependentItem[]>([]);
-  const [initiatives, setInitiatives] = useState<Initiative[]>([]);
   const [sendMsg, setSendMsg] = useState<string | null>(null);
   const moduleOn = useModule();
   const roadmapOn = moduleOn("squad_content", "roadmap");
@@ -84,7 +89,6 @@ export default function SquadDetailPage() {
   useEffect(() => {
     if (!squad) return;
     api.get<DependentItem[]>(`/api/squads/${squadId}/dependents?year=${squad.year}`).then(setDependents).catch(() => {});
-    api.get<Initiative[]>(`/api/initiatives?year=${squad.year}&squad_id=${squadId}`).then(setInitiatives).catch(() => {});
   }, [squadId, squad?.year]);
 
   // "Send to the squad leader": this squad's document only, to its leader and
@@ -148,11 +152,9 @@ export default function SquadDetailPage() {
   // content in the reporting (the squad's leadership), the management's content
   // in My squads (tribe leader, admin); the link opens this squad, on this year.
   const saisieTo = leadsIt ? `/saisie?squad=${squad.id}&year=${squad.year}` : undefined;
-  // Everything that sets the squad up (team, budget, committees, the management's
-  // OTD) is managed in My squads, by its tribe leader or by its own leader.
+  // Everything that sets the squad up (team, budget, committees) is managed in My squads, by its tribe leader or by its own leader.
   const manageTo = (step: string) =>
     (canToggleBudget || leadsThisSquad) && can("mysquads") ? `/mes-squads?squad=${squad.id}&step=${step}&year=${squad.year}` : undefined;
-  const mySquadsTo = canToggleBudget ? manageTo("otd") : undefined;
 
   return (
     <div className="stack" style={{ gap: 18 }}>
@@ -225,19 +227,12 @@ export default function SquadDetailPage() {
 
       {squad.description && <div className="muted small">{squad.description}</div>}
 
-      {/* Initiatives assignées à la squad (définies par le tribe leader). */}
-      <InitiativesCard initiatives={initiatives}
-                       editTo={canToggleBudget ? `/initiatives?year=${squad.year}` : undefined}
-                       editLabel={t("squad.manage_initiatives")} />
-
-      {/* Les engagements OTD de cette squad: dates, avec leur statut. Ils vivent au
-          niveau de la tribu, d'ou un panneau qui va les chercher lui-meme. C'est ce
-          que les exports montrent, et ce que cette page taisait. */}
-      {/* Commitments: read by the whole tribe here; edited where they are decided,
-          the squad's own in the reporting, the management's in My squads. */}
-      <OtdPanel squad={squad} canManage={false} canOwn={false} onChange={reload}
-                editTo={saisieTo ?? mySquadsTo}
-                editLabel={saisieTo ? t("squad.update_in_reporting") : t("squad.manage_in_mysquads")} />
+      {/* Les initiatives de la tribe auxquelles la squad contribue: celles de ses jalons. */}
+      {roadmapOn && (
+        <InitiativesCard items={squad.roadmap_items} year={squad.year}
+                         editTo={canToggleBudget ? `/initiatives?year=${squad.year}` : undefined}
+                         editLabel={t("squad.manage_initiatives")} />
+      )}
 
       {/* Roadmap par quarter */}
       {roadmapOn && (
@@ -261,13 +256,15 @@ export default function SquadDetailPage() {
                   </span>
                 </div>
                 {items.length > 0 && <ProgressBar pct={cell?.progress_pct ?? 0} />}
-                {cell?.comment && <div className="small muted" style={{ marginTop: 6 }}>{cell.comment}</div>}
                 <div style={{ marginTop: 8 }}>
                   {items.length === 0 && <div className="small muted">{t("squad.no_jalon")}</div>}
                   {items.map((r) => (
                     <div key={r.id} className="item-row clickable-row" role="button" onClick={() => setOpenJalon(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenJalon(r); } }} title={t("jalon.details")}>
                       <Dot status={roadmapRag(r.status)} />
-                      <span className="grow small">{r.title}</span>
+                      <span className="grow small">
+                        {r.initiative_tag && <span className="strong" title={r.initiative_title ?? undefined}>{r.initiative_tag}{t("common.colon")}</span>}
+                        {r.title}
+                      </span>
                       <StageBadge stage={r.release_stage} other={r.release_stage_other} />
                       <span className="small muted">{roadmap(r.status)}</span>
                       <span className="chevron">›</span>
@@ -772,19 +769,19 @@ export function BudgetPanel({ squad, canEdit, canToggle, onChange, manageTo }:
 }
 
 /**
- * Read-only milestone (jalon) detail modal: quarter/theme/stage/status badges,
+ * Read-only milestone (jalon) detail modal: quarter (and month), stage, status,
+ * its initiative,
  * owner, and the non-empty text fields (description, success criteria, benefit,
  * dependencies, risks). Opened by clicking a roadmap row.
  */
 function JalonView({ jalon, onClose, t, roadmap }: { jalon: RoadmapItem; onClose: () => void; t: any; roadmap: any }) {
+  const { lang } = useI18n();
   const fields: Array<[string, string | null | undefined]> = [
     [t("jalon.desc"), jalon.description],
     [t("jalon.success"), jalon.success_criteria],
     [t("jalon.benefit"), jalon.user_benefit],
     [t("jalon.deps"), jalon.dependency_label ?? jalon.dependencies],
     [t("jalon.risks"), jalon.risks],
-    [t("jalon.otd_management"), jalon.otd_label],
-    [t("jalon.otd_squad"), jalon.squad_otd_label],
   ];
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -795,11 +792,17 @@ function JalonView({ jalon, onClose, t, roadmap }: { jalon: RoadmapItem; onClose
         </div>
         <div className="inline" style={{ gap: 8, margin: "8px 0 4px", flexWrap: "wrap" }}>
           <span className="badge badge-navy">Q{jalon.quarter}</span>
-          {jalon.theme && <span className="badge">{jalon.theme}</span>}
+          {jalon.month ? <span className="small muted">{monthLabel(jalon.month, lang)}</span> : null}
           {stageTag(jalon.release_stage) ? <span className="badge">{jalon.release_stage}</span>
             : <span className="small muted">{jalon.release_stage === "OT" ? jalon.release_stage_other : t("jalon.stage_np")}</span>}
           <span className="small muted">{t("jalon.status")}{t("common.colon")}<span className="strong">{roadmap(jalon.status)}</span></span>
         </div>
+        {jalon.initiative_tag && (
+          <div className="jalon-field">
+            <div className="jl">{t("jalon.initiative")}</div>
+            <div className="jv">{`${jalon.initiative_tag}${t("common.colon")}${jalon.initiative_title ?? ""}`}</div>
+          </div>
+        )}
         {jalon.owner && (
           <div className="jalon-field">
             <div className="jl">{t("jalon.owner")}</div>
@@ -943,17 +946,15 @@ function History({ squadId, snapshots }: { squadId: number; snapshots: SnapshotM
 function Compare({ compare }: { compare: any | null }) {
   const { t, formatDateTime, formatDate, roadmap, trend } = useI18n();
   const kpisOn = useModule()("squad_content", "kpis");
-  const progressOn = useModule()("squad_content", "quarter_progress");
   if (!compare) return <div className="small muted" style={{ marginTop: 8 }}>{t("common.loading")}</div>;
   if (!compare.previous) return <div className="small muted" style={{ marginTop: 8 }}>{t("hist.first_submission")}</div>;
 
   // The six sections a submission carries, as the reporting counts them "changed".
   const sections: Array<[string, string]> = [
     ["roadmap_items", t("hist.section.jalons")],
-    ["otds", t("hist.section.otds")],
     ["key_messages", t("hist.section.messages")],
     ["mood", t("hist.section.mood")],
-    ...(progressOn ? [["progress", t("hist.section.progress")] as [string, string]] : []),
+    ["progress", t("hist.section.progress")] as [string, string],
     ...(kpisOn ? [["kpis", t("hist.section.kpis")] as [string, string]] : []),
   ];
   const itemLabel = (c: any) =>
@@ -961,7 +962,7 @@ function Compare({ compare }: { compare: any | null }) {
     || (c.item?.text ? `${t(`km.kind.${c.item.kind}`)}, ${c.item.text}` : "")
     || (c.id === "mood" ? t("hist.section.mood") : String(c.id).startsWith("Q") ? String(c.id) : `#${c.id}`);
   // How a changed field reads: its name in words, its values as the screens show them.
-  const LINKS = new Set(["otd_id", "squad_otd_id", "initiative_id"]);
+  const LINKS = new Set(["initiative_id"]);
   const HIDDEN = new Set(["id"]);
   const value = (f: string, v: any) => {
     if (v === null || v === undefined || v === "") return t("hist.empty");
@@ -969,7 +970,6 @@ function Compare({ compare }: { compare: any | null }) {
     if (f === "trend_status") return trend(v);
     if (f === "quarter") return `Q${v}`;
     if (f === "mood") return t(`mood.${v}`);
-    if (f === "scope") return t(`otd.scope_${v}`);
     if (f === "date") return formatDate(v);
     return String(v);
   };
@@ -1020,7 +1020,7 @@ function Compare({ compare }: { compare: any | null }) {
  * submission holds, in words.
  */
 function FrozenReport({ snapshot }: { snapshot: any }) {
-  const { t, roadmap, trend, formatDate, lang } = useI18n();
+  const { t, roadmap, trend, lang } = useI18n();
   const data = snapshot?.payload ?? snapshot?.data ?? snapshot;
   // The same submission as documents: the export replayed at its own instant.
   const docUrl = (fmt: "html" | "pptx") =>
@@ -1029,7 +1029,6 @@ function FrozenReport({ snapshot }: { snapshot: any }) {
         `${data?.year ? `&year=${data.year}` : ""}&as_of=${encodeURIComponent(snapshot.submitted_at)}`
       : null;
   const jalons = data?.roadmap_items ?? data?.jalons ?? [];
-  const otds = data?.otds ?? [];
   const kpis = data?.kpis ?? [];
   const messages = data?.key_messages ?? [];
   const mood = data?.squad?.mood;
@@ -1048,10 +1047,6 @@ function FrozenReport({ snapshot }: { snapshot: any }) {
           </div>
         )}
       </div>
-      {otds.length > 0 && <div className="strong">{t("hist.section.otds")}</div>}
-      {otds.map((o: any, i: number) => (
-        <div key={`o${i}`}>{o.title}{o.date ? `, ${formatDate(o.date)}` : ""}</div>
-      ))}
       {jalons.length > 0 && <div className="strong">{t("hist.section.jalons")}</div>}
       {jalons.map((j: any, i: number) => (
         <div key={`j${i}`} className="muted">Q{j.quarter} : {j.title} ({roadmap(j.status)})</div>

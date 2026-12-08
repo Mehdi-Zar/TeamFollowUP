@@ -32,12 +32,11 @@ _T = {
         "la version HTML s'ouvre dans le navigateur, la version PPTX dans PowerPoint.",
         "attached_html": "Le document complet est joint (HTML, à ouvrir dans le navigateur).",
         "squads": "Squads", "progress": "Progression", "blocked": "Jalons bloqués",
-        "at_risk": "Jalons à risque", "otd_late": "OTD en retard", "stale": "Reporting périmé",
+        "at_risk": "Jalons à risque", "stale": "Reporting périmé",
         "h_squad": "Squad", "h_status": "Statut", "h_progress": "Avanc.", "h_update": "Dernière saisie",
         "days": "il y a {n} j", "today": "aujourd'hui", "never": "jamais",
         "more": "+{n} autres squads dans le document joint",
         "km": "Messages clés", "watch": "Jalons à surveiller", "leader": "Squad leader",
-        "otd_late_list": "Engagements en retard", "otd_due": "promis le {d}",
         "kpi_watch": "KPI à surveiller",
         "nothing_to_flag": "Aucun point d'attention cette semaine.",
         "week": "semaine {w}", "generated": "données du {d}",
@@ -52,12 +51,11 @@ _T = {
         "the HTML version opens in the browser, the PPTX version in PowerPoint.",
         "attached_html": "The full document is attached (HTML, open it in the browser).",
         "squads": "Squads", "progress": "Progress", "blocked": "Blocked milestones",
-        "at_risk": "At-risk milestones", "otd_late": "Late OTDs", "stale": "Stale reporting",
+        "at_risk": "At-risk milestones", "stale": "Stale reporting",
         "h_squad": "Squad", "h_status": "Status", "h_progress": "Progr.", "h_update": "Last update",
         "days": "{n}d ago", "today": "today", "never": "never",
         "more": "+{n} more squads in the attached document",
         "km": "Key messages", "watch": "Milestones to watch", "leader": "Squad leader",
-        "otd_late_list": "Late commitments", "otd_due": "due {d}",
         "kpi_watch": "KPIs to watch",
         "nothing_to_flag": "Nothing to flag this week.",
         "week": "week {w}", "generated": "data as of {d}",
@@ -142,7 +140,6 @@ def _kpis(s: dict, lang: str) -> str:
              ("progress", f'{s.get("avg_progress", 0)}%', None),
              ("blocked", s.get("blocked", 0), "red" if s.get("blocked") else None),
              ("at_risk", s.get("at_risk", 0), "amber" if s.get("at_risk") else None),
-             ("otd_late", s.get("otd_late", 0), "red" if s.get("otd_late") else None),
              ("stale", s.get("stale", 0), "amber" if s.get("stale") else None)]
     tds = "".join(
         f'<td width="33%" valign="top" style="padding:8px 10px;border:1px solid {LINE}">'
@@ -184,7 +181,7 @@ def _squad_table(rows: list[dict], lang: str, past: bool = False) -> str:
 # The blocks a diffusion can put in its mail (reportconfig.BODY_SECTIONS). The
 # attention blocks read one squad's detail, or every squad of a tribe, each line
 # then starting with its squad's name.
-ATTENTION = ("key_messages", "late_otds", "kpi_watch", "milestones")
+ATTENTION = ("key_messages", "kpi_watch", "milestones")
 Rows = list  # [(squad name or None, detail dict)]
 
 
@@ -215,23 +212,6 @@ def _key_messages(rows: Rows, lang: str) -> str:
         for n, m in found[:_cap(rows, 6, 12)]])
 
 
-def _late_otds(rows: Rows, lang: str) -> str:
-    # The two signals a reader must get without opening the attachment: a
-    # commitment past its date (here), a KPI off target (below). A tribe OTD
-    # served by several squads is listed once.
-    seen, items = set(), []
-    for n, det in rows:
-        for o in det.get("otds") or []:
-            if o.get("status") != "late" or (o.get("id") is not None and o.get("id") in seen):
-                continue
-            seen.add(o.get("id"))
-            due = (f' <span style="color:{GREY}">({_e(_t(lang, "otd_due", d=fmt_date(o["date"], lang)))})</span>'
-                   if o.get("date") else "")
-            items.append(f'{_who(n, lang)}<span style="color:{_RAG["red"]};font-weight:bold">'
-                         f'{_e(o.get("title"))}</span>{due}')
-    return _list(_t(lang, "otd_late_list"), items[:_cap(rows, 6, 15)])
-
-
 def _kpi_watch(rows: Rows, lang: str) -> str:
     from .report import _kpi_value
     off = sorted(((n, k) for n, det in rows for k in det.get("kpis") or []
@@ -254,7 +234,7 @@ def _milestones(rows: Rows, lang: str) -> str:
         for n, it in watch[:_cap(rows, 8, 20)]])
 
 
-_ATTENTION_FN = {"key_messages": _key_messages, "late_otds": _late_otds,
+_ATTENTION_FN = {"key_messages": _key_messages, 
                  "kpi_watch": _kpi_watch, "milestones": _milestones}
 
 

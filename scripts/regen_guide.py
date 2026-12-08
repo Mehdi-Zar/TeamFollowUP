@@ -43,18 +43,18 @@ PAGES = [
      "La sante de chaque squad d'un coup d'oeil : avancement annuel, jalons bloques "
      "ou a risque, fraicheur du reporting, moral de l'equipe. Une recherche, un tri "
      "en boutons et un choix entre cartes et liste ; l'onglet Initiatives liste "
-     "les engagements de la tribe.",
-     ".squad-grid-2, .otd-tbl, table"),
+     "les sujets de l'annee de la tribe, chacun nomme par un tag, avec leurs "
+     "jalons dans toutes les squads.",
+     ".squad-grid-2, .init-tbl, table"),
     ("/roadmap", "Roadmap",
      "La roadmap consolidee : les quatre trimestres en colonnes, les squads en "
-     "lignes, les jalons dans les cases (EA = acces anticipe, GA = disponibilite "
+     "lignes, les jalons dans les cases, regroupes par tag d'initiative (EA = acces anticipe, GA = disponibilite "
      "generale). On peut chercher, trier, et n'afficher que les squads qui "
      "interessent. Exportable en HTML, image et PowerPoint.", ".rmv"),
     ("/saisie", "Reporting (saisie)",
      "L'ecran ou le squad leader, ses co-leaders et les contributeurs mettent la "
-     "squad a jour, etape par etape : les jalons, les engagements OTD de la "
-     "squad (ceux du management s'y lisent), les KPI, le commentaire "
-     "d'avancement, les messages cles, le moral, puis la soumission "
+     "squad a jour, etape par etape : les jalons (chacun dans une initiative, "
+     "qu'on cree au besoin), les KPI, les messages cles, le moral, puis la soumission "
      "du cycle. Un bandeau rappelle quelle squad et quelle semaine on remplit, "
      "et la barre d'etapes dit ce qui est deja renseigne. L'avancement en "
      "pourcentage ne se saisit pas : il se calcule a partir des jalons termines.", ".step-rail"),
@@ -64,18 +64,23 @@ PAGES = [
      "leur nombre de squads : c'est ici qu'on les compare, il n'y a plus de menu "
      "separe. Exportable en HTML et PowerPoint.", ".card"),
     ("/squads/{squad}", "Detail d'une squad",
-     "Tout ce qu'une squad porte : ses initiatives, ses engagements OTD avec "
-     "leur date et leur statut, sa roadmap par trimestre, ses messages cles, les "
+     "Tout ce qu'une squad porte : les initiatives de ses jalons, sa roadmap "
+     "par trimestre, ses messages cles, les "
      "actions decidees en comite, son budget, son equipe et l'historique de ses "
      "soumissions. Chaque section renvoie vers l'endroit ou elle se modifie ; le "
      "budget n'est visible que par la direction de la squad, son tribe leader et "
-     "les admins. Exportable en HTML, image et PowerPoint.", ".otd-tbl, .card"),
+     "les admins. Exportable en HTML, image et PowerPoint.", ".card"),
     ("/mes-squads", "Mes squads",
      "L'endroit ou une squad se regle. Le tribe leader et l'admin y voient "
      "toutes les squads de leur tribe : fiche, squad leader, co-leaders, "
-     "contributeurs, options (KPI, budget), OTD du management, initiatives, "
-     "equipe, budget et comites. Un squad leader n'y voit que les squads qu'il "
-     "dirige : fiche, contributeurs, ses propres OTD, equipe, budget et comites.", ".card"),
+     "contributeurs, options (KPI, budget), equipe, budget et comites. Un squad "
+     "leader n'y voit que les squads qu'il dirige : fiche, contributeurs, equipe, "
+     "budget et comites.", ".card"),
+    ("/otd", "OTD",
+     "Les engagements de date du management, un par jalon. Confidentiel : le "
+     "squad leader et ses co-leaders voient ceux de leurs squads et declarent la "
+     "livraison, le tribe leader voit sa tribe et les pose ; personne d'autre n'a "
+     "ce menu. Taux OTD de l'annee, export Excel, HTML et PowerPoint.", "table"),
     ("/steerco", "Steerco",
      "Le comite de pilotage, mene par les Steerco leaders de la tribe (le tribe "
      "leader par defaut, et les personnes qu'il designe). Deux onglets. Reporting du mois : "

@@ -938,7 +938,7 @@ _PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.prese
 @router.get("/import-org/template")
 def download_org_template(admin: User = Depends(require_admin)):
     """GET /api/admin/import-org/template: download the blank Excel template
-    (4 sheets: Tribu / Squads / Initiatives / OTD) to fill in. Admin only."""
+    (4 sheets: Tribe / Squads / Initiatives / Plateformes) to fill in. Admin only."""
     from ..import_org import template_bytes
     return Response(
         content=template_bytes(),
@@ -954,7 +954,7 @@ async def import_org_upload(
     admin: User = Depends(require_admin),
 ):
     """POST /api/admin/import-org: upload a filled Excel (.xlsx) or YAML file and
-    import the organisation (tribe, squads + leaders, initiatives, OTD). Admin
+    import the organisation (tribe, squads + leaders, initiatives, platforms). Admin
     only. Idempotent: re-running updates existing rows instead of duplicating.
 
     Returns a summary of what was processed. 400 if the file is the wrong format

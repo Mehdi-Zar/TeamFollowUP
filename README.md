@@ -2,8 +2,8 @@
 
 Outil interne de pilotage d'une tribe organisée en **squads** (un cloud provider,
 un service, un domaine data…). Chaque squad a un **responsable (leader)** qui saisit
-sa **roadmap trimestrielle** (jalons par quarter + avancement) et ses **objectifs
-annuels**. L'outil consolide tout dans un **dashboard de cartes** conçu pour faire
+sa **roadmap trimestrielle** (jalons par quarter, chacun rattaché à une **initiative**
+de la tribe, avancement calculé à partir des jalons). L'outil consolide tout dans un **dashboard de cartes** conçu pour faire
 remonter ce qui dérape (le pire en haut), avec **historisation** et **suivi de la
 fraîcheur** des données.
 
@@ -29,8 +29,9 @@ et les [ADR](docs/adr/README.md).
 > `SECRET_KEY` / mot de passe DB issus d'un coffre de secrets.
 
 > Note : certaines sections ci-dessous décrivent le produit initial ; en cas de divergence,
-> **`docs/` fait référence** (ex. le statut RAG des objectifs est désormais *dérivé de l'avancement*,
-> et l'accès aux sections est piloté par la matrice **Personas → capacités**).
+> **`docs/` fait référence** (ex. depuis la version 5.0.0, les objectifs de squad et les thèmes
+> de jalon n'existent plus, les jalons se rangent par **initiative** et l'OTD est **confidentiel**,
+> voir [41](docs/41-refonte-initiatives-jalons-otd.md) ; l'accès aux sections est piloté par la matrice **Personas → capacités**).
 
 ## Démarrage en une commande
 
@@ -79,10 +80,17 @@ Tous les comptes de démonstration utilisent le mot de passe `demo`.
 - **Squad** : liste plate, chaque squad a un **responsable** (squad leader), une **équipe**
   (membres : fiches personnes, optionnellement reliées à un compte), un ou plusieurs
   **produits** et, en option, du **hardware**.
-- **Roadmap** : des **jalons** rattachés à un **quarter** (`année` + `Q1..Q4`) avec un
-  statut (planifié / en cours / livré / à risque / en retard). Chaque quarter porte un
-  **curseur d'avancement** (0-100 %) saisi par le squad leader.
-- **Objectifs** : annuels, statut RAG, **posés par le tribe leader** (lecture seule côté squad leader).
+- **Initiatives** : les sujets de l'année de la tribe, transverses aux squads, nommés par un
+  **tag** court (unique dans la tribe et l'année) avec un titre et une description. Créées à la
+  volée depuis un jalon par toute personne qui fait le reporting ; le tribe leader les renomme,
+  les fusionne, les reconduit sur l'année suivante et supprime celles qui sont vides.
+- **Roadmap** : des **jalons** rattachés à une initiative et à un **quarter** (`année` +
+  `Q1..Q4`, mois facultatif), avec un statut (dans les temps / à risque / bloqué / terminé).
+  L'avancement d'un quarter est **calculé** à partir de ses jalons ; la squad peut seulement
+  déclarer un quarter « non concerné ». La roadmap montre un couloir par tag d'initiative.
+- **OTD** : l'engagement du management sur la date d'un jalon, posé par le tribe leader.
+  **Confidentiel** (il compte dans le bonus du squad leader) : il n'apparaît que dans le menu
+  **OTD**, pour le squad leader et ses co-leaders (leurs squads), le tribe leader et l'admin.
 - En détail : **KPIs** chiffrés, **équipe / organigramme de la squad**, **historique** des
   soumissions + comparaison, **exports**.
 - **Comitologie** (optionnelle, module *Comitologie* désactivé par défaut) : le squad leader
@@ -93,18 +101,17 @@ Tous les comptes de démonstration utilisent le mot de passe `demo`.
 ## Fonctionnalités
 
 - **Dashboard (accueil)** : compteurs globaux + **grille de grandes cartes par squad**, chaque
-  carte affichant la pastille de statut, les **4 mini-barres Q1→Q4**, le détail des objectifs
-  (R/A/V), les jalons livrés/en retard, le nombre de membres et la fraîcheur. Sélecteur
+  carte affichant la pastille de statut, les **4 mini-barres Q1→Q4**, les jalons terminés/bloqués/à risque, le nombre de membres et la fraîcheur. Sélecteur
   d'**année**, filtres **statut / fraîcheur**. Clic → détail.
 - **Détail squad** : en-tête avec **produits & hardware** de la squad + le squad leader ;
-  **OTD** (objectifs annuels engagés), **roadmap détaillée** par quarter, **messages clés**
+  **initiatives** où la squad a des jalons, **roadmap détaillée** par quarter, **messages clés**
   (succès / alerte / risque, horodatés), **budget** (total / consommé / prévision + statut
   RAG, visible uniquement par l'admin, le tribe leader et le squad leader concerné), KPIs,
   **équipe (organigramme)**, historique + comparaison, **exports HTML & PPTX** au rendu
   fidèle à l'écran.
 - **Saisie (guidée)** : page unique avec bandeau explicatif et **checklist de complétion** ;
-  édition de la roadmap (jalons + curseur), des KPIs et de l'**équipe** ; objectifs en lecture
-  seule pour le squad leader ; bouton **« Soumettre »** → instantané immuable + fraîcheur.
+  édition de la roadmap (jalons, chacun dans une initiative, et case « non concerné » par
+  quarter), des KPIs et de l'**équipe** ; bouton **« Soumettre »** → instantané immuable + fraîcheur.
 - **Organigramme global** : arbre éditable de la tribe (un nœud peut être relié à une squad
   pour afficher son statut), **modifiable par le tribe leader** ; clic sur un nœud relié → détail.
 - **Aperçu persona** : l'admin peut voir l'app « en tant que » chaque rôle (lecture seule).
@@ -124,9 +131,8 @@ Tous les comptes de démonstration utilisent le mot de passe `demo`.
 
 ## Statut d'une squad (calculé côté serveur)
 
-- **rouge / bloqué** si ≥1 jalon du **quarter courant** en retard, OU ≥1 objectif rouge,
-  OU ≥2 objectifs orange ;
-- sinon **orange / sous tension** si ≥1 jalon du quarter courant à risque, OU ≥1 objectif orange ;
+- **rouge / bloqué** si ≥1 jalon du **quarter courant** est bloqué ;
+- sinon **orange / sous tension** si ≥1 jalon du quarter courant est à risque ;
 - sinon **vert / tenu**.
 
 La donnée est **périmée** si la dernière soumission dépasse le seuil (défaut 7 jours,
@@ -136,10 +142,10 @@ La donnée est **périmée** si la dernière soumission dépasse le seuil (défa
 
 - **admin** : accès total ; seul à voir l'Administration et les Réglages. Peut prévisualiser
   l'application « en tant que » n'importe quelle persona (aperçu lecture seule).
-- **tribe_leader** : crée et gère les squads, gère les membres, **définit les objectifs et leur
-  statut**, construit et modifie l'**organigramme global** de la tribe.
-- **squad_leader** : gère **sa** squad - roadmap (jalons + avancement), KPIs, membres ; soumet
-  les cycles. Les objectifs lui sont en **lecture seule** (posés par le tribe leader).
+- **tribe_leader** : crée et gère les squads, gère les membres, **gère les initiatives**
+  (renommer, fusionner, reconduire), **pose les OTD** des jalons de sa tribe, construit et modifie l'**organigramme global** de la tribe.
+- **squad_leader** : gère **sa** squad - roadmap (jalons), KPIs, membres ; soumet
+  les cycles. Voit les OTD de ses squads dans le menu OTD et en **déclare la livraison**.
 - **member** : lecture seule de ce que voit un squad leader (dashboard, détail, organigramme).
 
 ## Variables d'environnement
@@ -219,7 +225,7 @@ Avec OIDC et SAML à `false`, l'application reste pleinement fonctionnelle via l
 docker compose run --rm app pytest
 ```
 
-Couvrent : statut dominant (roadmap du quarter + objectifs), fraîcheur, avancement par
+Couvrent : statut dominant (roadmap du quarter), fraîcheur, avancement par
 quarter, snapshot immuable + comparaison, et contrôle d'accès par rôle.
 
 ## Structure du dépôt

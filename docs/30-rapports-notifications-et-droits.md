@@ -104,7 +104,6 @@ Le **corps du mail** se compose, par sorte de mail (`body`), de blocs a cocher
 | `kpis` | chiffres cles (pour une squad : statut, avancement, derniere saisie, squad leader) |
 | `squads` | tableau des squads (pas pour le recap d'une squad) |
 | `key_messages` | messages cles (risques, alertes, reussites) |
-| `late_otds` | engagements (OTD) en retard |
 | `kpi_watch` | KPI sous pression ou manques |
 | `milestones` | jalons bloques ou a risque |
 
@@ -176,10 +175,17 @@ personnels reste en base mais n'est plus lue.
 
 Il part a chaque modification d'une squad et commence par une phrase qui dit qui a
 modifie quoi et quand (« Alice a modifie : KPI, squad X, le ... »), suivie du
-document de la squad. Les declencheurs couvrent l'avancement, la roadmap, les OTD,
-le budget, les messages cles, et desormais les engagements de la squad, les KPI,
-les comites, l'equipe et le moral. Une configuration enregistree avec tous les
-anciens declencheurs coches recoit les nouveaux : « tout » veut toujours dire tout.
+document de la squad. Les declencheurs couvrent la soumission, la roadmap, le
+budget, les messages cles, les KPI, les comites, l'equipe et le moral. Une
+configuration enregistree avec tous les anciens declencheurs coches recoit les
+nouveaux : « tout » veut toujours dire tout.
+
+Depuis 5.0.0, les declencheurs « otd » et « progress » (commentaire de trimestre)
+n'existent plus : l'OTD est confidentiel et ne part dans aucun mail (voir
+[36](36-statut-des-otd.md)), et le commentaire de trimestre a disparu. Une
+configuration enregistree qui les cochait les perd a la lecture
+(`changeconfig.py`). Le bloc `late_otds` des diffusions est retire de la meme
+facon des configurations enregistrees (`reportconfig.py`).
 
 En plus de la liste d'adresses, deux boutons ajoutent a la liste le tribe leader de la squad et
 ses squad leaders. Ce reglage reste celui de l'administrateur (une seule liste pour
@@ -212,15 +218,14 @@ Le serveur suit les cases (`app/tabaccess.py`) :
 
 Le menu Administration apparait des qu'un persona a au moins un onglet.
 
-## 5. Deux regles de saisie liees
+## 5. Une regle de saisie liee
 
-- **Deux engagements OTD au plus par mois pour une meme squad**, qu'elle les prenne ou
-  que le management les lui assigne (`otds.MAX_OTD_PER_MONTH`). Un troisieme, ou un
-  engagement deplace vers un mois plein, est refuse (409). Le plafond etait par tribe
-  pour le management, ce qui limitait toute une tribe a deux engagements par mois. Un
-  engagement du management qui ne vise aucune squad n'est pas plafonne.
 - **Un squad leader arrive sur sa squad** dans la saisie ; le selecteur n'apparait
   que s'il en dirige plusieurs.
+
+Le plafond de deux OTD par mois et par squad a disparu en 5.0.0 : un OTD porte sur
+un seul jalon et le tribe leader (ou l'admin) le pose, dans le menu OTD (voir
+[36](36-statut-des-otd.md)).
 
 ## Ou est le code
 
@@ -231,4 +236,4 @@ Le menu Administration apparait des qu'un persona a au moins un onglet.
 | Mail de modification | `backend/app/changenotify.py`, `backend/app/changeconfig.py` |
 | Onglets par persona | `backend/app/personasconfig.py`, `backend/app/tabaccess.py`, `backend/app/deps.py` |
 | Ecrans | `frontend/src/components/ReportsMail.tsx` (menu Rapports par mail), `frontend/src/pages/admin/configuration.tsx`, `frontend/src/pages/admin/organisation.tsx` |
-| Tests | `backend/tests/test_mail_plan.py`, `test_report.py`, `test_changenotify.py`, `test_rbac_admin.py`, `test_otds.py` |
+| Tests | `backend/tests/test_mail_plan.py`, `test_report.py`, `test_changenotify.py`, `test_rbac_admin.py`, `test_otd_confidential.py` |

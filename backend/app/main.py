@@ -350,12 +350,6 @@ async def _start_weekly_progress_scheduler():
                                 from .changenotify import flush_pending
                                 flush_pending()
                                 purge_old_records(db)
-                                # OTDs not delivered by the end of their year move on
-                                # to the next one (does nothing but in January).
-                                from .otdcarry import carry_over_otds
-                                carried = carry_over_otds(db)
-                                if carried:
-                                    logging.getLogger("trt.otd").info("OTDs carried over: %s", carried)
                                 # Automatic data snapshot when one is due (off by
                                 # default, see app/datasnapshots.py).
                                 from .datasnapshots import run_due_snapshot

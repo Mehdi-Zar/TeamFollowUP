@@ -1,6 +1,6 @@
 # 41. Refonte Initiatives, Jalons, OTD : plan et reprise de l'existant
 
-Statut : **plan à valider**, rien n'est encore réalisé.
+Statut : **réalisé dans la version 5.0.0** (décision : [ADR 0026](adr/0026-initiative-tag-jalon-et-otd-confidentiel.md)). Le plan ci-dessous est gardé tel qu'il a été validé.
 
 ## 1. Le modèle cible
 

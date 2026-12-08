@@ -18,6 +18,7 @@ from ..deps import (assert_can_read_squad, get_current_user, record_audit,
                     require_capability, require_module, require_writer)
 from ..models import (ReportSnapshot, Squad, User, carry_over_key_messages,
                       current_key_messages, utcnow)
+from ..frozen import public_payload
 from ..serializers import annual_progress, dependency_label
 from ..schemas import SnapshotMeta, SnapshotOut, SubmitCycleIn
 
@@ -28,42 +29,34 @@ router = APIRouter(prefix="/api/squads/{squad_id}/snapshots", tags=["snapshots"]
 def build_payload(db: Session, squad: Squad, year: int) -> dict:
     """Serialize the squad's current state for `year` into the snapshot payload dict.
 
-    Deux lectures en tirent deux choses differentes, et le payload doit servir les
-    deux. L'historique d'une squad compare deux soumissions, champ par champ:
-    jalons, engagements, messages, moral, avancement, KPI. Un **export date** (`reportasof`) reprend,
-    lui, le document entier tel qu'il partait ce jour-la, ce qui demande aussi les
-    engagements OTD, les initiatives, les messages cles, le moral et le detail des
-    jalons: sans eux, une version passee du dashboard se serait reconstruite avec
-    les liens et les dates d'aujourd'hui, c'est a dire faux.
+    Two readings use it. The squad's history compares two submissions, field by
+    field: jalons, key messages, mood, quarters, KPIs. A **dated export**
+    (``reportasof``) rebuilds the whole document as it went out that day, which
+    also needs the jalons' initiatives (tag and title written in clear: the
+    initiative may be renamed or merged later, the submission must not move).
 
-    Le budget n'y est pas, et c'est delibere: une saisie figee se lit par tout
-    utilisateur qui voit la squad, alors que ses chiffres de budget ne se montrent
-    qu'a ses responsables. Un export date reprend donc le budget du jour, filtre
-    comme il l'a toujours ete.
+    Neither the budget nor anything about an OTD is in there, on purpose: a frozen
+    submission is read by anyone who sees the squad, while the budget figures are
+    for its leadership and the OTD is confidential (docs/41).
     """
     progress = st.year_progress(squad, year)
-    comments = st.quarter_comments(squad, year)
     na = st.quarter_na(squad, year)
-    # Les engagements de la squad, lus exactement comme le rapport les lit.
-    from ..report import otd_rows_for_tribes, otds_of_squad
-    from ..models import Initiative
-    otds = otds_of_squad(squad, otd_rows_for_tribes(db, {squad.tribe_id}, year),
-                         year, utcnow())
-    initiatives = db.scalars(
-        select(Initiative).where(Initiative.year == year, Initiative.squad_id == squad.id)
-        .order_by(Initiative.display_order, Initiative.id)).all()
+    items = sorted((r for r in squad.roadmap_items if r.year == year),
+                   key=lambda x: (x.quarter, x.month or 0, x.display_order, x.id))
+    seen, initiatives = set(), []
+    for r in items:
+        if r.initiative_id not in seen:
+            seen.add(r.initiative_id)
+            initiatives.append({"id": r.initiative.id, "tag": r.initiative.tag, "title": r.initiative.title})
     return {
         "year": year,
         "roadmap_items": [
-            {"id": r.id, "title": r.title, "quarter": r.quarter, "status": r.status,
-             "release_stage": r.release_stage, "release_stage_other": r.release_stage_other, "owner": r.owner, "theme": r.theme,
-             "initiative_id": r.initiative_id,
-             # Les deux rattachements d'engagement: c'est ce qui pose un jalon sous
-             # le mois de la promesse qu'il tient, sur la frise.
-             "otd_id": r.otd_id, "squad_otd_id": r.squad_otd_id,
+            {"id": r.id, "title": r.title, "quarter": r.quarter, "month": r.month, "status": r.status,
+             "release_stage": r.release_stage, "release_stage_other": r.release_stage_other,
+             "owner": r.owner, "initiative_id": r.initiative_id,
+             "initiative_tag": r.initiative.tag, "initiative_title": r.initiative.title,
              "dependency": dependency_label(r)}
-            for r in sorted(squad.roadmap_items, key=lambda x: (x.quarter, x.display_order, x.id))
-            if r.year == year
+            for r in items
         ],
         # L'etat de la squad au moment de la soumission: son nom et son responsable
         # sont des etiquettes, mais son avancement, son statut et son moral sont ce
@@ -77,19 +70,14 @@ def build_payload(db: Session, squad: Squad, year: int) -> dict:
             "mood_at": squad.mood_at.date().isoformat() if squad.mood_at else None,
             "mood_comment": squad.mood_comment,
         },
-        "otds": otds,
-        "initiatives": [
-            {"id": i.id, "title": i.title, "owner": i.owner,
-             "deadline": i.deadline.date().isoformat() if i.deadline else None}
-            for i in initiatives
-        ],
+        "initiatives": initiatives,
         "key_messages": [
             {"kind": m.kind, "text": m.text,
              "created_at": m.created_at.strftime("%Y-%m-%d %H:%M") if m.created_at else None}
             for m in current_key_messages(squad.key_messages, year)
         ],
-        "quarter_progress": {str(q): {"progress_pct": progress[q], "comment": comments[q],
-                                      "not_applicable": q in na} for q in (1, 2, 3, 4)},
+        "quarter_progress": {str(q): {"progress_pct": progress[q], "not_applicable": q in na}
+                             for q in (1, 2, 3, 4)},
         "kpis": [
             {"id": k.id, "name": k.name, "unit": k.unit,
              "current_value": float(k.current_value) if k.current_value is not None else None,
@@ -170,20 +158,20 @@ def _visible_squad(db: Session, user: User, squad_id: int) -> Squad:
 
 
 # What "changed since the last submission" compares, per step of the reporting.
-# Each reads a slice of the payload; the OTD slice leaves out their status, which
-# moves with the calendar (a commitment turns late by itself) and is not an edit.
+# Both sides go through frozen.public_payload, so an old submission compares with
+# a new one on what they share, without phantom changes.
 def _slices(payload: dict) -> dict:
-    squad = payload.get("squad") or {}
+    p = public_payload(payload)
+    squad = p.get("squad") or {}
     return {
-        "roadmap": [{k: v for k, v in (r or {}).items() if k not in ("otd_id", "initiative_id", "dependency")}
-                    for r in payload.get("roadmap_items") or []],
-        "otds": [(o.get("id"), o.get("title"), o.get("date")) for o in payload.get("otds") or []
-                 if o.get("scope", "squad") == "squad"],
-        "key_messages": [(m.get("kind"), m.get("text")) for m in payload.get("key_messages") or []],
+        "roadmap": [{k: v for k, v in (r or {}).items()
+                     if k not in ("initiative_title", "dependency")}
+                    for r in p.get("roadmap_items") or []],
+        "key_messages": [(m.get("kind"), m.get("text")) for m in p.get("key_messages") or []],
         "mood": (squad.get("mood"), squad.get("mood_comment")),
-        "kpis": payload.get("kpis") or [],
-        "progress": {q: ((v or {}).get("comment"), bool((v or {}).get("not_applicable")))
-                     for q, v in (payload.get("quarter_progress") or {}).items()},
+        "kpis": p.get("kpis") or [],
+        "progress": {q: bool((v or {}).get("not_applicable"))
+                     for q, v in (p.get("quarter_progress") or {}).items()},
     }
 
 
@@ -193,7 +181,7 @@ def pending_changes(squad_id: int, year: int | None = None, db: Session = Depend
     """GET /api/squads/{squad_id}/snapshots/pending?year=
 
     What changed since the squad's last submission for that year, step by step:
-    ``{"last": {cycle_label, submitted_at} | null, "changed": {roadmap, otds,
+    ``{"last": {cycle_label, submitted_at} | null, "changed": {roadmap,
     key_messages, mood, kpis, progress}, "any": bool}``. Drives the state of each
     step of the reporting and the "unsubmitted changes" badge. Never submitted:
     every step with content counts as changed.
@@ -264,7 +252,14 @@ def get_snapshot(squad_id: int, snapshot_id: int, db: Session = Depends(get_db),
     snap = db.get(ReportSnapshot, snapshot_id)
     if snap is None or snap.squad_id != squad_id:
         raise HTTPException(status_code=404, detail="Snapshot introuvable")
-    return snap
+    return _public(snap)
+
+
+def _public(snap: ReportSnapshot) -> dict:
+    """A snapshot as returned: its payload in the current shape, OTD-free."""
+    out = SnapshotOut.model_validate(snap).model_dump()
+    out["payload"] = public_payload(snap.payload)
+    return out
 
 
 @router.get("/{snapshot_id}/compare", response_model=dict)
@@ -290,8 +285,8 @@ def compare_to_previous(squad_id: int, snapshot_id: int, db: Session = Depends(g
         .order_by(ReportSnapshot.submitted_at.desc())).all()
         if (sn.payload or {}).get("year") == year), None)
     return {
-        "current": SnapshotOut.model_validate(snap).model_dump(),
-        "previous": SnapshotOut.model_validate(previous).model_dump() if previous else None,
+        "current": _public(snap),
+        "previous": _public(previous) if previous else None,
         "diff": _diff(previous.payload if previous else None, snap.payload),
     }
 
@@ -302,26 +297,23 @@ def _index(items):
 
 
 def _keyed(payload: dict | None) -> dict:
-    """The six compared sections of a payload, each as a list of items with an id.
+    """The compared sections of a payload, each as a list of items with an id.
 
-    Milestones and KPIs carry their own id. An OTD is compared on what the squad
-    writes (title, date, scope), not on its status, which moves with the calendar.
-    A key message has no id: its kind and text are its identity. The mood and each
-    quarter's progress comment are single values, under a fixed id.
+    Jalons and KPIs carry their own id. A key message has no id: its kind and text
+    are its identity. The mood and each quarter's N/A flag are single values,
+    under a fixed id. The payload is read in the current shape (no OTD).
     """
-    p = payload or {}
+    p = public_payload(payload)
     squad = p.get("squad") or {}
     return {
         "roadmap_items": p.get("roadmap_items") or [],
-        "otds": [{"id": o.get("id"), "title": o.get("title"), "date": o.get("date"),
-                  "scope": o.get("scope")} for o in p.get("otds") or []],
         "key_messages": [{"id": f"{m.get('kind')}:{m.get('text')}", "kind": m.get("kind"),
                           "text": m.get("text")} for m in p.get("key_messages") or []],
         "mood": ([{"id": "mood", "mood": squad.get("mood"), "mood_comment": squad.get("mood_comment")}]
                  if squad.get("mood") or squad.get("mood_comment") else []),
-        "progress": [{"id": f"Q{q}", "comment": (v or {}).get("comment")}
+        "progress": [{"id": f"Q{q}", "not_applicable": True}
                      for q, v in sorted((p.get("quarter_progress") or {}).items())
-                     if (v or {}).get("comment")],
+                     if (v or {}).get("not_applicable")],
         "kpis": p.get("kpis") or [],
     }
 
@@ -329,8 +321,8 @@ def _keyed(payload: dict | None) -> dict:
 def _diff(prev: dict | None, cur: dict) -> dict:
     """Compute a per-section diff between two snapshot payloads.
 
-    For each of the six sections the reporting submits (milestones, OTD, key
-    messages, mood, progress comments, KPIs), classify every item as added (only
+    For each section the reporting submits (jalons, key messages, mood, quarters
+    not concerned, KPIs), classify every item as added (only
     in cur), removed (only in prev) or changed (field-level from/to deltas). A
     None `prev` yields an all-"added" diff.
     """

@@ -1,5 +1,5 @@
 """Idempotent demo seed - rich, fully-populated dataset to exercise every feature:
-9 squads across 2 tribes, OTD commitments, a quarterly
+9 squads across 2 tribes, initiatives, OTD commitments, a quarterly
 roadmap with fully-filled milestones, quarter progress + comments, KPIs with
 values/targets/comments, squad members (with manager hierarchy), an editable org
 chart, report snapshots (two squads intentionally stale), a live feed with
@@ -125,20 +125,44 @@ def run_seed(db: Session) -> None:
 
     all_squads = [aws, gcp, azure, paiements, onboarding, support, dataplat, analytics, secu]
 
+    # ---- Initiatives: the subjects of the year, named by a tag (docs/41). Every
+    #      jalon belongs to one; jalons of several squads share one. ----
+    def initiative(tribe, tag, title, desc=None):
+        """Add an initiative of the tribe for the year."""
+        i = Initiative(tribe_id=tribe.id, year=year, tag=tag, title=title, description=desc)
+        db.add(i)
+        return i
+    i_finops = initiative(tribe_a, "FinOps", "Souveraineté cloud et FinOps",
+                          "Réduire la dépendance et le coût du socle cloud.")
+    i_pay = initiative(tribe_a, "Paiements", "Résilience des paiements",
+                       "Passer sous 1% d'échec et fiabiliser la chaîne d'autorisation.")
+    i_secu = initiative(tribe_a, "Sécurité", "Sécurité et conformité",
+                        "Identités, vulnérabilités et conformité du socle.")
+    i_data = initiative(tribe_b, "Data", "Valorisation de la donnée",
+                        "Un socle data fiable et un décisionnel adopté.")
+    i_onb = initiative(tribe_b, "Onboarding", "Excellence de l'onboarding",
+                       "Augmenter la complétion KYC et l'activation.")
+    db.flush()
+    _init_of = {aws.id: i_finops, gcp.id: i_finops, azure.id: i_secu, paiements.id: i_pay,
+                secu.id: i_secu, onboarding.id: i_onb, support.id: i_onb,
+                dataplat.id: i_data, analytics.id: i_data}
+
     # Map the seed's readable jalon statuses onto the RoadmapItem status vocabulary.
     _jmap = {"planned": "on_track", "in_progress": "on_track", "done": "done", "at_risk": "at_risk", "late": "blocked"}
 
     def jal(s, q, title, status, o=0, owner=None, benefit=None, desc=None, success=None, deps=None, risks=None):
         """Add a roadmap milestone (jalon) in quarter `q`, translating `status`."""
         db.add(RoadmapItem(squad_id=s.id, year=year, quarter=q, title=title,
+                           initiative_id=_init_of[s.id].id,
                            status=_jmap.get(status, status), display_order=o,
                            owner=owner, user_benefit=benefit, description=desc,
                            success_criteria=success, dependencies=deps, risks=risks))
 
     def prog(s, vals, comments=(None, None, None, None)):
-        """Add the four quarterly progress percentages (with optional comments)."""
-        for q, v, c in zip((1, 2, 3, 4), vals, comments):
-            db.add(QuarterProgress(squad_id=s.id, year=year, quarter=q, progress_pct=v, comment=c))
+        """Add the four quarterly progress percentages (the comments are no longer
+        kept: the quarter has no comment since docs/41)."""
+        for q, v in zip((1, 2, 3, 4), vals):
+            db.add(QuarterProgress(squad_id=s.id, year=year, quarter=q, progress_pct=v))
 
     def kpi(s, name, trend, cur=None, tgt=None, unit=None, comment=None):
         """Add a KPI with its current/target values and trend status."""
@@ -436,21 +460,6 @@ def run_seed(db: Session) -> None:
                         excerpt="Migration FinOps terminée : -12% sur la facture AWS ce trimestre.", link="/fil",
                         is_read=False, created_at=now - timedelta(days=1)))
 
-    # ---- Initiatives (tribe-leader strategic bets, visible to all, in exports) ----
-    def initiative(tribe, title, sq, owner, q, desc=None):
-        """Add a tribe-leader strategic initiative with a quarter deadline."""
-        db.add(Initiative(tribe_id=tribe.id, year=year, title=title,
-                          squad_id=sq.id if sq else None, owner=owner,
-                          deadline=qdate(q), description=desc))
-    initiative(tribe_a, "Souveraineté cloud & FinOps", aws, "Nadia Khaldi", 4,
-               "Réduire la dépendance et le coût du socle cloud.")
-    initiative(tribe_a, "Résilience des paiements", paiements, "Nadia Khaldi", 3,
-               "Passer sous 1% d'échec et fiabiliser la chaîne d'autorisation.")
-    initiative(tribe_b, "Valorisation de la donnée", dataplat, "Karim Belkacem", 3,
-               "Un socle data fiable et un décisionnel adopté.")
-    initiative(tribe_b, "Excellence de l'onboarding", onboarding, "Karim Belkacem", 2,
-               "Augmenter la complétion KYC et l'activation.")
-
     # ---- Budgets (enabled on a few squads; visible to squad leader + tribe leader) ----
     def budget(s, total, spent, forecast, comment=None):
         """Enable budgeting on a squad and add its total/spent/forecast figures."""
@@ -483,47 +492,23 @@ def run_seed(db: Session) -> None:
 
     db.flush()
 
-    # ---- OTD (On-Time Delivery): the tribe leader commits a squad leader to a firm
-    #      date; on-time status is derived from that squad's attached milestones. ----
-    def otd(tribe, title, owner_leader_key, committed_q, jalon_squad, jalon_max=2):
-        """Create an OTD commitment and attach the squad's first `jalon_max`
-        milestones to it, so on-time status is derived from those milestones."""
-        o = Otd(tribe_id=tribe.id, year=year, title=title,
-                owner_user_id=leaders[owner_leader_key].id,
-                committed_date=qdate(committed_q, 28))
-        db.add(o)
-        db.flush()
+    # ---- OTD: the tribe leader commits on the date of one jalon (docs/41). ----
+    def otd(squad, committed_q, nth=0):
+        """Commit on the squad's ``nth`` jalon of the year, at the end of a quarter."""
         js = db.scalars(
-            select(RoadmapItem).where(RoadmapItem.squad_id == jalon_squad.id)
-            .order_by(RoadmapItem.quarter, RoadmapItem.id).limit(jalon_max)
-        ).all()
-        for j in js:
-            j.otd_id = o.id
-    otd(tribe_a, "Data lake GCP en production", "gcp", 3, gcp)
-    otd(tribe_a, "Bascule PSP v2 a 100%", "paiements", 3, paiements)
-    otd(tribe_b, "Datamart finance v1 livre", "analytics", 2, analytics)
-
-    # ---- Les engagements que la squad prend elle-meme, a cote de ceux du
-    #      management. La demonstration montre les deux portees, sinon la
-    #      distinction que les documents rendent lisible n'a rien a distinguer.
-    def squad_otd(squad, title, committed_q, jalon_max=2):
-        """Un engagement de squad, avec ses propres jalons. Le lien passe par
-        ``squad_otd_id``: un jalon peut ainsi tenir a la fois cet engagement et
-        celui du management, ce qui est le cas courant."""
-        o = Otd(tribe_id=squad.tribe_id, year=year, title=title, scope="squad",
-                squad_id=squad.id, owner_user_id=squad.leader_user_id,
-                committed_date=qdate(committed_q, 15))
-        db.add(o)
-        db.flush()
-        js = db.scalars(
-            select(RoadmapItem).where(RoadmapItem.squad_id == squad.id)
-            .order_by(RoadmapItem.quarter, RoadmapItem.id).limit(jalon_max)
-        ).all()
-        for j in js:
-            j.squad_otd_id = o.id
-    squad_otd(gcp, "Montee de version sans coupure", 2)
-    squad_otd(paiements, "Bascule des environnements", 4)
-    squad_otd(analytics, "Reprise des flux historiques", 3)
+            select(RoadmapItem).where(RoadmapItem.squad_id == squad.id, RoadmapItem.year == year)
+            .order_by(RoadmapItem.quarter, RoadmapItem.id)).all()
+        if len(js) <= nth:
+            return
+        when = qdate(committed_q, 28)
+        db.add(Otd(tribe_id=squad.tribe_id, year=year, squad_id=squad.id, roadmap_item_id=js[nth].id,
+                   committed_date=when, initial_committed_date=when))
+    otd(gcp, 3)
+    otd(gcp, 2, 1)
+    otd(paiements, 3)
+    otd(paiements, 4, 1)
+    otd(analytics, 2)
+    otd(analytics, 3, 1)
 
     db.commit()
     logger.info("Seed appliqué : %d squads (année %d), objectifs datés, jalons détaillés, "

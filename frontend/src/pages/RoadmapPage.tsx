@@ -24,13 +24,13 @@ import { useConfig } from "../config";
 
 const QS = [1, 2, 3, 4];
 
-/** Group milestones by theme, preserving first-seen order. A blank theme yields
- *  an empty key (rendered without a header). Mirrors the export grouping. */
-function groupByTheme(items: RoadmapCellItem[]): [string, RoadmapCellItem[]][] {
+/** Group milestones by their initiative's tag (docs/41: one lane per tag),
+ *  preserving first-seen order. Mirrors the export grouping. */
+function groupByTag(items: RoadmapCellItem[]): [string, RoadmapCellItem[]][] {
   const order: string[] = [];
   const map = new Map<string, RoadmapCellItem[]>();
   for (const it of items) {
-    const key = (it.theme ?? "").trim();
+    const key = (it.initiative_tag ?? "").trim();
     if (!map.has(key)) { map.set(key, []); order.push(key); }
     map.get(key)!.push(it);
   }
@@ -198,7 +198,7 @@ export default function RoadmapPage() {
                         const items = s.quarters.find((qd) => qd.q === qn)?.items ?? [];
                         return (
                           <td key={qn} className="rmv-cell">
-                            {items.length === 0 ? <span className="muted small">-</span> : groupByTheme(items).map(([theme, group], gi) => (
+                            {items.length === 0 ? <span className="muted small">-</span> : groupByTag(items).map(([theme, group], gi) => (
                               <div key={gi} className="rmv-group">
                                 {theme && <div className="rmv-theme">{theme}</div>}
                                 {group.map((it, i) => <JalonLine key={i} it={it} />)}

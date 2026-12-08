@@ -70,11 +70,11 @@ fields.
 `GET ""`; `GET /{id}` (detail); `GET /{id}/dependents`; `GET /{id}/roadmap.pptx`; `GET /{id}/roadmap.html`;
 `POST ""`; `PUT /{id}`; `DELETE /{id}`; `PUT /{id}/quarter-progress`.
 
-`PUT /{id}/quarter-progress` records the quarter's **comment**. The percentage is
-derived from that quarter's milestones (`status.year_progress`) and is what every
-screen displays; it is stored alongside so the row matches what was shown. A caller
-that still sends `progress_pct` overrides it, which is the only reason the field is
-still accepted. `co_leader_user_ids` on `PUT /{id}` replaces the squad's co-leaders
+`PUT /{id}/quarter-progress` (`{year, quarter, not_applicable}`) only says whether a
+quarter concerns the squad ("non concerne", shown N/A rather than 0 %). 409 on a quarter
+that has milestones. The percentage is derived from that quarter's milestones
+(`status.year_progress`) and is never typed; the quarter comment is gone since 5.0.
+Whoever reports for the squad. `co_leader_user_ids` on `PUT /{id}` replaces the squad's co-leaders
 (structural: tribe leader or admin).
 
 ### dashboard (`/api/dashboard`)
@@ -87,38 +87,69 @@ still accepted. `co_leader_user_ids` on `PUT /{id}` replaces the squad's co-lead
 `GET ""`; `POST ""`; `PUT /{id}`; `DELETE /{id}` (edit = tribe/admin)
 
 ### initiatives (`/api/initiatives`)
-`GET ""`; `POST ""`; `PUT /{id}`; `DELETE /{id}` (manage = admin/tribe).
-`GET /candidate-jalons?squad_id=&year=` - les jalons d'une squad, chacun avec
-l'initiative qui le prend deja. `PUT /{id}/jalons` - pose l'ensemble des jalons qui
-servent l'initiative (remplace le precedent). C'est le **seul** endroit ou ce lien
-se pose, comme `PUT /api/otds/{id}/jalons` l'est pour un engagement : il ne figure
-pas dans l'edition d'un jalon, ou deux ecrans finiraient par se contredire.
+`GET ""?tribe_id=&year=` - les initiatives de l'annee (tag, titre, description), chacune
+avec ses jalons, ses squads, son avancement et `needs_review` (reprise 0059); un admin
+choisit la tribe, les autres lisent la leur.
+`POST ""` - une nouvelle initiative (`tribe_id`, `year`, `tag` de 40 caracteres au plus,
+`title`, `description`) : le tribe leader, l'admin, ou toute personne qui fait le reporting
+d'une squad de la tribe (creation a la volee depuis la fenetre d'un jalon), 403 sinon.
+Le tag est unique dans la tribe et l'annee, sans tenir compte de la casse ni des accents
+(409).
+`PUT /{id}` - renommer, decrire; enregistrer leve `needs_review`.
+`POST /{id}/merge` (`{into_id}`) - deplace tous les jalons dans une autre initiative de la
+meme tribe et de la meme annee, puis supprime celle-ci.
+`POST /{id}/carry` (`{copy_open_jalons}`) - reconduit l'initiative sur l'annee suivante
+(tag, titre, description, lien `carried_from_id`); avec `copy_open_jalons`, chaque jalon
+non termine est copie au T1 de l'annee suivante, l'original restant dans son annee. 409 si
+elle est deja reconduite ou si le tag est pris.
+`DELETE /{id}` - seulement une initiative sans jalon (409 sinon : on la fusionne).
+`GET /report.html`, `GET /report.pptx` - la liste des initiatives en document.
+Renommer, fusionner, reconduire et supprimer : tribe leader ou admin. Tout est audite
+(`initiative.create|update|merge|carry|delete`). Le rattachement d'un jalon a son
+initiative se fait sur le jalon (`initiative_id`, ci-dessous).
 
-### otds (`/api/otds`)
-`GET ""` - les engagements de l'annee, avec leur statut derive et leurs jalons.
-`POST ""`; `PUT /{id}`; `DELETE /{id}`; `PUT /{id}/jalons`;
-`GET /candidate-jalons?year=&tribe_id=&squad_id=`.
+### otds (`/api/otds`) - confidentiel
+L'OTD est l'engagement du management sur la date d'**un** jalon. Il compte dans le bonus
+du squad leader : ce routeur est le **seul** qui en dise quelque chose, et aucune autre
+route (squads, roadmap, rapports, studio, saisies figees, mails, notifications) ne renvoie
+d'information d'OTD. Voir [36](36-statut-des-otd.md) et ADR 0026.
 
-Deux portees, deux proprietaires. `scope="management"` est ecrit par le tribe
-leader ou l'admin, sur sa tribe. `scope="squad"` exige `squad_id` et n'est ecrit
-que par un leader de cette squad, tribe leader compris **exclu** : un engagement
-qu'un tiers peut corriger n'est plus l'engagement de celui qui l'a pris. La portee
-n'est pas dans `OtdUpdate`, donc elle ne se modifie pas apres coup.
+`GET ""?year=&squad_id=&tribe_id=` - les OTD que l'appelant peut voir, avec leur jalon,
+leur statut derive et ses raisons, et le taux OTD (`rate`); `can_create` dit si le bouton
+de creation s'affiche. Liste vide pour qui ne voit aucun OTD.
+`GET /access` - `{visible, manage}` : le menu OTD existe-t-il pour l'appelant.
+`GET /candidate-jalons?year=&tribe_id=` - les jalons sans OTD sur lesquels en poser un
+(tribe leader de sa tribe, admin).
+`GET /export.{xlsx|html|pptx}?year=&squad_id=&lang=` - l'export du menu OTD, limite a ce
+que la liste montre a l'appelant (`app/otdexport.py`).
+`GET /{id}` - un OTD.
+`POST ""` (`{roadmap_item_id, committed_date, description, budget_ref}`) - pose un OTD sur
+un jalon : tribe leader de la tribe du jalon ou admin. 409 si le jalon en porte deja un.
+`PUT /{id}` - deplacer la date (la date initiale est gardee), decrire, annuler avec un
+motif (`cancelled`, `cancel_reason`) ou retablir : tribe leader ou admin. 409 sur la date
+d'un OTD fige.
+`PUT /{id}/delivery` (`{delivered_on}` ou `{not_delivered}`, `note`; ni l'un ni l'autre
+revient au statut calcule) - declarer la livraison : leader et co-leaders de la squad de
+l'OTD, tribe leader, admin; OTD figes compris.
+`DELETE /{id}` - retire l'OTD, le jalon reste : tribe leader ou admin.
 
-Lecture : le tribe leader et l'admin voient tout ce qui concerne leur tribe, les
-deux portees comprises, puisque leurs rapports les montrent. Un squad leader voit
-les siens, plus les engagements management qui lui sont assignes ou qui embarquent
-un de ses jalons. Les autres n'en voient aucun.
+Qui voit : l'admin tout, le tribe leader sa tribe, le squad leader et les co-leaders les
+OTD des squads qu'ils menent. Pour tout autre, `GET /{id}`, `PUT` et `DELETE` repondent
+**404**, pas 403, pour ne pas confirmer qu'un OTD existe. Toutes les ecritures sont
+auditees (`otd.create|update|delivery|delete`).
 
-`PUT /{id}/jalons` ecrit le lien de SA portee (`roadmap_items.otd_id` pour le
-management, `squad_otd_id` pour la squad), donc rattacher d'un cote ne detache
-jamais rien de l'autre. Un engagement management accepte les jalons de sa tribe,
-un engagement de squad seulement ceux de sa squad.
+Les OTD d'avant 5.0 sont `frozen` : pas de jalon, leur portee, leurs squads, leurs jalons
+et leur statut du jour de la migration dans `frozen_snapshot`. Leur date ne se modifie
+plus; la livraison se declare toujours.
+
+Disparues en 5.0 : `PUT /api/otds/{id}/jalons`, `PUT /api/initiatives/{id}/jalons`,
+`GET /api/initiatives/candidate-jalons`, `GET /api/roadmap-items/themes`, la portee
+(`scope`) et le report automatique d'une annee sur l'autre.
 
 ### roadmap (`/api/roadmap-items`) - module `squad_content.roadmap`
 `POST ""`; `PUT /{id}`; `DELETE /{id}` (writer + can-edit-squad). Normalizes EA/GA + dependency.
 
-`otd_id` et `squad_otd_id` se posent aussi ici, depuis le jalon (`roadmap.may_link_otd`): l'OTD de squad par qui fait le reporting de la squad; l'OTD management par son tribe leader et l'admin, et par le squad leader quand l'engagement est fixe sur sa squad ou lui est assigne. L'OTD doit etre de la bonne portee, de la tribe (management) ou de la squad (squad), et de l'annee du jalon (400). Detacher demande le meme droit que rattacher (403). La reponse porte `otd_label` et `squad_otd_label`.
+`initiative_id` est **obligatoire** : une initiative de la tribe de la squad et de l'annee du jalon (400 sinon). Changer l'annee d'un jalon demande une initiative de cette annee. `month` (1 a 12) est facultatif et doit tomber dans le trimestre (422); un jalon change de trimestre perd un mois qui n'y tombe plus. Le champ `theme` n'existe plus. La reponse porte `initiative_tag` et `initiative_title`, et **aucun** champ d'OTD. `DELETE` repond 409 tant que le jalon porte un OTD : le tribe leader le retire d'abord.
 
 `dependency_list` (`[{kind: squad|tribe|text, squad_id, tribe_id, text}]`) donne toutes les dependances d'un jalon (20 au plus, doublons et la squad elle-meme ignores); quand il est envoye, il remplace les champs `dependency_*`, qui gardent la premiere. Sans lui, les champs `dependency_*` d'un ancien client donnent une liste d'une entree. La reponse porte `dependency_list` avec un `label` par entree, et `dependency_label` les joint.
 
@@ -135,10 +166,12 @@ Toutes ces routes demandent la capacite `exports` (Administration > Personas), s
 
 ### snapshots (`/api/squads/{id}/snapshots`) - module `reporting`
 `POST ""` (submit cycle); `GET ""`; `GET /{snapId}`; `GET /{snapId}/compare`
-La saisie figee porte ce que les documents relisent: objectifs, jalons (avec leurs
-rattachements d'engagement), avancement, KPI, engagements OTD, initiatives, messages cles,
-moral et statut de la squad. **Pas le budget**: la saisie se lit par tout utilisateur qui
-voit la squad, ses chiffres de budget non.
+La saisie figee porte ce que les documents relisent: jalons (avec le tag et le titre de
+leur initiative), avancement, KPI, initiatives, messages cles, moral et statut de la squad.
+**Pas le budget**: la saisie se lit par tout utilisateur qui voit la squad, ses chiffres de
+budget non. **Pas d'OTD** non plus, pour la meme raison : `GET /{snapId}` et `/compare`
+passent par `app/frozen.py`, qui retire aussi les OTD, les objectifs et le commentaire de
+trimestre des saisies de 4.x.
 
 ### progress (`/api`) - module `review`
 `GET /squads/{id}/progress`; `POST /squads/{id}/progress` (review note, module `review.notes`);

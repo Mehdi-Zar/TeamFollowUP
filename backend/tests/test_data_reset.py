@@ -15,16 +15,22 @@ import json
 from sqlalchemy import select
 
 from app import datareset
-from app.models import (AppSetting, DataSnapshot, Objective, Otd, RoadmapItem, Squad,
+from app.models import (AppSetting, DataSnapshot, Initiative, Otd, RoadmapItem, Squad,
                         Tribe, User)
 from tests.conftest import login
 
 
 def _content(db, seeded):
     """A bit of everything, so a domain-by-domain erase has something to erase."""
-    db.add(Objective(squad_id=seeded["squad_a"], year=2026, title="Objectif"))
-    db.add(RoadmapItem(squad_id=seeded["squad_a"], year=2026, quarter=1, title="Jalon"))
-    db.add(Otd(tribe_id=seeded["t1"], year=2026, title="Engagement"))
+    init = Initiative(tribe_id=seeded["t1"], year=2026, tag="Socle", title="Socle")
+    db.add(init)
+    db.flush()
+    item = RoadmapItem(squad_id=seeded["squad_a"], year=2026, quarter=1, title="Jalon",
+                       initiative_id=init.id)
+    db.add(item)
+    db.flush()
+    db.add(Otd(tribe_id=seeded["t1"], year=2026, title="Engagement",
+               squad_id=seeded["squad_a"], roadmap_item_id=item.id))
     db.add(AppSetting(key="smtp", value='{"host": "relay.internal"}'))
     db.commit()
 
@@ -37,7 +43,8 @@ def test_domains_are_counted_before_anything_is_erased(client, db, seeded):
     login(client, "admin@test")
     out = client.get("/api/admin/data/domains").json()
     assert out["domains"]["roadmap"]["total"] == 1
-    assert out["domains"]["objectives"]["total"] == 1
+    assert out["domains"]["otds"]["total"] == 1
+    assert "objectives" not in out["domains"]
     assert out["domains"]["initiatives"]["total"] == 1
     assert out["domains"]["structure"]["total"] == 5      # 3 squads + 2 tribes
     # The configuration is named as out of reach rather than merely absent.
@@ -45,9 +52,11 @@ def test_domains_are_counted_before_anything_is_erased(client, db, seeded):
 
 
 def test_erasing_a_domain_drags_what_hangs_off_it(client, db, seeded):
-    """Objectives carry the milestones that answer them: leaving orphans behind
-    would be worse than the reset itself."""
-    assert datareset.expand(["objectives"]) == ["roadmap", "objectives"]
+    """An initiative carries the jalons in it, and a jalon its OTD: leaving
+    orphans behind would be worse than the reset itself."""
+    assert datareset.expand(["initiatives"]) == ["otds", "roadmap", "initiatives"]
+    assert datareset.expand(["roadmap"]) == ["otds", "roadmap"]
+    assert datareset.expand(["objectives"]) == []           # the domain is gone
     assert "reporting" in datareset.expand(["structure"])
     assert datareset.expand(["kpis"]) == ["kpis"]
 
@@ -72,14 +81,14 @@ def test_erasing_the_entries_keeps_the_organisation(client, db, seeded):
     _content(db, seeded)
     login(client, "admin@test")
     r = client.post("/api/admin/data/reset",
-                    json={"domains": ["objectives", "initiatives"], "confirm": True,
+                    json={"domains": ["initiatives"], "confirm": True,
                           "snapshot_first": False})
     assert r.status_code == 200, r.text
 
     db.expire_all()
-    assert db.scalars(select(Objective)).all() == []
-    assert db.scalars(select(RoadmapItem)).all() == []      # implied by objectives
-    assert db.scalars(select(Otd)).all() == []
+    assert db.scalars(select(Initiative)).all() == []
+    assert db.scalars(select(RoadmapItem)).all() == []      # implied by initiatives
+    assert db.scalars(select(Otd)).all() == []              # implied by roadmap
     assert len(db.scalars(select(Squad)).all()) == 3        # untouched
     assert len(db.scalars(select(Tribe)).all()) == 2
     assert db.get(AppSetting, "smtp") is not None           # configuration survives
@@ -162,7 +171,8 @@ def test_a_snapshot_then_a_restore_puts_everything_back(client, db, seeded):
     assert r.status_code == 200, r.text
     db.expire_all()
     assert len(db.scalars(select(Squad)).all()) == 3
-    assert len(db.scalars(select(Objective)).all()) == 1
+    assert len(db.scalars(select(Initiative)).all()) == 1
+    assert len(db.scalars(select(Otd)).all()) == 1
     assert db.scalars(select(Tribe)).all() != []
 
 

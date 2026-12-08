@@ -1,4 +1,4 @@
-# 14 - Import de l'organisation (tribu, squads, initiatives, OTD)
+# 14 - Import de l'organisation (tribu, squads, initiatives, plateformes)
 
 Peupler un environnement (local ou production) avec votre organisation reelle
 a partir d'un **fichier Excel a remplir**, **sans reconstruire l'image**. Vous
@@ -11,7 +11,8 @@ Le fichier est lu **en memoire** et importe : aucun `docker build`, aucun
 redeploiement. La meme methode marche a l'identique en local et en prod.
 
 L'import est **idempotent** : relançable sans creer de doublons (met a jour
-l'existant, matche par cle naturelle : nom de tribu, email, nom de squad, titre).
+l'existant, matche par cle naturelle : nom de tribu, email, nom de squad, tag
+d'initiative dans la tribu et l'annee, nom de plateforme).
 
 ## 2. Depuis l'application (recommande)
 
@@ -20,26 +21,40 @@ l'existant, matche par cle naturelle : nom de tribu, email, nom de squad, titre)
 1. **Telecharger le modele** Excel (bouton dans la page).
 2. Remplir les **4 onglets** puis enregistrer le fichier.
 3. **Deposer** le fichier et cliquer **Importer**. Un resume s'affiche (tribu,
-   nombre de squads / initiatives / OTD, elements crees).
+   nombre de squads / initiatives / plateformes, elements crees, et les
+   avertissements : tout ce que le fichier demandait et que l'import n'a pas pu
+   faire tel quel).
 
 Reservé aux administrateurs. Fonctionne pareil sur l'environnement de prod
 (via le meme ecran, a travers la gateway).
 
 ## 3. Remplir le fichier Excel
 
-Les 4 onglets, colonnes lues **par position** (l'ordre compte, pas le libelle) ;
+Les 4 onglets (Tribe, Squads, Initiatives, Plateformes), colonnes lues **par position** (l'ordre compte, pas le libelle) ;
 les lignes vides sont ignorees :
 
-- **Tribu** : Annee, Nom de la tribu, Description, Tribe leader (nom + email).
+- **Tribe** (« Tribu » dans les fichiers plus anciens) : Annee, Nom de la tribu, Description, Tribe leader (nom + email).
   Une seule ligne. C'est le **nom de la tribu** qui identifie la ligne, pas
   l'annee : laisser l'annee vide est permis (l'annee en cours est prise), et cela
   n'escamote plus la ligne. Le nom, lui, est obligatoire ; sans lui l'import
   s'arrete avec un message qui le dit.
-- **Squads** : Nom, Type (`product` | `transverse`), Squad leader (nom + email),
-  Produits, Materiel, KPIs (oui/non), Budget (oui/non). Une ligne par squad.
-- **Initiatives** : Titre, Squad concernee, Owner, Echeance (AAAA-MM-JJ), Description.
-- **OTD** : Titre, Squad concernee (l'owner = son leader), Date d'engagement
-  (AAAA-MM-JJ), Description.
+- **Squads** : Nom, Squad leader (nom + email), Produits, Materiel, KPIs
+  (oui/non), Budget (oui/non). Une ligne par squad. Le type de squad n'existe plus
+  depuis 5.0.0 ; un fichier plus ancien qui a encore la colonne Type en deuxieme
+  position est toujours lu, la colonne est ignoree.
+- **Initiatives** : Tag (40 caracteres au plus), Titre, Description. Une
+  initiative vaut pour la tribu et l'annee de l'onglet Tribe ; le tag est unique
+  dans cette tribu et cette annee, et deux lignes du meme tag n'en font qu'une
+  (la derniere l'emporte, avec un avertissement). Un tag trop long arrete l'import
+  avant toute ecriture. Un fichier plus ancien (Titre, Squad, Owner, Echeance,
+  Description) est encore lu : le titre sert de tag, la squad, l'owner et
+  l'echeance sont ignores.
+- **Plateformes** : Nom, Squads contributrices (separees par virgule),
+  Description.
+
+Il n'y a plus d'onglet **OTD** : un OTD se pose sur un jalon, dans le menu OTD,
+par le tribe leader (voir [36](36-statut-des-otd.md)). Un fichier qui a encore cet
+onglet s'importe, et le resume l'indique par un avertissement.
 
 Les leaders sont crees **actifs** et **compatibles SSO** (reconnus par email au
 1er login IdP, ils heritent de ce compte/role). Le mot de passe local par defaut
@@ -76,7 +91,9 @@ python -m app.import_org data/org.xlsx       # importer un fichier
 ## 6. Notes
 
 - **Idempotent** : relancer apres modification du fichier met a jour l'existant
-  (matche par nom / email / titre) et cree les nouveaux. Renommer = nouvel element.
+  (matche par nom / email / tag) et cree les nouveaux. Renommer = nouvel element.
+- Les jalons ne s'importent pas : ils se saisissent dans le reporting, chacun
+  rattache a une initiative de sa tribu et de son annee.
 - **Repartir de zero** avant un import : detruire les donnees puis reimporter.
   En local : `docker compose down -v && docker compose up -d --build` (base vide
   avec `SEED_DEMO=false`), puis importer. En prod, videz selon votre politique.

@@ -17,11 +17,16 @@ export interface RoadmapCellItem {
   status: RoadmapStatus;
   owner?: string | null;
   stage?: string | null;
-  theme?: string | null;
+  /** 1..12 when the jalon names its month inside the quarter. */
+  month?: number | null;
+  initiative_id?: number | null;
+  /** The tag of its initiative: the roadmap shows one lane per tag. */
+  initiative_tag?: string | null;
+  initiative_title?: string | null;
   dependency?: string | null;
 }
 /** A quarter column of the roadmap matrix: completion % plus its milestones. */
-export interface RoadmapMatrixQuarter { q: number; pct: number; comment?: string | null; items: RoadmapCellItem[]; }
+export interface RoadmapMatrixQuarter { q: number; pct: number; na?: boolean; items: RoadmapCellItem[]; }
 /** A squad row of the roadmap matrix: annual % and the four quarter columns. */
 export interface RoadmapMatrixSquad { squad_id: number; name: string; annual_pct: number; quarters: RoadmapMatrixQuarter[]; }
 /** A tribe grouping of squad rows in the roadmap matrix. */
@@ -69,105 +74,104 @@ export type DependencyKind = "text" | "squad" | "tribe";
 export type ReleaseStage = "EA" | "GA" | "NP" | "OT";
 /** The tag a stage draws: EA and GA only. */
 export const stageTag = (s?: string | null) => (s === "EA" || s === "GA" ? s : null);
-// "product" and "transverse" ship today; any custom key is allowed (extensible).
-export type SquadType = "product" | "transverse" | (string & {});
 /** Delivery status of an OTD commitment. */
 export type OtdStatus = "on_track" | "at_risk" | "late" | "delivered" | "delivered_late"
   | "not_delivered" | "cancelled" | "unscoped";
 /** A status declared by hand, for an OTD whose story happened before the tool. */
 export type OtdDeclared = "delivered" | "delivered_late" | "not_delivered";
 
-/** A tribe-level Initiative: the top of the reporting chain, set by the tribe
- *  leader and answered by squad objectives/milestones. */
+/** A jalon as listed under its initiative. */
+export interface InitiativeJalon {
+  id: number; title: string; squad_id: number; squad_name: string;
+  year: number; quarter: number; month?: number | null;
+  status: RoadmapStatus; release_stage: ReleaseStage;
+}
+
+/** An initiative (docs/41): a subject of the year of a tribe, named by a short
+ *  tag (unique in the tribe and the year), across squads. Every jalon belongs to one. */
 export interface Initiative {
   id: number;
   tribe_id: number;
   year: number;
+  tag: string;
   title: string;
-  squad_id?: number | null;
-  squad_name?: string | null;
-  owner?: string | null;
-  deadline?: string | null;
   description?: string | null;
   display_order: number;
   is_active: boolean;
+  /** Created by the 5.0 migration from a former theme or initiative: to review. */
+  needs_review?: boolean;
+  carried_from_id?: number | null;
+  carried_to_id?: number | null;
+  jalon_count?: number;
+  progress?: number;
+  squads?: string[];
+  jalons?: InitiativeJalon[];
 }
 
-/** An OTD (On-Time Delivery): a dated delivery commitment the tribe leader
- *  places on a squad leader, covering a set of milestones. */
-/** La portee d'un engagement: fixe par le management, ou pris par la squad. */
-export type OtdScope = "management" | "squad";
+/** The jalon an OTD is posed on, as the OTD menu shows it. */
+export interface OtdJalon {
+  id: number; title: string; year: number; quarter: number; month?: number | null;
+  status: RoadmapStatus; release_stage?: string | null;
+  planned_end: string; done_at?: string | null;
+  initiative_tag?: string | null; initiative_title?: string | null;
+}
 
+/** What an OTD of the former model kept on the day of the migration (frozen). */
+export interface OtdFrozenSnapshot {
+  scope?: "management" | "squad";
+  status?: OtdStatus;
+  reasons?: string[];
+  frozen_on?: string;
+  owner?: string | null;
+  squads?: string[];
+  jalons?: { id?: number; title: string; year: number; quarter: number; status?: string; squad?: string }[];
+}
+
+/** An OTD (docs/41): the management's commitment on the date of ONE jalon.
+ *  Confidential: only /api/otds returns it, to the admin, the tribe leader and
+ *  the leader and co-leaders of its squad. */
 export interface Otd {
   id: number;
   tribe_id: number;
   year: number;
-  title: string;
+  label: string;
   description?: string | null;
   budget_ref?: string | null;
-  committed_date?: string | null;
-  owner_user_id?: number | null;
-  display_order: number;
-  scope?: OtdScope;
   squad_id?: number | null;
+  squad_name?: string | null;
+  committed_date?: string | null;
+  /** The first committed date, when it moved since. */
   initial_committed_date?: string | null;
+  shift_days: number;
+  status: OtdStatus;
+  /** Why it has this status (keys of otd.reason.*). */
+  reasons: string[];
   declared_status?: OtdDeclared | null;
   declared_on?: string | null;
   declared_note?: string | null;
   cancelled_at?: string | null;
   cancel_reason?: string | null;
-  carried_from_id?: number | null;
+  frozen: boolean;
+  frozen_snapshot?: OtdFrozenSnapshot | null;
+  jalon?: OtdJalon | null;
+  can_edit?: boolean;
+  can_declare?: boolean;
 }
 
-// Reporting (read) shapes returned by the report endpoints.
-/** A milestone as seen in a report: enriched with its squad and OTD context. */
-export interface ReportJalon {
-  id: number; title: string; theme?: string | null; quarter: number; stage?: string | null;
-  status: RoadmapStatus; squad_id: number; squad_name: string;
-  otd_id?: number | null; otd_title?: string | null; owner?: string | null;
+/** GET /api/otds: the OTDs the caller may see, with the OTD rate. */
+export interface OtdList {
+  year: number;
+  items: Otd[];
+  rate: { due: number; on_time: number; pct: number | null };
+  can_create: boolean;
 }
-/** A squad objective in a report, with its RAG and the milestones under it. */
-export interface ReportObjective {
-  id: number; title: string; squad_id: number; squad_name: string; rag: Rag;
-  status: RoadmapStatus; jalons: ReportJalon[];
+
+/** A jalon an OTD can be posed on (it has none yet). */
+export interface OtdCandidate {
+  id: number; title: string; squad_id: number; squad_name: string;
+  year: number; quarter: number; month?: number | null; status: RoadmapStatus;
+  initiative_tag?: string | null;
 }
-/** An initiative in a report: rolled-up status/progress plus its objectives. */
-export interface ReportInitiative {
-  id: number; title: string; description?: string | null; owner_name?: string | null;
-  status: RoadmapStatus; progress: number;
-  counts: { total: number; done: number; blocked: number; at_risk: number };
-  objectives: ReportObjective[];
-}
-/** Full initiative-centric report for a year/scope. */
-export interface InitiativeReport {
-  year: number; scope_name: string; initiatives: ReportInitiative[];
-}
-/** An OTD as seen in a report: adds owner name, delivery status, counts and the
- *  covered milestones on top of the base {@link Otd}. */
-export interface OtdReport extends Otd {
-  owner_name?: string | null;
-  squad_name?: string | null;
-  status: OtdStatus;
-  /** Why it has this status (keys of otd.reason.*). */
-  reasons: string[];
-  /** Days between the first committed date and the current one (0 if unchanged). */
-  replanned_days: number;
-  counts: { total: number; done: number; blocked: number; at_risk: number; late: number };
-  /** The part of each squad whose milestones hold it. */
-  by_squad: { squad_id: number; squad_name: string; total: number; done: number; late: number }[];
-  /** Unfinished milestones planned in a quarter ending after the date. */
-  beyond_date: string[];
-  /** Linked milestones moved to another year. */
-  slipped: { id: number; title: string; year: number }[];
-  carried_from?: { id: number; year: number; title: string } | null;
-  carried_to?: { id: number; year: number; title: string } | null;
-  jalons: { id: number; title: string; year: number; quarter: number; stage?: string | null; status: RoadmapStatus; squad_id: number; squad_name: string; done_at?: string | null }[];
-}
-/** Un jalon proposable a une initiative: son trimestre, et l'initiative qui le
- *  prend deja s'il y en a une. */
-export interface CandidateInitiativeJalon { id: number; title: string; quarter: number; squad_id: number; initiative_id?: number | null; }
-/** A milestone selectable when linking milestones to an OTD. */
-export interface CandidateJalon { id: number; title: string; quarter: number; theme?: string | null; squad_id: number; squad_name: string; otd_id?: number | null; squad_otd_id?: number | null; }
 
 /** Account lifecycle for SSO-provisioned users: awaiting approval, active, or revoked. */
 export type AccessStatus = "pending" | "active" | "disabled";
@@ -283,7 +287,8 @@ export interface RoadmapItem {
   year: number;
   quarter: number;
   title: string;
-  theme?: string | null;
+  /** 1..12, inside the quarter, when known. */
+  month?: number | null;
   release_stage: ReleaseStage;
   release_stage_other?: string | null;
   description?: string | null;
@@ -300,12 +305,10 @@ export interface RoadmapItem {
   owner?: string | null;
   status: RoadmapStatus;
   display_order: number;
-  initiative_id?: number | null;
-  otd_id?: number | null;
-  otd_label?: string | null;
-  /** The squad's own commitment this milestone delivers (scope "squad"). */
-  squad_otd_id?: number | null;
-  squad_otd_label?: string | null;
+  /** Mandatory since 5.0: every jalon belongs to an initiative of its tribe and year. */
+  initiative_id: number;
+  initiative_tag?: string | null;
+  initiative_title?: string | null;
 }
 
 /** One dependency of a milestone: a squad, a tribe, or free text. */
@@ -376,7 +379,6 @@ export interface Squad {
   /** The Steerco platforms (in the pack) this squad is linked to, by name. */
   steerco_platforms?: string[];
   budget_enabled?: boolean;
-  squad_type?: SquadType;
   products?: string[];
   hardware?: string[];
 }
@@ -436,10 +438,9 @@ export interface Budget {
   updated_at?: string | null;
 }
 
-/** Per-quarter progress cell (percentage + optional comment). */
+/** Per-quarter progress cell: the percentage derived from the jalons. */
 export interface QuarterCell {
   progress_pct: number;
-  comment?: string | null;
   /** The squad is not concerned by this quarter (no jalons): N/A, not 0 %. */
   not_applicable?: boolean;
 }
@@ -447,8 +448,6 @@ export interface QuarterCell {
 /** Full squad payload for the detail page: base squad plus all its nested
  *  content (objectives, roadmap, KPIs, members, messages, committees, budget). */
 export interface SquadDetail extends Squad {
-  /** Combien d'engagements la squad a pris pour l'annee (portee « squad »). */
-  otd_count?: number;
   leader?: LeaderInfo | null;
   /** Identities of the co-leaders, for display next to the leader. */
   co_leaders?: LeaderInfo[];
@@ -629,7 +628,7 @@ export interface LicenceStatus {
 /** A single in-app notification (new feed post or a reply to the user). */
 export interface Notif {
   id: number;
-  kind: "tweet" | "reply" | "otd_carry";
+  kind: "tweet" | "reply";
   actor_name?: string | null;
   excerpt?: string | null;
   link?: string | null;

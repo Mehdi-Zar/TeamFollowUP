@@ -120,6 +120,10 @@ calcule a partir des jalons termines.
 Ces six temps sont depuis devenus la navigation de l'ecran, une etape a la fois :
 voir [27](27-parcours-de-reporting-et-listes.md).
 
+Depuis la version 5.0.0, l'etape **OTD** n'existe plus : l'OTD est confidentiel et
+ne se lit que dans son menu (voir [36](36-statut-des-otd.md)). Les jalons ouvrent
+le parcours, chacun rattache a une initiative de la tribe.
+
 **Les messages cles rejoignent l'ecran de saisie.** Le mode d'emploi les annonce
 comme une etape, et c'est juste : c'est ce que le comite lit en premier et ce qui
 part en toutes lettres dans les documents. Ils ne se saisissaient pourtant que sur

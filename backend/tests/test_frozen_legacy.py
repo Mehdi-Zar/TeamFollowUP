@@ -103,3 +103,24 @@ def test_the_documents_of_a_legacy_date_still_render(client, db, seeded):
         assert r.status_code == 200, (url, r.text[:300])
     html = client.get(f"/api/reports/weekly.html?squad_id={sq}&year={YEAR}&as_of={stamp}").text
     assert "Bascule des projets" in html
+
+
+def test_a_legacy_submission_shows_no_otd_and_keeps_its_themes_as_tags(client, db, seeded):
+    """Since 5.0 (docs/41) the OTD is confidential: a submission frozen before it
+    still holds OTDs, objectives and quarter comments, and none of them leaves the
+    API or the documents. Its themes read as initiative tags."""
+    snap = _store(db, seeded)
+    login(client, seeded["admin"])
+    sq = seeded["squad_a"]
+    payload = client.get(f"/api/squads/{sq}/snapshots/{snap.id}").json()["payload"]
+    assert "otds" not in payload
+    for it in payload["roadmap_items"]:
+        assert not any(k.startswith("otd") or k.endswith("otd_id") for k in it)
+    assert {it.get("initiative_tag") for it in payload["roadmap_items"]} >= {"Landing zones", "Securite"}
+    assert all("comment" not in q for q in payload["quarter_progress"].values())
+    assert payload["initiatives"] == [{"id": 8001, "tag": "Moderniser le socle", "title": "Moderniser le socle"}] \
+        or all(set(i) == {"id", "tag", "title"} for i in payload["initiatives"])
+    stamp = snap.submitted_at.isoformat()
+    html = client.get(f"/api/reports/weekly.html?squad_id={sq}&year={YEAR}&as_of={stamp}").text
+    for secret in ("Plateforme ouverte", "Bascule finie", "OTD"):
+        assert secret not in html, secret

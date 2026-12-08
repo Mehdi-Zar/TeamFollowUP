@@ -6,14 +6,15 @@ premiere, pour les saisies figees et les clients qui n'en lisent qu'une.
 from datetime import datetime, timezone
 
 from app import report as report_mod
-from tests.conftest import login
+from tests.conftest import jalon_initiative, login
 
 YEAR = datetime.now(timezone.utc).year
 
 
 def _item(client, squad_id, deps, **extra):
     r = client.post("/api/roadmap-items", json={"squad_id": squad_id, "year": YEAR, "quarter": 2, "title": "Bascule",
-                                                "theme": "LZ", "dependency_list": deps, **extra})
+                                                "initiative_id": jalon_initiative(squad_id, YEAR, "LZ"),
+                                                "dependency_list": deps, **extra})
     assert r.status_code == 201, r.text
     return r.json()
 

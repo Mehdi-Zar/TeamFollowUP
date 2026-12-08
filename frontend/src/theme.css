@@ -1968,3 +1968,8 @@ input[type="checkbox"]:not(.switch > input):disabled { opacity: .5; cursor: not-
 .pr-grid-month .pr-cell { min-width: 22px; height: 22px; padding: 0; }
 .pr-grid-month th, .pr-grid-month td { padding-left: 2px; padding-right: 2px; }
 @media (max-width: 900px) { .pr-kpis, .pr-days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Initiatives (docs/41): the secondary column leaves on a narrow screen, never a
+   horizontal scroll. */
+.init-tbl tbody tr:hover { background: var(--ice-soft); }
+@media (max-width: 720px) { .init-tbl .hide-narrow { display: none; } }

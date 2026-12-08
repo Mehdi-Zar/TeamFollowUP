@@ -3,10 +3,12 @@
 Every persisted entity lives here as a declarative model mapped onto a table.
 The domain is a multi-tenant reporting tool organised around a hierarchy:
 
-    Tribe (tenant) -> Squad (team) -> Objective -> RoadmapItem (jalon/milestone)
+    Tribe (tenant) -> Initiative (tagged subject of the year, across squads)
+                   -> RoadmapItem (jalon: one squad's deliverable) -> Otd (0..1)
 
-with cross-cutting entities layered on top: strategic Initiatives and OTD
-(budget delivery commitments) at tribe level, plus KPIs, budgets, key messages,
+An OTD is the management's commitment on one jalon's date. It weighs on the squad
+leader's bonus, so it is confidential (docs/41): only its own menu shows it. Around
+them: KPIs, budgets, key messages,
 committees, a social feed, notifications, leaves/absences, audit log and machine
 API keys. Business-rule and constraint details that aren't obvious from the
 column type are documented inline next to each field.
@@ -156,11 +158,10 @@ squad_contributors = Table(
 class Squad(Base):
     """A team inside a tribe - the main unit that reports progress.
 
-    Carries its own reporting configuration (KPIs on/off, budget tracking on/off,
-    ``squad_type`` selecting the reporting style) and owns the bulk of the app's
-    content: objectives, roadmap milestones, members, KPIs, budgets, etc. All of
-    those child relationships cascade-delete so removing a squad cleans up its
-    entire report.
+    Carries its own reporting configuration (KPIs on/off, budget tracking on/off)
+    and owns the bulk of the app's content: roadmap milestones, members, KPIs,
+    budgets, etc. All of those child relationships cascade-delete so removing a
+    squad cleans up its entire report.
     """
     __tablename__ = "squads"
 
@@ -175,9 +176,6 @@ class Squad(Base):
     # squad leader reports the figures. The amounts (SquadBudget) are visible only
     # to the squad leader, its tribe leader and admins.
     budget_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    # "product" squads report via the roadmap (EA/GA milestones); "transverse"
-    # squads report via initiatives + OTD. Open-ended so new types can be added.
-    squad_type: Mapped[str] = mapped_column(String(32), nullable=False, default="product")
     # Product name(s) the squad owns, and optional hardware name(s). Free lists of
     # strings (set on squad create/edit, shown at the top of the squad page).
     products: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
@@ -217,7 +215,6 @@ class Squad(Base):
 
     platforms: Mapped[list["Platform"]] = relationship(secondary="platform_contributors",
                                                        back_populates="contributors")
-    objectives: Mapped[list["Objective"]] = relationship(back_populates="squad", cascade="all, delete-orphan")
     roadmap_items: Mapped[list["RoadmapItem"]] = relationship(
         back_populates="squad", cascade="all, delete-orphan",
         foreign_keys="RoadmapItem.squad_id")
@@ -228,14 +225,8 @@ class Squad(Base):
     budgets: Mapped[list["SquadBudget"]] = relationship(back_populates="squad", cascade="all, delete-orphan")
     key_messages: Mapped[list["KeyMessage"]] = relationship(back_populates="squad", cascade="all, delete-orphan")
     committees: Mapped[list["Committee"]] = relationship(back_populates="squad", cascade="all, delete-orphan")
-    # Les engagements que la squad a pris elle-meme (scope « squad »). Ceux du
-    # management ne sont pas ici: ils portent sur une personne et sur des jalons,
-    # pas sur la squad, et c'est toute la difference entre les deux portees.
-    #
-    # `passive_deletes` laisse la base faire ce que sa cle etrangere promet deja
-    # (ON DELETE CASCADE). Sans lui, SQLAlchemy, qui connait desormais ce lien,
-    # viderait `squad_id` avant la suppression: l'engagement survivrait a la squad
-    # qui l'avait pris, sans portee ni proprietaire, visible de personne.
+    # The OTDs held on this squad's jalons, and the frozen ones (docs/41). The
+    # database cascades the delete (ON DELETE CASCADE), hence passive_deletes.
     otds: Mapped[list["Otd"]] = relationship(back_populates="squad", passive_deletes=True,
                                              foreign_keys="Otd.squad_id")
 
@@ -277,142 +268,105 @@ class OrgNode(Base):
 
 
 class Initiative(Base):
-    """A strategic initiative set by the tribe leader and assigned to one squad.
-    Shown as a flat list (initiative / owner / squad / deadline) and surfaced in
-    that squad's report + dashboard. Read-only for squad leaders and members."""
+    """The big subject of the year for a tribe, carried by jalons of any of its squads.
+
+    Its short ``tag`` (unique in the tribe and the year, "BROMO") names the lane of
+    the roadmap; every jalon belongs to exactly one initiative. Created by the
+    tribe leader, or on the fly from a jalon by anyone who reports; renamed,
+    merged and carried over to the next year by the tribe leader (docs/41).
+    """
     __tablename__ = "initiatives"
+    __table_args__ = (UniqueConstraint("tribe_id", "year", "tag", name="uq_initiative_tag"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     tribe_id: Mapped[int] = mapped_column(ForeignKey("tribes.id"), nullable=False, index=True)
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    tag: Mapped[str] = mapped_column(String(40), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # The squad the initiative is assigned to (so it shows in that squad's report).
-    squad_id: Mapped[int | None] = mapped_column(
-        ForeignKey("squads.id", ondelete="SET NULL"), nullable=True, index=True)
-    owner: Mapped[str | None] = mapped_column(String(255), nullable=True)  # free-text owner
-    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # legacy, unused
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Set by the data migration (a provisional tag, a former milestone theme) until
+    # the tribe leader has looked at it: the Initiatives page lists them.
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false",
+                                               nullable=False)
+    # The initiative of the previous year this one carries on (one click, docs/41).
+    carried_from_id: Mapped[int | None] = mapped_column(
+        ForeignKey("initiatives.id", ondelete="SET NULL"), nullable=True, index=True)
 
-    objectives: Mapped[list["Objective"]] = relationship(back_populates="initiative")
-    squad: Mapped["Squad | None"] = relationship(foreign_keys=[squad_id])
+    jalons: Mapped[list["RoadmapItem"]] = relationship(back_populates="initiative",
+                                                       foreign_keys="RoadmapItem.initiative_id")
 
 
 class Otd(Base):
-    """An On-Time Delivery commitment: a dated promise, and the milestones that
-    make it true. Its on-time status is derived from those milestones.
+    """An On-Time Delivery commitment: the management commits on the date of ONE
+    jalon (docs/41). Set by the tribe leader (or an admin); the squad's leadership
+    declares the delivery. Its status is derived from the jalon and the date.
 
-    Two scopes, same object. ``management`` is the commitment top management
-    fixes, and only the tribe leader (or an admin) writes it. ``squad`` is the
-    commitment a squad leader takes on their own squad, without asking anybody.
-    Two scopes rather than two tables because a commitment is a commitment: same
-    fields, same derived status, same way of grouping milestones, and a report
-    that has to show them side by side would otherwise merge two shapes back
-    together at read time.
+    It weighs on the squad leader's bonus, so it is confidential: only the OTD menu
+    shows it, to the squad's leader and co-leaders, the tribe leader and the admin.
 
-    Each scope carries its own link to a milestone (``RoadmapItem.otd_id`` for
-    management, ``RoadmapItem.squad_otd_id`` for the squad), so a milestone can
-    serve both at once and neither owner can quietly unhook the other's.
+    ``frozen`` OTDs are those of the former model (an OTD grouping several jalons,
+    or taken by the squad itself), kept as they stood on the day of the migration:
+    ``frozen_snapshot`` holds their jalons and status, nothing recomputes them, and
+    only a delivery can still be declared on them.
     """
     __tablename__ = "otds"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     tribe_id: Mapped[int] = mapped_column(ForeignKey("tribes.id"), nullable=False, index=True)
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    # The squad whose leadership sees the OTD: the jalon's squad, kept here so the
+    # frozen OTDs (with no jalon) have one too. NULL only for a frozen OTD that no
+    # squad held: the tribe leader alone sees it.
+    squad_id: Mapped[int | None] = mapped_column(
+        ForeignKey("squads.id", ondelete="CASCADE"), nullable=True, index=True)
+    # The jalon committed on. One OTD per jalon; NULL only for a frozen OTD.
+    roadmap_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("roadmap_items.id", ondelete="CASCADE"), nullable=True, unique=True, index=True)
+    # A frozen OTD keeps its own title; a new one is named by its jalon.
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     budget_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
     committed_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    # management | squad. Fixe a la creation et jamais modifiable ensuite: un
-    # squad leader qui pourrait basculer son engagement en « management »
-    # s'attribuerait un droit d'ecriture sur un objet du tribe leader.
-    scope: Mapped[str] = mapped_column(String(12), nullable=False, default="management")
-    # La squad proprietaire, pour un engagement de scope « squad ». Nulle pour un
-    # engagement management, dont le rattachement a une squad passe par son owner
-    # et par ses jalons, comme avant.
-    squad_id: Mapped[int | None] = mapped_column(
-        ForeignKey("squads.id", ondelete="CASCADE"), nullable=True, index=True)
     # The first committed date, kept when the date is moved: the OTD is judged on
     # the current date, and the shift stays visible.
     initial_committed_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # A status declared by hand (delivered | delivered_late | not_delivered), for
-    # an OTD whose story happened before the tool. It wins over the milestones as
-    # long as it exists; clearing it goes back to the computed status.
+    display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # A status declared by hand (delivered | delivered_late | not_delivered). It wins
+    # over the computed (or frozen) status as long as it exists.
     declared_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     declared_on: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     declared_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Cancelled (dropped or descoped): still shown, dated, out of every count.
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # The OTD of the previous year this one carries over (see app/otdcarry.py).
-    carried_from_id: Mapped[int | None] = mapped_column(
-        ForeignKey("otds.id", ondelete="SET NULL"), nullable=True, index=True)
+    frozen: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    frozen_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
                                                  server_default=func.now(), nullable=False)
 
-    roadmap_items: Mapped[list["RoadmapItem"]] = relationship(back_populates="otd",
-                                                              foreign_keys="RoadmapItem.otd_id")
-    squad_items: Mapped[list["RoadmapItem"]] = relationship(back_populates="squad_otd",
-                                                            foreign_keys="RoadmapItem.squad_otd_id")
-    carried_from: Mapped["Otd | None"] = relationship(remote_side="Otd.id", foreign_keys=[carried_from_id],
-                                                      back_populates="carried_copies")
-    carried_copies: Mapped[list["Otd"]] = relationship(foreign_keys=[carried_from_id],
-                                                       back_populates="carried_from")
-
-    @property
-    def carried_to(self) -> "Otd | None":
-        """The copy of this OTD in the next year, when it was carried over."""
-        return self.carried_copies[0] if self.carried_copies else None
-    owner: Mapped["User | None"] = relationship(foreign_keys=[owner_user_id])
+    jalon: Mapped["RoadmapItem | None"] = relationship(back_populates="otd",
+                                                       foreign_keys=[roadmap_item_id])
     squad: Mapped["Squad | None"] = relationship(back_populates="otds", foreign_keys=[squad_id])
 
     @property
-    def members(self) -> list["RoadmapItem"]:
-        """Les jalons de cet engagement, par le lien de son scope."""
-        return self.squad_items if self.scope == "squad" else self.roadmap_items
+    def label(self) -> str:
+        """What the OTD is called: its own title when frozen, its jalon's otherwise."""
+        if self.title:
+            return self.title
+        return self.jalon.title if self.jalon is not None else ""
 
 
-class Objective(Base):
-    """An annual squad objective, optionally contributing to a tribe initiative.
-
-    Sits in the middle of the reporting chain (Initiative -> Objective -> Jalon):
-    milestones (RoadmapItem) point back to it. ``rag_status`` is a derived
-    red/amber/green health, not hand-entered.
-    """
-    __tablename__ = "objectives"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    squad_id: Mapped[int] = mapped_column(ForeignKey("squads.id"), nullable=False, index=True)
-    year: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(500), nullable=False)
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    target_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Derived health roll-up (green|amber|red), computed from milestones.
-    rag_status: Mapped[str] = mapped_column(String(10), nullable=False, default="green")
-    # Relative importance used to weight this objective in progress roll-ups.
-    weight: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    # Which tribe initiative this objective contributes to (optional).
-    initiative_id: Mapped[int | None] = mapped_column(
-        ForeignKey("initiatives.id", ondelete="SET NULL"), nullable=True, index=True)
-
-    squad: Mapped["Squad"] = relationship(back_populates="objectives")
-    initiative: Mapped["Initiative | None"] = relationship(back_populates="objectives")
-    jalons: Mapped[list["RoadmapItem"]] = relationship(
-        back_populates="objective", foreign_keys="RoadmapItem.objective_id")
 
 
 class RoadmapItem(Base):
     """A roadmap milestone ("jalon") planned in a given year/quarter for a squad.
 
-    The most detailed reporting unit. It may link up to a squad Objective and to
-    a top-management OTD, and may declare a structured dependency on another
-    squad or tribe (or free text). ``status`` drives the at-risk/blocked signals
-    surfaced on the dashboard.
+    The most detailed reporting unit: a deliverable of one initiative, planned in a
+    quarter (and a month when known). It may carry one OTD (the management's
+    commitment on its date) and declare dependencies on other squads or tribes
+    (or free text). ``status`` drives the at-risk/blocked signals of the dashboard.
     """
     __tablename__ = "roadmap_items"
 
@@ -420,11 +374,9 @@ class RoadmapItem(Base):
     squad_id: Mapped[int] = mapped_column(ForeignKey("squads.id"), nullable=False, index=True)
     year: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     quarter: Mapped[int] = mapped_column(Integer, nullable=False)  # 1..4
+    # The month, when known (1..12, inside the quarter): the deck's "03/2027".
+    month: Mapped[int | None] = mapped_column(Integer, nullable=True)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
-    # Reusable theme/lane (e.g. "Landing Zones", "Managed Services") used to group
-    # milestones in the roadmap view and exports. Mandatory at the API layer; kept
-    # nullable in the DB so pre-existing rows remain valid.
-    theme: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
     # EA|GA for a product release; NP (not a product release: a security
     # committee, an audit) and OT (other, named below) are drawn without a tag.
     release_stage: Mapped[str] = mapped_column(String(2), nullable=False, default="EA")
@@ -445,33 +397,18 @@ class RoadmapItem(Base):
     # an OTD finished after its date is "delivered late", not "delivered".
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     display_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    # Which squad objective this milestone answers (objective → tribe initiative).
-    objective_id: Mapped[int | None] = mapped_column(
-        ForeignKey("objectives.id", ondelete="SET NULL"), nullable=True, index=True)
-    # Which top-management OTD (budget delivery commitment) this milestone belongs to.
-    otd_id: Mapped[int | None] = mapped_column(
-        ForeignKey("otds.id", ondelete="SET NULL"), nullable=True, index=True)
-    # L'engagement pris par la squad elle-meme. Un lien distinct de otd_id, et non
-    # le meme: un jalon sert souvent les deux a la fois, et avec un lien unique le
-    # dernier qui rattache defait le travail de l'autre sans le lui dire.
-    squad_otd_id: Mapped[int | None] = mapped_column(
-        ForeignKey("otds.id", ondelete="SET NULL"), nullable=True, index=True)
-    # Which tribe initiative this milestone serves. Direct, because the road through
-    # the objective (jalon -> objective -> initiative) had a link no screen ever set:
-    # every exported timeline showed empty initiative rows and one anonymous row
-    # carrying every milestone. The objective keeps its own job, being an objective
-    # whose red ones the summary counts, and stops being plumbing.
-    initiative_id: Mapped[int | None] = mapped_column(
-        ForeignKey("initiatives.id", ondelete="SET NULL"), nullable=True, index=True)
+    # The initiative this jalon delivers for: mandatory, same tribe and year.
+    initiative_id: Mapped[int] = mapped_column(
+        ForeignKey("initiatives.id", ondelete="RESTRICT"), nullable=False, index=True)
 
     squad: Mapped["Squad"] = relationship(back_populates="roadmap_items", foreign_keys=[squad_id])
     dependency_squad: Mapped["Squad | None"] = relationship(foreign_keys=[dependency_squad_id])
     dependency_tribe: Mapped["Tribe | None"] = relationship(foreign_keys=[dependency_tribe_id])
-    objective: Mapped["Objective | None"] = relationship(back_populates="jalons", foreign_keys=[objective_id])
-    otd: Mapped["Otd | None"] = relationship(back_populates="roadmap_items", foreign_keys=[otd_id])
-    squad_otd: Mapped["Otd | None"] = relationship(back_populates="squad_items",
-                                                   foreign_keys=[squad_otd_id])
-    initiative: Mapped["Initiative | None"] = relationship(foreign_keys=[initiative_id])
+    initiative: Mapped["Initiative"] = relationship(back_populates="jalons",
+                                                    foreign_keys=[initiative_id])
+    otd: Mapped["Otd | None"] = relationship(back_populates="jalon", uselist=False,
+                                             foreign_keys="Otd.roadmap_item_id",
+                                             passive_deletes=True)
 
     # Every dependency of the milestone (several squads, several tribes, free
     # text), in the order they were given. The dependency_* columns above keep the
@@ -511,10 +448,12 @@ class RoadmapDependency(Base):
 
 
 class QuarterProgress(Base):
-    """A squad's self-reported completion percentage for one year/quarter.
+    """What a squad says about one quarter of its year: only that it is not
+    concerned by it (it started later in the year), shown as N/A and never as 0 %.
+    The percentage itself is derived from the jalons (status.year_progress);
+    ``progress_pct`` is a former hand-typed figure nothing reads any more.
 
-    Unique per (squad, year, quarter) - exactly one progress figure per cell of
-    the quarterly grid.
+    Unique per (squad, year, quarter).
     """
     __tablename__ = "quarter_progress"
     __table_args__ = (UniqueConstraint("squad_id", "year", "quarter", name="uq_quarter_progress"),)
@@ -524,7 +463,6 @@ class QuarterProgress(Base):
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     quarter: Mapped[int] = mapped_column(Integer, nullable=False)
     progress_pct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The squad is not concerned by this quarter (it started later in the year):
     # shown as N/A, never as 0 %. Only a quarter without jalons can say so.
     not_applicable: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)

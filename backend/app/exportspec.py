@@ -51,8 +51,8 @@ SECTION_TYPES: dict[str, dict] = {
         "blocks": {
             "header": {},
             "kpis": {"params": {"items": {"kind": "multi", "default": [
-                "squads", "progress", "blocked", "at_risk", "otd_late", "stale"],
-                "options": ["squads", "progress", "blocked", "at_risk", "otd_late", "stale"]}}},
+                "squads", "progress", "blocked", "at_risk", "stale"],
+                "options": ["squads", "progress", "blocked", "at_risk", "stale"]}}},
             "version": {},
             "table": {"params": {"columns": {"kind": "multi", "default": [
                 "name", "leader", "status", "progress", "blocked", "at_risk", "last"],
@@ -78,7 +78,6 @@ SECTION_TYPES: dict[str, dict] = {
             "mood": {},
             "timeline": {"params": {
                 "show_done": {"kind": "bool", "default": True},
-                "show_otds": {"kind": "bool", "default": True},
                 "show_quarter_progress": {"kind": "bool", "default": True},
                 "show_notes": {"kind": "bool", "default": True}}},
             "status_legend": {},
@@ -95,7 +94,7 @@ SECTION_TYPES: dict[str, dict] = {
             "skip_when_dated": {"kind": "bool", "default": True},
             "skip_when_single_squad": {"kind": "bool", "default": True},
         },
-        "blocks": {"header": {}, "attention": {}, "tribe_otds": {}, "leaves": {}},
+        "blocks": {"header": {}, "attention": {}, "leaves": {}},
     },
     "roadmap": {
         "data": "report", "repeat": "once",
@@ -118,8 +117,8 @@ SECTION_TYPES: dict[str, dict] = {
         "params": {
             "rows_per_slide": {"kind": "int", "min": 6, "max": 20, "default": 16},
             "hide_past": {"kind": "bool", "default": False},
-            "columns": {"kind": "multi", "default": ["owner", "squad", "deadline"],
-                        "options": ["owner", "squad", "deadline"]},
+            "columns": {"kind": "multi", "default": ["squads", "jalons", "progress"],
+                        "options": ["description", "squads", "jalons", "progress"]},
         },
         "blocks": {"header": {}},
     },
@@ -200,7 +199,6 @@ WIDGETS: dict[str, dict] = {
         "filter": {"kind": "enum", "options": FILTERS[:3], "default": "all"},
         "sort": {"kind": "enum", "options": SORTS, "default": "order"}}},
     "attention_list": {"needs": "report", "params": {}},
-    "tribe_otds": {"needs": "report", "params": {}},
     "roadmap": {"needs": "report", "params": {
         "show_themes": {"kind": "enum", "options": ["auto", "always", "never"], "default": "auto"}}},
     "squad_header": {"needs": "squad", "params": {}},

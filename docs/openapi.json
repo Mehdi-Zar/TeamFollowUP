@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "4.10.0"
+    "version": "5.0.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -1072,7 +1072,7 @@
           "squads"
         ],
         "summary": "Set Quarter Progress",
-        "description": "PUT /api/squads/{squad_id}/quarter-progress: record a quarter's comment.\n\nThe percentage is derived from the quarter's milestones and is what the screens\ndisplay; it is stored here so the row matches what was shown, and only an\nexplicit ``progress_pct`` from an API caller overrides it.\n\n``not_applicable`` marks a quarter the squad is not concerned by (shown as\nN/A, not 0 %); 409 on a quarter that has jalons.\n\nSquad-leader reporting: requires ``assert_can_edit_squad``. Audited, then\nemits ``notify_change(..., \"progress\", ...)``.",
+        "description": "PUT /api/squads/{squad_id}/quarter-progress: say a quarter does not concern\nthe squad (shown as N/A, not 0 %), or that it does again.\n\nThe percentage is derived from the jalons and never typed; the quarter comment\nis gone (docs/41). 409 on a quarter that has jalons. Whoever reports for the\nsquad. Audited.",
         "operationId": "set_quarter_progress_api_squads__squad_id__quarter_progress_put",
         "parameters": [
           {
@@ -1841,32 +1841,6 @@
         }
       }
     },
-    "/api/roadmap-items/themes": {
-      "get": {
-        "tags": [
-          "roadmap"
-        ],
-        "summary": "List Themes",
-        "description": "GET /api/roadmap-items/themes: distinct existing milestone themes,\nmost-used first, for reuse/autocomplete.\n\nRequires ``require_writer``. Scoped to the writer's visibility: admins see\nevery theme, others see the themes used across their own tribe's squads.",
-        "operationId": "list_themes_api_roadmap_items_themes_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "title": "Response List Themes Api Roadmap Items Themes Get"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/roadmap-items": {
       "post": {
         "tags": [
@@ -2495,7 +2469,7 @@
           "snapshots"
         ],
         "summary": "Pending Changes",
-        "description": "GET /api/squads/{squad_id}/snapshots/pending?year=\n\nWhat changed since the squad's last submission for that year, step by step:\n``{\"last\": {cycle_label, submitted_at} | null, \"changed\": {roadmap, otds,\nkey_messages, mood, kpis, progress}, \"any\": bool}``. Drives the state of each\nstep of the reporting and the \"unsubmitted changes\" badge. Never submitted:\nevery step with content counts as changed.",
+        "description": "GET /api/squads/{squad_id}/snapshots/pending?year=\n\nWhat changed since the squad's last submission for that year, step by step:\n``{\"last\": {cycle_label, submitted_at} | null, \"changed\": {roadmap,\nkey_messages, mood, kpis, progress}, \"any\": bool}``. Drives the state of each\nstep of the reporting and the \"unsubmitted changes\" badge. Never submitted:\nevery step with content counts as changed.",
         "operationId": "pending_changes_api_squads__squad_id__snapshots_pending_get",
         "parameters": [
           {
@@ -4557,7 +4531,7 @@
           "admin"
         ],
         "summary": "Download Org Template",
-        "description": "GET /api/admin/import-org/template: download the blank Excel template\n(4 sheets: Tribu / Squads / Initiatives / OTD) to fill in. Admin only.",
+        "description": "GET /api/admin/import-org/template: download the blank Excel template\n(4 sheets: Tribe / Squads / Initiatives / Plateformes) to fill in. Admin only.",
         "operationId": "download_org_template_api_admin_import_org_template_get",
         "responses": {
           "200": {
@@ -4577,7 +4551,7 @@
           "admin"
         ],
         "summary": "Import Org Upload",
-        "description": "POST /api/admin/import-org: upload a filled Excel (.xlsx) or YAML file and\nimport the organisation (tribe, squads + leaders, initiatives, OTD). Admin\nonly. Idempotent: re-running updates existing rows instead of duplicating.\n\nReturns a summary of what was processed. 400 if the file is the wrong format\nor has no tribe. Audited.",
+        "description": "POST /api/admin/import-org: upload a filled Excel (.xlsx) or YAML file and\nimport the organisation (tribe, squads + leaders, initiatives, platforms). Admin\nonly. Idempotent: re-running updates existing rows instead of duplicating.\n\nReturns a summary of what was processed. 400 if the file is the wrong format\nor has no tribe. Audited.",
         "operationId": "import_org_upload_api_admin_import_org_post",
         "requestBody": {
           "content": {
@@ -6711,7 +6685,7 @@
           "initiatives"
         ],
         "summary": "List Initiatives",
-        "description": "GET /api/initiatives: flat list of initiatives, visible to everyone in\nscope (read-only for non tribe-leaders).\n\nScope: an admin may target any ``tribe_id``; others are pinned to their\nvisible tribe. Optionally filtered to a single ``squad_id`` (for that squad's\nreport) and a ``year`` (defaults to current).",
+        "description": "GET /api/initiatives: the initiatives of the year with their jalons.\n\nScope: an admin may target any ``tribe_id``; others are pinned to their tribe.",
         "operationId": "list_initiatives_api_initiatives_get",
         "parameters": [
           {
@@ -6744,22 +6718,6 @@
                 }
               ],
               "title": "Year"
-            }
-          },
-          {
-            "name": "squad_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Squad Id"
             }
           }
         ],
@@ -6795,7 +6753,7 @@
           "initiatives"
         ],
         "summary": "Create Initiative",
-        "description": "POST /api/initiatives: create an initiative (201). Tribe leader or admin.\n\nRequires ``assert_can_manage_tribe_reporting`` for the target tribe (404 if\nthe tribe is unknown) and that any assigned squad belongs to that tribe.\nAudited.",
+        "description": "POST /api/initiatives: a new subject. Tribe leader, admin, or anyone who\nreports for a squad of the tribe (from the jalon window). Audited.",
         "operationId": "create_initiative_api_initiatives_post",
         "requestBody": {
           "required": true,
@@ -6837,7 +6795,7 @@
           "initiatives"
         ],
         "summary": "Update Initiative",
-        "description": "PUT /api/initiatives/{initiative_id}: update an initiative. Tribe leader\nor admin.\n\nRequires ``assert_can_manage_tribe_reporting`` for the initiative's tribe;\nany (re)assigned squad is re-validated against that tribe. Audited.",
+        "description": "PUT /api/initiatives/{initiative_id}: rename, describe. Tribe leader or admin.\nSaving marks it reviewed (the migration banner). Audited.",
         "operationId": "update_initiative_api_initiatives__initiative_id__put",
         "parameters": [
           {
@@ -6888,7 +6846,7 @@
           "initiatives"
         ],
         "summary": "Delete Initiative",
-        "description": "DELETE /api/initiatives/{initiative_id}: delete an initiative (204). Tribe\nleader or admin, requires ``assert_can_manage_tribe_reporting``. Audited.",
+        "description": "DELETE /api/initiatives/{initiative_id}: only an empty initiative (409 while\njalons belong to it: merge it instead). Tribe leader or admin. Audited.",
         "operationId": "delete_initiative_api_initiatives__initiative_id__delete",
         "parameters": [
           {
@@ -6918,71 +6876,14 @@
         }
       }
     },
-    "/api/initiatives/candidate-jalons": {
-      "get": {
+    "/api/initiatives/{initiative_id}/merge": {
+      "post": {
         "tags": [
           "initiatives"
         ],
-        "summary": "Candidate Jalons",
-        "description": "GET /api/initiatives/candidate-jalons: one squad's milestones, for attaching\nthem to an initiative. Tribe leader or admin.\n\nChaque ligne porte son ``initiative_id`` actuel, pour que l'ecran montre ce qui\nest deja pris et par quoi, plutot que de le decouvrir a l'enregistrement.",
-        "operationId": "candidate_jalons_api_initiatives_candidate_jalons_get",
-        "parameters": [
-          {
-            "name": "squad_id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Squad Id"
-            }
-          },
-          {
-            "name": "year",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Year"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/initiatives/{initiative_id}/jalons": {
-      "put": {
-        "tags": [
-          "initiatives"
-        ],
-        "summary": "Set Initiative Jalons",
-        "description": "PUT /api/initiatives/{initiative_id}/jalons: set the milestones serving this\ninitiative (replaces the current set). Tribe leader or admin.\n\nLe pendant exact de la meme route cote OTD, et pour la meme raison: c'est le\nseul endroit ou ce lien se pose. Le remplacement ne touche que les jalons des\nsquads de la tribe de l'initiative, sinon une initiative pourrait s'attacher le\njalon d'une autre tribe.",
-        "operationId": "set_initiative_jalons_api_initiatives__initiative_id__jalons_put",
+        "summary": "Merge Initiative",
+        "description": "POST /api/initiatives/{id}/merge: move every jalon into ``into_id`` (same\ntribe and year), then delete this one. Tribe leader or admin. Audited.",
+        "operationId": "merge_initiative_api_initiatives__initiative_id__merge_post",
         "parameters": [
           {
             "name": "initiative_id",
@@ -6999,7 +6900,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InitiativeMembers"
+                "$ref": "#/components/schemas/InitiativeMerge"
               }
             }
           }
@@ -7009,7 +6910,62 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/initiatives/{initiative_id}/carry": {
+      "post": {
+        "tags": [
+          "initiatives"
+        ],
+        "summary": "Carry Initiative",
+        "description": "POST /api/initiatives/{id}/carry: the same subject next year (tag, title,\ndescription, a link back). With ``copy_open_jalons`` every jalon not done is\ncopied into Q1 of the next year; the original stays in its year with its\nstatus. Tribe leader or admin. Audited.",
+        "operationId": "carry_initiative_api_initiatives__initiative_id__carry_post",
+        "parameters": [
+          {
+            "name": "initiative_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Initiative Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiativeCarry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeOut"
+                }
               }
             }
           },
@@ -7204,31 +7160,15 @@
         }
       }
     },
-    "/api/otds/candidate-jalons": {
+    "/api/otds": {
       "get": {
         "tags": [
           "otds"
         ],
-        "summary": "Candidate Jalons",
-        "description": "GET /api/otds/candidate-jalons: milestones available for an OTD.\n\nLe perimetre suit ce que l'appelant a le droit d'engager : un admin peut\nviser n'importe quelle ``tribe_id``, un tribe leader est fixe sur sa tribe, et\nles autres ne voient que les jalons des squads dont ils font le reporting\n(leader, co-leader, contributeur). Chaque ligne\nporte ses deux rattachements courants (``otd_id`` pour l'engagement\nmanagement, ``squad_otd_id`` pour celui de la squad), pour que l'ecran sache\nce qui est deja pris de son cote sans rien supposer de l'autre.",
-        "operationId": "candidate_jalons_api_otds_candidate_jalons_get",
+        "summary": "List Otds",
+        "description": "GET /api/otds: the OTDs the caller may see (docs/41), with the OTD rate.\n\nAdmin and tribe leader: their whole scope. Squad leader and co-leaders: the\nsquads they lead. Anyone else: an empty list (the menu does not exist for them).",
+        "operationId": "list_otds_api_otds_get",
         "parameters": [
-          {
-            "name": "tribe_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Tribe Id"
-            }
-          },
           {
             "name": "year",
             "in": "query",
@@ -7260,39 +7200,7 @@
               ],
               "title": "Squad Id"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/otds": {
-      "get": {
-        "tags": [
-          "otds"
-        ],
-        "summary": "List Otds",
-        "description": "OTDs with their derived on-time status and member milestones.\n\nVisibilite: toute la tribu lit tous ses engagements (management et squad),\npuisque les documents exportes depuis le tableau de bord les montrent deja a\nchacun. S'y ajoutent les tribus des squads qu'on dirige. L'admin voit tout.\nLa lecture ouverte ne change rien a l'ecriture, qui reste gardee par portee.",
-        "operationId": "list_otds_api_otds_get",
-        "parameters": [
           {
             "name": "tribe_id",
             "in": "query",
@@ -7307,22 +7215,6 @@
                 }
               ],
               "title": "Tribe Id"
-            }
-          },
-          {
-            "name": "year",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Year"
             }
           }
         ],
@@ -7352,7 +7244,7 @@
           "otds"
         ],
         "summary": "Create Otd",
-        "description": "POST /api/otds: create an OTD (201).\n\nPortee ``management`` : tribe leader ou admin, sur leur tribe\n(``assert_can_manage_tribe_reporting``), et tout owner assigne doit etre un\nsquad leader de cette tribe (``_validate_owner``, garde anti-divulgation\nentre tribes). Portee ``squad`` : le leader de la squad visee, qui doit la\ndiriger, et la tribe de l'engagement est celle de la squad, pas celle que le\npayload annonce. Audite.",
+        "description": "POST /api/otds: commit on a jalon's date. Tribe leader of its tribe, or admin.\nOne OTD per jalon (409 when it already has one). Audited.",
         "operationId": "create_otd_api_otds_post",
         "requestBody": {
           "required": true,
@@ -7386,13 +7278,219 @@
         }
       }
     },
+    "/api/otds/access": {
+      "get": {
+        "tags": [
+          "otds"
+        ],
+        "summary": "Otd Access",
+        "description": "GET /api/otds/access: whether the OTD menu is shown to the caller.",
+        "operationId": "otd_access_api_otds_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/otds/candidate-jalons": {
+      "get": {
+        "tags": [
+          "otds"
+        ],
+        "summary": "Candidate Jalons",
+        "description": "GET /api/otds/candidate-jalons: the jalons an OTD can be posed on (no OTD yet).\nTribe leader (their tribe) or admin.",
+        "operationId": "candidate_jalons_api_otds_candidate_jalons_get",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "tribe_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tribe Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/otds/export.{fmt}": {
+      "get": {
+        "tags": [
+          "otds"
+        ],
+        "summary": "Export Otds",
+        "description": "GET /api/otds/export.xlsx|html|pptx: the caller's OTDs as a file. Nothing\nbeyond what the list shows them (docs/41).",
+        "operationId": "export_otds_api_otds_export__fmt__get",
+        "parameters": [
+          {
+            "name": "fmt",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Fmt"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "squad_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Squad Id"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "fr",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/otds/{otd_id}": {
+      "get": {
+        "tags": [
+          "otds"
+        ],
+        "summary": "Get Otd",
+        "description": "GET /api/otds/{otd_id}: one OTD (404 for anyone who may not see it).",
+        "operationId": "get_otd_api_otds__otd_id__get",
+        "parameters": [
+          {
+            "name": "otd_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Otd Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "otds"
         ],
         "summary": "Update Otd",
-        "description": "PUT /api/otds/{otd_id}: update an OTD.\n\nEcrit par le proprietaire de la portee (``_assert_can_write``). Un owner\nchange est revalide (``_validate_owner``). La portee, elle, ne se modifie pas.\nAudite.",
+        "description": "PUT /api/otds/{otd_id}: move the date, describe, cancel or restore. Tribe\nleader or admin. A frozen OTD keeps its date: it can only be cancelled. Audited.",
         "operationId": "update_otd_api_otds__otd_id__put",
         "parameters": [
           {
@@ -7441,7 +7539,7 @@
           "otds"
         ],
         "summary": "Delete Otd",
-        "description": "DELETE /api/otds/{otd_id}: delete an OTD (204). Proprietaire de la portee.\n\nSide effect: member milestones keep existing; only their link is cleared.\nAudited.",
+        "description": "DELETE /api/otds/{otd_id}: remove an OTD (the jalon stays). Tribe leader or\nadmin. Audited.",
         "operationId": "delete_otd_api_otds__otd_id__delete",
         "parameters": [
           {
@@ -7471,64 +7569,13 @@
         }
       }
     },
-    "/api/otds/{otd_id}/jalons": {
-      "put": {
-        "tags": [
-          "otds"
-        ],
-        "summary": "Set Otd Jalons",
-        "description": "PUT /api/otds/{otd_id}/jalons: set the milestones that make up this OTD\n(replaces the current set, or only one squad's part of it with ``squad_id``).\n\nEcrit par le proprietaire de la portee. Un engagement management accepte les\njalons de sa tribe; un engagement de squad n'accepte que ceux de sa squad, ce\nqui evite qu'un squad leader ne s'engage sur le travail d'une autre equipe.\nChaque portee ecrit son propre lien, donc rattacher ici ne detache jamais\nrien de l'autre cote.\n\nAvec ``squad_id``, seule la part de cette squad est remplacee, et les\npersonnes qui font son reporting peuvent choisir ses jalons qui tiennent un\nengagement management, aux memes conditions que depuis la fenetre du jalon\n(``roadmap.may_link_otd``) : l'engagement est pose sur leur squad, ou assigne\na eux. Audite.",
-        "operationId": "set_otd_jalons_api_otds__otd_id__jalons_put",
-        "parameters": [
-          {
-            "name": "otd_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Otd Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OtdMembers"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/otds/{otd_id}/delivery": {
       "put": {
         "tags": [
           "otds"
         ],
         "summary": "Set Otd Delivery",
-        "description": "PUT /api/otds/{otd_id}/delivery: declare the delivery of an OTD.\n\n``delivered_on`` : livre ce jour-la, a l'heure ou en retard selon la date\npromise (au jour pres, ``status.delivery_status``). ``not_delivered`` : non\nlivre. Ni l'un ni l'autre : retour au statut calcule a partir des jalons.\n\nEcrit par celui qui ecrit l'engagement, et pour un engagement management\naussi par les personnes qui font le reporting d'une squad qu'il concerne\n(``_assert_can_declare_delivery``). Rien d'autre de l'engagement ne change.\nAudite.",
+        "description": "PUT /api/otds/{otd_id}/delivery: declare the delivery. The squad's leader and\nco-leaders, the tribe leader, the admin; frozen OTDs included.\n\n``delivered_on``: delivered that day, on time or late by the committed date.\n``not_delivered``: not delivered. Neither: back to the computed status. Audited.",
         "operationId": "set_otd_delivery_api_otds__otd_id__delivery_put",
         "parameters": [
           {
@@ -16389,6 +16436,18 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "InitiativeCarry": {
+        "properties": {
+          "copy_open_jalons": {
+            "type": "boolean",
+            "title": "Copy Open Jalons",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "InitiativeCarry",
+        "description": "Carry an initiative over to the next year. With ``copy_open_jalons``, every\njalon not done is copied into Q1 of the next year (the original stays where it\nwas, with its status: the year it belonged to keeps its story)."
+      },
       "InitiativeCreate": {
         "properties": {
           "tribe_id": {
@@ -16399,45 +16458,17 @@
             "type": "integer",
             "title": "Year"
           },
+          "tag": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Tag"
+          },
           "title": {
             "type": "string",
             "maxLength": 300,
             "minLength": 1,
             "title": "Title"
-          },
-          "squad_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Id"
-          },
-          "owner": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner"
-          },
-          "deadline": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deadline"
           },
           "description": {
             "anyOf": [
@@ -16454,36 +16485,103 @@
             "type": "integer",
             "title": "Display Order",
             "default": 0
-          },
-          "is_active": {
-            "type": "boolean",
-            "title": "Is Active",
-            "default": true
           }
         },
         "type": "object",
         "required": [
           "tribe_id",
           "year",
+          "tag",
           "title"
         ],
         "title": "InitiativeCreate",
-        "description": "Fields to create a tribe-level strategic initiative."
+        "description": "Fields to create an initiative: the subject of the year, across squads."
       },
-      "InitiativeMembers": {
+      "InitiativeJalonOut": {
         "properties": {
-          "jalon_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Jalon Ids",
-            "default": []
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "squad_id": {
+            "type": "integer",
+            "title": "Squad Id"
+          },
+          "squad_name": {
+            "type": "string",
+            "title": "Squad Name"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "quarter": {
+            "type": "integer",
+            "title": "Quarter"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "blocked",
+              "done"
+            ],
+            "title": "Status"
+          },
+          "release_stage": {
+            "type": "string",
+            "enum": [
+              "EA",
+              "GA",
+              "NP",
+              "OT"
+            ],
+            "title": "Release Stage"
           }
         },
         "type": "object",
-        "title": "InitiativeMembers",
-        "description": "Les jalons qui servent une initiative (remplace l'ensemble courant)."
+        "required": [
+          "id",
+          "title",
+          "squad_id",
+          "squad_name",
+          "year",
+          "quarter",
+          "status",
+          "release_stage"
+        ],
+        "title": "InitiativeJalonOut",
+        "description": "A jalon as listed under its initiative."
+      },
+      "InitiativeMerge": {
+        "properties": {
+          "into_id": {
+            "type": "integer",
+            "title": "Into Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "into_id"
+        ],
+        "title": "InitiativeMerge",
+        "description": "Merge an initiative into another of the same tribe and year: its jalons move."
       },
       "InitiativeOut": {
         "properties": {
@@ -16499,54 +16597,13 @@
             "type": "integer",
             "title": "Year"
           },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
           "title": {
             "type": "string",
             "title": "Title"
-          },
-          "squad_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Id"
-          },
-          "squad_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Name"
-          },
-          "owner": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner"
-          },
-          "deadline": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deadline"
           },
           "description": {
             "anyOf": [
@@ -16566,6 +16623,59 @@
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
+          },
+          "needs_review": {
+            "type": "boolean",
+            "title": "Needs Review",
+            "default": false
+          },
+          "carried_from_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carried From Id"
+          },
+          "carried_to_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carried To Id"
+          },
+          "jalon_count": {
+            "type": "integer",
+            "title": "Jalon Count",
+            "default": 0
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress",
+            "default": 0
+          },
+          "squads": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Squads",
+            "default": []
+          },
+          "jalons": {
+            "items": {
+              "$ref": "#/components/schemas/InitiativeJalonOut"
+            },
+            "type": "array",
+            "title": "Jalons",
+            "default": []
           }
         },
         "type": "object",
@@ -16573,15 +16683,29 @@
           "id",
           "tribe_id",
           "year",
+          "tag",
           "title",
           "display_order",
           "is_active"
         ],
         "title": "InitiativeOut",
-        "description": "Initiative as returned, with the assigned squad's name resolved for display."
+        "description": "An initiative as returned, with its jalons and the squads they belong to."
       },
       "InitiativeUpdate": {
         "properties": {
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
           "title": {
             "anyOf": [
               {
@@ -16595,40 +16719,6 @@
             ],
             "title": "Title"
           },
-          "squad_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Id"
-          },
-          "owner": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner"
-          },
-          "deadline": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deadline"
-          },
           "description": {
             "anyOf": [
               {
@@ -16639,17 +16729,6 @@
               }
             ],
             "title": "Description"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
           },
           "display_order": {
             "anyOf": [
@@ -16676,7 +16755,7 @@
         },
         "type": "object",
         "title": "InitiativeUpdate",
-        "description": "Partial edit of an initiative."
+        "description": "Partial edit of an initiative (tribe leader). Saving it marks it reviewed."
       },
       "KeyMessageCreate": {
         "properties": {
@@ -18372,19 +18451,14 @@
       },
       "OtdCreate": {
         "properties": {
-          "tribe_id": {
+          "roadmap_item_id": {
             "type": "integer",
-            "title": "Tribe Id"
+            "title": "Roadmap Item Id"
           },
-          "year": {
-            "type": "integer",
-            "title": "Year"
-          },
-          "title": {
+          "committed_date": {
             "type": "string",
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Title"
+            "format": "date-time",
+            "title": "Committed Date"
           },
           "description": {
             "anyOf": [
@@ -18397,102 +18471,26 @@
             ],
             "title": "Description"
           },
-          "committed_date": {
+          "budget_ref": {
             "anyOf": [
               {
                 "type": "string",
-                "format": "date-time"
+                "maxLength": 100
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Committed Date"
-          },
-          "owner_user_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner User Id"
-          },
-          "display_order": {
-            "type": "integer",
-            "title": "Display Order",
-            "default": 0
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "management",
-              "squad"
-            ],
-            "title": "Scope",
-            "default": "management"
-          },
-          "squad_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Id"
-          },
-          "declared_status": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "delivered",
-                  "delivered_late",
-                  "not_delivered"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Declared Status"
-          },
-          "declared_on": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Declared On"
-          },
-          "declared_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Declared Note"
+            "title": "Budget Ref"
           }
         },
         "type": "object",
         "required": [
-          "tribe_id",
-          "year",
-          "title"
+          "roadmap_item_id",
+          "committed_date"
         ],
         "title": "OtdCreate",
-        "description": "Fields to create an OTD.\n\n``scope`` decides who owns it: ``management`` is fixed by the tribe leader,\n``squad`` is taken by a squad leader on a squad they lead, and then\n``squad_id`` is required."
+        "description": "The tribe leader commits on the date of one jalon (docs/41)."
       },
       "OtdDelivery": {
         "properties": {
@@ -18528,60 +18526,10 @@
         },
         "type": "object",
         "title": "OtdDelivery",
-        "description": "The delivery of an OTD, declared by whoever does the squad's reporting.\n\n``delivered_on`` set: delivered that day, on time or late depending on the\ncommitted date. ``not_delivered`` true: not delivered (the date is then\nignored). Neither: back to the status computed from the milestones."
-      },
-      "OtdMembers": {
-        "properties": {
-          "jalon_ids": {
-            "items": {
-              "type": "integer"
-            },
-            "type": "array",
-            "title": "Jalon Ids",
-            "default": []
-          },
-          "squad_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Id"
-          }
-        },
-        "type": "object",
-        "title": "OtdMembers",
-        "description": "Set of milestone ids that make up an OTD.\n\nWith ``squad_id``, only that squad's part of the set is replaced: the\nmilestones of other squads stay as they are. This is how the reporting\npeople of a squad choose which of its milestones keep a management OTD,\nwithout touching the other squads' share."
+        "description": "The delivery of an OTD, declared by the squad's leadership or the tribe leader.\n\n``delivered_on`` set: delivered that day, on time or late depending on the\ncommitted date. ``not_delivered`` true: not delivered (the date is then\nignored). Neither: back to the computed (or frozen) status."
       },
       "OtdUpdate": {
         "properties": {
-          "title": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 30,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
           "committed_date": {
             "anyOf": [
               {
@@ -18594,68 +18542,7 @@
             ],
             "title": "Committed Date"
           },
-          "owner_user_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Owner User Id"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
-          },
-          "display_order": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Order"
-          },
-          "declared_status": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "delivered",
-                  "delivered_late",
-                  "not_delivered"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Declared Status"
-          },
-          "declared_on": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Declared On"
-          },
-          "declared_note": {
+          "description": {
             "anyOf": [
               {
                 "type": "string"
@@ -18664,7 +18551,19 @@
                 "type": "null"
               }
             ],
-            "title": "Declared Note"
+            "title": "Description"
+          },
+          "budget_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Ref"
           },
           "cancelled": {
             "anyOf": [
@@ -18691,7 +18590,7 @@
         },
         "type": "object",
         "title": "OtdUpdate",
-        "description": "Partial edit of an OTD.\n\n``scope`` is absent on purpose: it is fixed at creation. A squad leader able\nto turn their own commitment into a management one would be granting\nthemselves write access to an object that is not theirs."
+        "description": "Partial edit of an OTD (tribe leader). Moving the date keeps the first one."
       },
       "PinIn": {
         "properties": {
@@ -18803,49 +18702,19 @@
             ],
             "title": "Quarter"
           },
-          "progress_pct": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Progress Pct"
-          },
-          "comment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comment"
-          },
           "not_applicable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Not Applicable"
           }
         },
         "type": "object",
         "required": [
           "year",
-          "quarter"
+          "quarter",
+          "not_applicable"
         ],
         "title": "QuarterProgressIn",
-        "description": "Upsert the COMMENT that explains one quarter of a squad's year.\n\nThe percentage is not typed in any more: it is derived from the quarter's\nmilestones (``status.year_progress``, \"the share of that quarter's jalons that\nare done\") and that derived value is what every screen shows. Accepting a\nhand-entered number here stored something nobody read back, which is exactly\nthe kind of figure that drifts from reality without anybody noticing.\n\n``progress_pct`` stays accepted for an API caller that still sends it, and is\notherwise filled with the derived value so what is stored matches what is\nshown."
+        "description": "Say that a quarter does not concern the squad (it started later in the year).\n\nThe percentage is derived from the jalons and never typed; the quarter comment\nis gone (docs/41). Refused on a quarter that has jalons."
       },
       "QuarterProgressOut": {
         "properties": {
@@ -18865,21 +18734,6 @@
             "type": "integer",
             "title": "Quarter"
           },
-          "progress_pct": {
-            "type": "integer",
-            "title": "Progress Pct"
-          },
-          "comment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Comment"
-          },
           "not_applicable": {
             "type": "boolean",
             "title": "Not Applicable",
@@ -18891,11 +18745,10 @@
           "id",
           "squad_id",
           "year",
-          "quarter",
-          "progress_pct"
+          "quarter"
         ],
         "title": "QuarterProgressOut",
-        "description": "A squad's quarterly progress entry as returned."
+        "description": "A squad's quarter flag as returned."
       },
       "ReactionIn": {
         "properties": {
@@ -18933,16 +18786,27 @@
             ],
             "title": "Quarter"
           },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 12.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
           "title": {
             "type": "string",
             "minLength": 1,
             "title": "Title"
           },
-          "theme": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Theme"
+          "initiative_id": {
+            "type": "integer",
+            "title": "Initiative Id"
           },
           "release_stage": {
             "type": "string",
@@ -19087,28 +18951,6 @@
             "title": "Display Order",
             "default": 0
           },
-          "otd_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Otd Id"
-          },
-          "squad_otd_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Otd Id"
-          },
           "dependency_list": {
             "anyOf": [
               {
@@ -19130,10 +18972,10 @@
           "year",
           "quarter",
           "title",
-          "theme"
+          "initiative_id"
         ],
         "title": "RoadmapItemCreate",
-        "description": "Fields to create a roadmap milestone; theme and release_stage are mandatory here."
+        "description": "Fields to create a jalon. Its initiative is mandatory (same tribe and year);\nthe month is optional and must fall inside the quarter (docs/41)."
       },
       "RoadmapItemOut": {
         "properties": {
@@ -19153,11 +18995,26 @@
             "type": "integer",
             "title": "Quarter"
           },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
           "title": {
             "type": "string",
             "title": "Title"
           },
-          "theme": {
+          "initiative_id": {
+            "type": "integer",
+            "title": "Initiative Id"
+          },
+          "initiative_tag": {
             "anyOf": [
               {
                 "type": "string"
@@ -19166,7 +19023,18 @@
                 "type": "null"
               }
             ],
-            "title": "Theme"
+            "title": "Initiative Tag"
+          },
+          "initiative_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Title"
           },
           "release_stage": {
             "type": "string",
@@ -19326,61 +19194,6 @@
           "display_order": {
             "type": "integer",
             "title": "Display Order"
-          },
-          "initiative_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Initiative Id"
-          },
-          "otd_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Otd Id"
-          },
-          "otd_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Otd Label"
-          },
-          "squad_otd_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Otd Id"
-          },
-          "squad_otd_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Otd Label"
           }
         },
         "type": "object",
@@ -19390,12 +19203,13 @@
           "year",
           "quarter",
           "title",
+          "initiative_id",
           "release_stage",
           "status",
           "display_order"
         ],
         "title": "RoadmapItemOut",
-        "description": "Roadmap milestone as returned; includes resolved dependency/OTD display labels."
+        "description": "A jalon as returned, with its initiative's tag and title. Never anything\nabout an OTD: the OTD is confidential and only its own menu shows it."
       },
       "RoadmapItemUpdate": {
         "properties": {
@@ -19410,18 +19224,16 @@
             ],
             "title": "Title"
           },
-          "theme": {
+          "initiative_id": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 120,
-                "minLength": 1
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Theme"
+            "title": "Initiative Id"
           },
           "release_stage": {
             "anyOf": [
@@ -19584,6 +19396,19 @@
             ],
             "title": "Quarter"
           },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 12.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
           "status": {
             "anyOf": [
               {
@@ -19612,28 +19437,6 @@
             ],
             "title": "Display Order"
           },
-          "otd_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Otd Id"
-          },
-          "squad_otd_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Otd Id"
-          },
           "dependency_list": {
             "anyOf": [
               {
@@ -19651,7 +19454,7 @@
         },
         "type": "object",
         "title": "RoadmapItemUpdate",
-        "description": "Partial edit of a roadmap milestone.\n\n``otd_id`` (engagement management) et ``squad_otd_id`` (engagement de la\nsquad) se choisissent aussi depuis le jalon. Ce n'est pas un second lien: le\njalon et l'ecran de l'OTD ecrivent la meme colonne, donc ils ne peuvent pas se\ncontredire, ils montrent la meme chose de deux cotes. ``initiative_id``, lui,\nreste pose du seul cote de l'initiative."
+        "description": "Partial edit of a jalon. ``month`` set to null clears it; changing the year\nneeds an initiative of that year (``initiative_id``)."
       },
       "SnapshotMeta": {
         "properties": {
@@ -20100,11 +19903,6 @@
             "title": "Kpis Enabled",
             "default": true
           },
-          "squad_type": {
-            "type": "string",
-            "title": "Squad Type",
-            "default": "product"
-          },
           "products": {
             "items": {
               "type": "string"
@@ -20241,11 +20039,6 @@
             "title": "Contributor User Ids",
             "default": []
           },
-          "squad_type": {
-            "type": "string",
-            "title": "Squad Type",
-            "default": "product"
-          },
           "products": {
             "items": {
               "type": "string"
@@ -20305,11 +20098,6 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Counts"
-          },
-          "otd_count": {
-            "type": "integer",
-            "title": "Otd Count",
-            "default": 0
           },
           "quarter_progress": {
             "additionalProperties": true,
@@ -20495,11 +20283,6 @@
             "title": "Contributor User Ids",
             "default": []
           },
-          "squad_type": {
-            "type": "string",
-            "title": "Squad Type",
-            "default": "product"
-          },
           "products": {
             "items": {
               "type": "string"
@@ -20636,17 +20419,6 @@
               }
             ],
             "title": "Tribe Id"
-          },
-          "squad_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Squad Type"
           },
           "products": {
             "anyOf": [

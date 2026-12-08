@@ -5,7 +5,7 @@ routes behind a single item did not. A tribe leader deleted another tribe's post
 a member read another tribe's frozen reporting, and a tribe leader pulled a
 revoked account of another tribe, or a former admin, into their own tribe."""
 from app.models import FeedPost, ReportSnapshot, User
-from tests.conftest import login
+from tests.conftest import initiative, jalon_initiative, login
 
 
 def test_snapshots_of_another_tribe_are_not_readable(client, db, seeded):
@@ -65,12 +65,21 @@ def test_tribe_leader_does_not_reinstate_outside_their_tribe(client, db, seeded)
 # ---- deletions that used to stop on a foreign key (500 on Postgres) -------------
 
 def test_deleting_a_squad_keeps_what_others_hold_on_it(client, db, seeded):
-    from app.models import ReportSubscription, RoadmapItem, Member
-    dep = RoadmapItem(squad_id=seeded["squad_a"], title="Needs B", quarter=1, year=2026,
-                      dependency_kind="squad", dependency_squad_id=seeded["squad_b"])
-    boss = Member(squad_id=seeded["squad_b"], full_name="Boss")
-    db.add_all([dep, boss])
+    from app.models import Initiative, Otd, ReportSubscription, RoadmapItem, Member
+    ini = Initiative(tribe_id=seeded["t1"], year=2026, tag="Socle", title="Socle")
+    db.add(ini)
     db.flush()
+    dep = RoadmapItem(squad_id=seeded["squad_a"], title="Needs B", quarter=1, year=2026,
+                      dependency_kind="squad", dependency_squad_id=seeded["squad_b"],
+                      initiative_id=ini.id)
+    own = RoadmapItem(squad_id=seeded["squad_b"], title="B's own", quarter=1, year=2026,
+                      initiative_id=ini.id)
+    boss = Member(squad_id=seeded["squad_b"], full_name="Boss")
+    db.add_all([dep, own, boss])
+    db.flush()
+    # The deleted squad's OTD goes with it (it hangs off one of its jalons).
+    db.add(Otd(tribe_id=seeded["t1"], year=2026, squad_id=seeded["squad_b"],
+               roadmap_item_id=own.id, title="B's OTD"))
     db.add(Member(squad_id=seeded["squad_b"], full_name="Report", manager_id=boss.id))
     admin = db.query(User).filter_by(email=seeded["admin"]).one()
     db.add(ReportSubscription(user_id=admin.id, squad_id=seeded["squad_b"], interval_days=7))
@@ -81,13 +90,15 @@ def test_deleting_a_squad_keeps_what_others_hold_on_it(client, db, seeded):
     db.refresh(dep)
     assert dep.dependency_squad_id is None and dep.dependency_kind == "text"
     assert dep.dependencies == "Squad B"
+    assert db.query(Otd).count() == 0
+    assert db.get(Initiative, ini.id) is not None     # the tribe's initiative stays
 
 
 def test_deleting_a_tribe_cleans_up_or_says_what_blocks(client, db, seeded):
     from app.models import ApiKey, FeedPost, Initiative, Squad
     t2 = seeded["t2"]
     db.query(Squad).filter_by(tribe_id=t2).delete()
-    ini = Initiative(tribe_id=t2, title="Init", year=2026)
+    ini = Initiative(tribe_id=t2, tag="Init", title="Init", year=2026)
     db.add(ini)
     db.add(FeedPost(tribe_id=t2, content="bye", kind="info"))
     db.commit()
@@ -105,13 +116,20 @@ def test_deleting_a_tribe_cleans_up_or_says_what_blocks(client, db, seeded):
 def test_unknown_or_foreign_references_are_refused(client, db, seeded):
     login(client, seeded["admin"])
 
-    item = {"squad_id": seeded["squad_a"], "title": "J", "theme": "T", "quarter": 1, "year": 2026}
+    item = {"squad_id": seeded["squad_a"], "title": "J", "quarter": 1, "year": 2026,
+            "initiative_id": jalon_initiative(seeded["squad_a"], 2026)}
     assert client.post("/api/roadmap-items", json={**item, "dependency_kind": "squad",
                                                    "dependency_squad_id": 999999}).status_code == 400
     ok = client.post("/api/roadmap-items", json=item)
     assert ok.status_code == 201, ok.text
     assert client.put(f"/api/roadmap-items/{ok.json()['id']}",
                       json={"dependency_kind": "tribe", "dependency_tribe_id": 999999}).status_code == 400
+    # A jalon goes in an initiative of its own squad's tribe, and nowhere else.
+    foreign = initiative(seeded["t2"], 2026)
+    assert client.post("/api/roadmap-items",
+                       json={**item, "initiative_id": foreign}).status_code == 400
+    assert client.post("/api/roadmap-items",
+                       json={**item, "initiative_id": 999999}).status_code in (400, 404)
 
     org = {"tribe_id": seeded["t1"], "title": "Box"}
     assert client.post("/api/org", json={**org, "squad_id": 999999}).status_code == 400

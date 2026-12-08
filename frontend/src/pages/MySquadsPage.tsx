@@ -1,8 +1,8 @@
 /**
  * MySquadsPage - "manage my squads", persona-aware.
  *
- * The one screen where a squad is managed: identity, leader, options, OTD,
- * initiatives, team, budget, committees. Whoever manages squads (tribe leader,
+ * The one screen where a squad is managed: identity, leader, options, team,
+ * budget, committees. Whoever manages squads (tribe leader,
  * admin, a persona with the Squads tab) sees them all; a squad leader sees the
  * squads they lead, and only those, with what a leader may change. The squad page
  * reads all of it; the weekly content lives in the reporting.
@@ -14,12 +14,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError, errorText } from "../api";
 import { useI18n } from "../i18n";
 import { useAuth } from "../auth";
-import { CandidateInitiativeJalon, Initiative, Squad, SquadDetail, Tribe, User } from "../types";
-import { ErrorBanner, Spinner, Modal, EmptyState, PickItem } from "../components/ui";
+import { Squad, SquadDetail, Tribe, User } from "../types";
+import { ErrorBanner, Spinner, Modal, EmptyState } from "../components/ui";
 import { useSetPageChrome } from "../components/pageChrome";
 import { useConfig, useModule } from "../config";
-import { OtdPanel } from "../components/OtdPanel";
-import { leadsSquad } from "../perms";
 import { TeamModal } from "../components/TeamModal";
 import { BudgetPanel, CommitteesPanel } from "./SquadDetailPage";
 import { SortSpec, applyListView, useListView } from "../components/listView";
@@ -45,15 +43,15 @@ function useYear(asked: number | null): [number, (y: number) => void, (y: number
   return [year, setYear, (y: number) => { setTouched(true); setYear(y); }];
 }
 
-/** Tribe-leader / admin view: create and edit squads, their OTD and initiatives. */
+/** Tribe-leader / admin view: create and edit squads. */
 function TribeLeaderSquads() {
   const { t } = useI18n();
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
-  // The year the OTD and initiatives are read and written in: the instance's
+  // The year the budget is read and written in: the instance's
   // default year, until one picks another. Without it only the server's year
   // could receive a management commitment.
-  // A link may open one squad's window on one step and year (?squad=12&step=otd&year=2025).
+  // A link may open one squad's window on one step and year (?squad=12&step=team&year=2025).
   const [params, setParams] = useSearchParams();
   const openSquad = Number(params.get("squad")) || null;
   const openStep = (params.get("step") as SquadStep | null) ?? undefined;
@@ -266,17 +264,17 @@ function SquadCard({ squadId, year, leaders, tribes, isAdmin, manager, autoOpen,
   );
 }
 
-/** The steps of the squad window, by key: a link can open one (?step=otd). */
-export type SquadStep = "infos" | "options" | "otd" | "team" | "budget" | "committees";
+/** The steps of the squad window, by key: a link can open one (?step=team). */
+export type SquadStep = "infos" | "options" | "team" | "budget" | "committees";
 
 /**
  * L'ecran de gestion d'une squad, le seul: tout ce qui la regle se modifie ici,
  * la page de la squad le lit. Deux publics, une meme fenetre:
  *   - qui gere les squads (tribe leader, admin): Infos (dont responsable et
- *     tribu), Options (KPI, budget), OTD du management et initiatives, Equipe,
+ *     tribu), Options (KPI, budget), Equipe,
  *     Budget (enveloppe comprise), Comites;
- *   - le leader de la squad: Infos (nom, description, produits, materiel), ses
- *     propres OTD, Equipe, Budget (consomme et atterrissage), Comites.
+ *   - le leader de la squad: Infos (nom, description, produits, materiel),
+ *     Equipe, Budget (consomme et atterrissage), Comites.
  * Le contenu de la semaine (jalons, messages, moral, valeurs des KPI) reste dans
  * la saisie, qui se soumet: la fenetre y renvoie.
  *
@@ -291,7 +289,7 @@ function EditSquadModal({ detail, year, initialStep, leaders, tribes, isAdmin, m
   onClose: () => void; onError: (m: string) => void;
 }) {
   const { t } = useI18n();
-  const { can, user } = useAuth();
+  const { can } = useAuth();
   // Errors stay in this window: the page banner is hidden behind the overlay, so a
   // refused save looked like a click that did nothing.
   const [err, setErr] = useState<string | null>(null);
@@ -324,7 +322,6 @@ function EditSquadModal({ detail, year, initialStep, leaders, tribes, isAdmin, m
   const keys: SquadStep[] = [
     "infos",
     ...(manager ? ["options" as SquadStep] : []),
-    "otd",
     // Le budget se renseigne dans le reporting; ne reste ici que l'enveloppe,
     // qui est au tribe leader.
     ...(manager && d.budget_enabled ? ["budget" as SquadStep] : []),
@@ -344,7 +341,6 @@ function EditSquadModal({ detail, year, initialStep, leaders, tribes, isAdmin, m
       text: t("mysquads.meta.options", { n: [kpisOn && d.kpis_enabled, d.budget_enabled].filter(Boolean).length }),
       done: true,
     },
-    otd: { text: t("mysquads.meta.otd", { n: d.otd_count ?? 0 }), done: (d.otd_count ?? 0) > 0 },
     team: { text: t("mysquads.meta.team", { n: d.members.length }), done: d.members.length > 0 },
     budget: d.budget ? { text: t("mysquads.meta.budget_set"), done: true } : { text: t("mysquads.meta.budget_empty"), done: false },
     committees: { text: t("mysquads.meta.committees", { n: d.committees.length }), done: d.committees.length > 0 },
@@ -540,17 +536,6 @@ function EditSquadModal({ detail, year, initialStep, leaders, tribes, isAdmin, m
             </>
           )}
 
-          {/* OTD: the management's for whoever manages the squads, the squad's own for
-              its leader (the management's shows read-only beside it). */}
-          {current === "otd" && (
-            <div className="stack" style={{ gap: 16 }}>
-              <OtdPanel squad={d} canManage={manager}
-                        canOwn={!manager || isAdmin || leadsSquad(user?.role ?? "member", user?.id, d)} onChange={reload} />
-              {manager && <SquadInitiatives squad={d} onChange={reload} onError={onError} />}
-            </div>
-          )}
-
-
           {current === "budget" && (
             <BudgetPanel squad={d} canEdit canToggle={manager} onChange={reload} />
           )}
@@ -564,170 +549,6 @@ function EditSquadModal({ detail, year, initialStep, leaders, tribes, isAdmin, m
 }
 
 
-
-
-/**
- * Les initiatives que cette squad porte.
- *
- * Une initiative appartient a la tribu et designe la squad qui la mene
- * (Initiative.squad_id). La question « quelles initiatives pour cette squad » se
- * reglait donc dans l'ecran des initiatives, loin d'ici, alors que c'est un
- * reglage de squad comme les autres: c'est ce qui remplit ses lignes dans la
- * frise des exports.
- */
-function SquadInitiatives({ squad, onChange, onError }:
-  { squad: SquadDetail; onChange: () => void; onError: (m: string) => void }) {
-  const { t } = useI18n();
-  const [all, setAll] = useState<Initiative[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [picking, setPicking] = useState<Initiative | null>(null);
-  const [removing, setRemoving] = useState<number | null>(null);
-
-  async function load() {
-    try { setAll(await api.get<Initiative[]>(`/api/initiatives?year=${squad.year}&tribe_id=${squad.tribe_id}`)); }
-    catch { setAll([]); }
-  }
-  useEffect(() => { load(); }, [squad.id, squad.year]);
-
-  async function assign(init: Initiative, mine: boolean) {
-    setBusy(true);
-    try {
-      await api.put(`/api/initiatives/${init.id}`, { squad_id: mine ? squad.id : null });
-      await load();
-    } catch (e) { onError(errorText(e)); }
-    finally { setBusy(false); }
-  }
-
-  if (all === null) return <div className="small muted">{t("common.loading")}</div>;
-  const mine = all.filter((i) => i.squad_id === squad.id);
-  // Seules les initiatives libres se prennent ici. Une initiative portee par une
-  // autre squad se voit, grisee avec son nom: la prendre d'ici la retirait en
-  // silence a l'autre squad, jalons compris. Elle change de squad dans l'ecran des
-  // initiatives, qui dit ce que le changement detache.
-  const others = all.filter((i) => i.squad_id !== squad.id);
-
-  return (
-    <div className="stack" style={{ gap: 6 }}>
-      <div className="small strong">{t("nav.initiatives")}</div>
-      <div className="small muted">{t("mysquads.initiatives_hint")}</div>
-      {all.length === 0 && <div className="small muted">{t("mysquads.initiatives_none")}</div>}
-      {mine.map((i) => {
-        // Les jalons que porte cette initiative: c'est ce qui fait sa ligne dans
-        // la frise, donc c'est ce qu'on montre a cote de son nom.
-        const carried = (squad.roadmap_items ?? []).filter((j) => j.initiative_id === i.id);
-        return (
-          <div key={i.id} className="item-row" style={{ gap: 8 }}>
-            <span className="grow strong">{i.title}</span>
-            <span className="small muted">
-              {t("mysquads.init_jalons_n", { n: carried.length })}
-            </span>
-            <button className="btn-secondary btn-sm" disabled={busy}
-                    onClick={() => setPicking(i)}>{t("mysquads.init_pick")}</button>
-            <button className="btn-danger btn-sm" aria-label={t("action.delete")} disabled={busy}
-                    onClick={() => setRemoving(i.id)}>✕</button>
-            {removing === i.id && (
-              <span className="inline" style={{ gap: 6 }}>
-                <span className="small">{t("init.move_warning", { squad: squad.name })}</span>
-                <button className="btn-danger btn-sm" onClick={() => { setRemoving(null); assign(i, false); }}>{t("action.confirm")}</button>
-                <button className="btn-ghost btn-sm" onClick={() => setRemoving(null)}>{t("action.cancel")}</button>
-              </span>
-            )}
-          </div>
-        );
-      })}
-      {others.length > 0 && (
-        <select value="" disabled={busy} aria-label={t("mysquads.initiatives_add")}
-                onChange={(e) => { const i = others.find((x) => String(x.id) === e.target.value && x.squad_id == null); if (i) assign(i, true); }}>
-          <option value="">{t("mysquads.initiatives_add")}</option>
-          {others.map((i) => (
-            <option key={i.id} value={i.id} disabled={i.squad_id != null}>
-              {i.squad_id != null ? t("mysquads.init_carried_by", { title: i.title, squad: i.squad_name ?? "?" }) : i.title}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {picking && (
-        <InitiativeJalonsModal initiative={picking} squad={squad}
-          onClose={() => setPicking(null)}
-          onSaved={() => { setPicking(null); onChange(); }} />
-      )}
-    </div>
-  );
-}
-
-
-/** Les jalons qui servent une initiative, coches dans une fenetre.
- *
- *  Le meme geste que pour un engagement, parce que c'est la meme question posee a
- *  deux niveaux. Un jalon deja pris par une autre initiative se voit, grise: le
- *  cacher laisserait croire qu'il n'existe pas. */
-function InitiativeJalonsModal({ initiative, squad, onClose, onSaved }: {
-  initiative: Initiative; squad: SquadDetail; onClose: () => void; onSaved: () => void;
-}) {
-  const { t } = useI18n();
-  const [rows, setRows] = useState<CandidateInitiativeJalon[] | null>(null);
-  const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [sel, setSel] = useState<Set<number>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.get<CandidateInitiativeJalon[]>(
-      `/api/initiatives/candidate-jalons?squad_id=${squad.id}&year=${squad.year}`)
-      .then((all) => {
-        setRows(all);
-        setSel(new Set(all.filter((r) => r.initiative_id === initiative.id).map((r) => r.id)));
-      })
-      // Not loaded is not "none": saving would detach every milestone already linked.
-      .catch((e) => { setRows([]); setLoadErr(errorText(e)); });
-  }, [initiative.id, squad.id, squad.year]);
-
-  const toggle = (id: number) => setSel((prev) => {
-    const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n;
-  });
-
-  async function save() {
-    if (busy || loadErr) return;
-    setBusy(true);
-    try {
-      await api.put(`/api/initiatives/${initiative.id}/jalons`, { jalon_ids: Array.from(sel) });
-      onSaved();
-    } catch (e) {
-      setErr(errorText(e));
-    } finally { setBusy(false); }
-  }
-
-  return (
-    <Modal width={560} title={initiative.title} onClose={onClose}
-      footer={<>
-        <button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
-        <button onClick={save} disabled={busy || !!loadErr}>{busy ? t("common.saving") : t("action.save")}</button>
-      </>}>
-      <div className="stack" style={{ gap: 12 }}>
-        <div className="banner small">{t("mysquads.init_pick_intro")}</div>
-        {err && <ErrorBanner message={err} />}
-        {loadErr && <ErrorBanner message={loadErr} />}
-        {rows === null ? (
-          <div className="small muted">{t("common.loading")}</div>
-        ) : rows.length === 0 ? (
-          <div className="small muted">{t("mysquads.init_pick_empty")}</div>
-        ) : (
-          <div className="pick-list" style={{ maxHeight: 300, overflowY: "auto" }}>
-            {rows.map((r) => {
-              const taken = r.initiative_id != null && r.initiative_id !== initiative.id;
-              return (
-                <PickItem key={r.id} selected={sel.has(r.id)} disabled={taken}
-                  onToggle={() => toggle(r.id)} title={r.title} meta={`Q${r.quarter}`}
-                  tag={taken ? t("mysquads.init_taken") : undefined} />
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </Modal>
-  );
-}
 
 
 /** Ce que la liste des plateformes renvoie, reduit a ce dont ce menu a besoin. */
@@ -814,7 +635,7 @@ function CreateSquadModal({ isAdmin, tribes, leaders, defaultTribeId, onClose, o
 /* ----------------------------- Squad-leader view ----------------------------- */
 
 /** The squad leader's view: the squads they lead, and only those, each managed
- *  in full from here (details, own OTD, team, budget, committees). */
+ *  in full from here (details, team, budget, committees). */
 function SquadLeaderSquads() {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -823,7 +644,7 @@ function SquadLeaderSquads() {
   const [params, setParams] = useSearchParams();
   const openSquad = Number(params.get("squad")) || null;
   const openStep = (params.get("step") as SquadStep | null) ?? undefined;
-  // A leader prepares next year's OTD and budget too: the same year selector.
+  // A leader prepares next year's budget too: the same year selector.
   const [year, , pickYear] = useYear(Number(params.get("year")) || null);
 
   async function load() {

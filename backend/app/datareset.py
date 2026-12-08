@@ -47,9 +47,11 @@ DOMAINS: dict[str, dict] = {
                    "report_baselines", "report_sends"],
         "implies": [],
     },
-    "roadmap": {"tables": ["roadmap_items"], "implies": []},
-    "objectives": {"tables": ["objectives"], "implies": ["roadmap"]},
-    "initiatives": {"tables": ["initiatives", "otds"], "implies": []},
+    # An OTD sits on a jalon, a jalon in an initiative (docs/41): erasing the
+    # initiatives takes the jalons, erasing the jalons takes their OTDs.
+    "otds": {"tables": ["otds"], "implies": []},
+    "roadmap": {"tables": ["roadmap_items"], "implies": ["otds"]},
+    "initiatives": {"tables": ["initiatives"], "implies": ["roadmap"]},
     "kpis": {"tables": ["kpis"], "implies": []},
     "budgets": {"tables": ["squad_budgets"], "implies": []},
     "steerco": {
@@ -74,7 +76,7 @@ DOMAINS: dict[str, dict] = {
     # the confirmation before anything happens.
     "structure": {
         "tables": ["squad_coleaders", "squads", "tribes"],
-        "implies": ["reporting", "roadmap", "objectives", "initiatives", "kpis", "budgets",
+        "implies": ["reporting", "otds", "roadmap", "initiatives", "kpis", "budgets",
                     "steerco", "customer_success", "committees", "members", "org", "leaves"],
     },
     # Accounts go last: a user is referenced from everywhere, and the deletion

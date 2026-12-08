@@ -132,3 +132,32 @@ def diffusion(db, tribe_id=None, **patch) -> dict:
     cfg = save_diffusion(db, normalize(mine[0], patch)) if mine else create_diffusion(db, tribe_id, patch)
     db.flush()
     return cfg
+
+
+def initiative(tribe_id: int, year: int | None = None, tag: str = "Socle") -> int:
+    """The id of the initiative ``tag`` of a tribe and a year, created when there
+    is none (docs/41: every jalon belongs to one). ``year`` defaults to the
+    reference year, the one the API uses when a request names none."""
+    from app.generalconfig import reference_year
+    from app.models import Initiative
+    session = TestingSessionLocal()
+    try:
+        year = year if year is not None else reference_year(session)
+        found = session.query(Initiative).filter_by(tribe_id=tribe_id, year=year, tag=tag).first()
+        if found is None:
+            found = Initiative(tribe_id=tribe_id, year=year, tag=tag, title=tag)
+            session.add(found)
+            session.commit()
+        return found.id
+    finally:
+        session.close()
+
+
+def jalon_initiative(squad_id: int, year: int | None = None, tag: str = "Socle") -> int:
+    """The initiative a test jalon of this squad goes in (see ``initiative``)."""
+    session = TestingSessionLocal()
+    try:
+        tribe_id = session.get(Squad, squad_id).tribe_id
+    finally:
+        session.close()
+    return initiative(tribe_id, year, tag)

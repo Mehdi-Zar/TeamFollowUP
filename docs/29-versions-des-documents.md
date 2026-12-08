@@ -33,7 +33,7 @@ Une version n'est donc pas une photo de l'instant : c'est le dernier etat
 rapporte par chaque squad a cette date, ce qui est exactement ce que le comite de
 ce jour-la avait sous les yeux.
 
-Les compteurs (jalons bloques, a risque, objectifs rouges, avancement) sont
+Les compteurs (jalons bloques, a risque, avancement) sont
 **recomptes sur les jalons figes**. Un jalon debloque depuis aurait fait etat de
 zero bloqueur dans une version qui en comptait trois.
 
@@ -45,10 +45,15 @@ dit pas date a l'air du rapport d'aujourd'hui et en donne les chiffres d'hier.
 
 | Ce qui vient de la version | Ce qui reste celui d'aujourd'hui |
 |---|---|
-| Jalons, statuts, phases, dependances, rattachements aux engagements | Le budget |
-| Engagements OTD, leurs dates, leurs portees | Le nom de la squad et de son responsable |
-| Objectifs et leur couleur, avancement par trimestre et commentaires | Le perimetre de lecture (qui voit quelles squads) |
-| Messages cles, initiatives, moral et sa date | |
+| Jalons, statuts, phases, dependances, initiative (tag et titre), mois | Le budget |
+| Avancement par trimestre et trimestres « non concernes » | Le nom de la squad et de son responsable |
+| Messages cles, initiatives, moral et sa date | Le perimetre de lecture (qui voit quelles squads) |
+
+**Aucune version ne contient d'OTD** depuis 5.0.0 : l'OTD est confidentiel (voir
+[36](36-statut-des-otd.md)). Les saisies figees ne sont jamais reecrites ; celles
+d'avant 5.0.0 passent a la lecture par un adaptateur unique (`app/frozen.py`) qui
+en retire les OTD, les objectifs et le commentaire de trimestre, et fait du theme
+d'un jalon le tag de son initiative.
 
 - **Le budget** ne se montre qu'aux responsables de la squad, alors qu'une saisie
   figee se lit par tout utilisateur qui voit la squad : le geler aurait ouvert
@@ -67,8 +72,8 @@ dit pas date a l'air du rapport d'aujourd'hui et en donne les chiffres d'hier.
 
 ## 4. Les saisies d'avant cette fonction
 
-Une saisie figee avant la mise en place des versions ne porte ni engagements, ni
-messages cles, ni moral : ces champs n'etaient pas captures. Elles restent
+Une saisie figee avant la mise en place des versions ne porte ni messages cles,
+ni moral : ces champs n'etaient pas captures. Elles restent
 lisibles, et ce qu'elles n'ont pas sort **vide**, jamais rempli avec la donnee du
 jour.
 

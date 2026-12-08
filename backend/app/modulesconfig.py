@@ -30,12 +30,10 @@ def _defaults() -> dict:
         # reste.
         "feed": {"enabled": False, "reactions": True, "replies": True, "pin": True, "kinds": True},
         "review": {"enabled": True, "weekly_report": True},
-        # quarter_progress: le commentaire de trimestre, a cote du pourcentage que
-        # l'application calcule. Eteint tant que la section n'est pas jugee prete.
-        # Plus d'interrupteur "objectives": les objectifs de squad ont quitte le
-        # produit, l'OTD est le seul engagement. Une valeur encore stockee est ignoree.
-        "squad_content": {"enabled": True, "roadmap": True, "kpis": False,
-                          "quarter_progress": False},
+        # Plus d'interrupteur "objectives" ni "quarter_progress" : les objectifs de
+        # squad et le commentaire de trimestre ont quitte le produit (docs/41). Une
+        # valeur encore stockee est ignoree.
+        "squad_content": {"enabled": True, "roadmap": True, "kpis": False},
         # Optional governance section ("comitologie"): squad leaders declare their
         # recurring committees, tribe leaders get oversight. Off by default.
         "committees": {"enabled": False},

@@ -2,7 +2,7 @@
 from sqlalchemy import select
 
 from app.models import User
-from tests.conftest import login
+from tests.conftest import jalon_initiative, login
 
 YEAR = 2026
 
@@ -20,11 +20,8 @@ def test_a_tribe_leader_named_at_the_head_of_a_squad_fills_it_in(client, seeded,
     caps = client.get("/api/auth/me/permissions").json()["capabilities"]
     assert caps["reporting"] is True
     r = client.post("/api/roadmap-items", json={
-        "squad_id": sq, "title": "Jalon", "quarter": 1, "year": YEAR, "theme": "Socle"})
-    assert r.status_code == 201, r.text
-    # The OTD carried by that leader is accepted, whatever their role.
-    r = client.post("/api/otds", json={"tribe_id": seeded["t1"], "year": YEAR, "title": "OTD",
-                                       "squad_id": sq, "owner_user_id": tribe_id})
+        "squad_id": sq, "title": "Jalon", "quarter": 1, "year": YEAR,
+        "initiative_id": jalon_initiative(sq, YEAR)})
     assert r.status_code == 201, r.text
     assert client.post(f"/api/squads/{sq}/snapshots", json={"year": YEAR}).status_code == 201
 
@@ -32,18 +29,8 @@ def test_a_tribe_leader_named_at_the_head_of_a_squad_fills_it_in(client, seeded,
     assert client.post(f"/api/squads/{seeded['squad_a']}/snapshots", json={"year": YEAR}).status_code == 403
 
 
-def test_the_owner_of_an_otd_must_lead_a_squad_of_the_tribe(client, seeded, db):
-    login(client, seeded["tribe"])
-    r = client.post("/api/otds", json={"tribe_id": seeded["t1"], "year": YEAR, "title": "OTD",
-                                       "owner_user_id": seeded["member_id"]})
-    assert r.status_code == 400
 
 
-def test_otds_stay_inside_their_tribe(client, seeded):
-    login(client, seeded["tribe"])
-    otd = client.post("/api/otds", json={"tribe_id": seeded["t1"], "year": YEAR, "title": "OTD"}).json()["id"]
-    login(client, seeded["tribe2"])
-    assert otd not in [o["id"] for o in client.get(f"/api/otds?year={YEAR}").json()]
 
 
 def test_a_leader_sees_the_squad_they_lead_in_another_tribe(client, seeded, db):
@@ -79,14 +66,13 @@ def test_a_contributor_does_the_reporting_and_nothing_else(client, seeded, db):
     login(client, seeded["member"])
     assert client.get("/api/auth/me").json()["role"] == "contributor"
     assert client.get("/api/auth/me/permissions").json()["capabilities"]["reporting"] is True
-    # The reporting: milestones, key messages, mood, the squad's OTD, submission.
+    # The reporting: milestones, key messages, mood, submission.
     assert client.post("/api/roadmap-items", json={
-        "squad_id": sq, "title": "Jalon", "quarter": 1, "year": YEAR, "theme": "Socle"}).status_code == 201
+        "squad_id": sq, "title": "Jalon", "quarter": 1, "year": YEAR,
+        "initiative_id": jalon_initiative(sq, YEAR)}).status_code == 201
     assert client.post(f"/api/squads/{sq}/key-messages?year={YEAR}",
                        json={"kind": "success", "text": "Livré"}).status_code == 201
     assert client.put(f"/api/squads/{sq}/mood", json={"mood": "good"}).status_code == 200
-    assert client.post("/api/otds", json={"tribe_id": seeded["t1"], "year": YEAR, "title": "OTD squad",
-                                          "scope": "squad", "squad_id": sq}).status_code == 201
     assert client.post(f"/api/squads/{sq}/snapshots", json={"year": YEAR}).status_code == 201
     # ... and not the set-up: squad fields, contributors, team, budget.
     assert client.put(f"/api/squads/{sq}", json={"description": "x"}).status_code == 403
@@ -94,7 +80,8 @@ def test_a_contributor_does_the_reporting_and_nothing_else(client, seeded, db):
     assert client.post("/api/members", json={"squad_id": sq, "full_name": "X"}).status_code == 403
     # Nor another squad's reporting.
     assert client.post("/api/roadmap-items", json={
-        "squad_id": seeded["squad_b"], "title": "J", "quarter": 1, "year": YEAR, "theme": "Socle"}).status_code == 403
+        "squad_id": seeded["squad_b"], "title": "J", "quarter": 1, "year": YEAR,
+        "initiative_id": jalon_initiative(seeded["squad_b"], YEAR)}).status_code == 403
 
 
 def test_contributors_stay_inside_the_tribe(client, seeded, db):
@@ -113,17 +100,6 @@ def test_the_squad_detail_names_its_contributors_by_id(client, seeded):
     assert detail["contributor_user_ids"] == [seeded["member_id"]]
 
 
-def test_a_contributor_attaches_milestones_to_the_squad_commitment(client, seeded):
-    login(client, seeded["sl_a"])
-    sq = seeded["squad_a"]
-    client.put(f"/api/squads/{sq}", json={"contributor_user_ids": [seeded["member_id"]]})
-    jid = client.post("/api/roadmap-items", json={
-        "squad_id": sq, "title": "J", "quarter": 1, "year": YEAR, "theme": "Socle"}).json()["id"]
-    login(client, seeded["member"])
-    rows = client.get(f"/api/otds/candidate-jalons?year={YEAR}&squad_id={sq}").json()
-    assert [r["id"] for r in rows] == [jid]
-    # Not another squad's milestones.
-    assert client.get(f"/api/otds/candidate-jalons?year={YEAR}&squad_id={seeded['squad_b']}").json() == []
 
 
 def test_a_contributor_named_co_leader_becomes_squad_leader(client, seeded, db):
@@ -179,36 +155,27 @@ def test_a_tribe_leader_leading_a_squad_of_another_tribe_only_leads_it(client, s
     # Leading: the reporting, its history, its document.
     assert client.get(f"/api/squads/{sq}/snapshots/pending?year={YEAR}").status_code == 200
     assert client.get(f"/api/reports/dashboard.html?squad_id={sq}").status_code == 200
-    jid = client.post("/api/roadmap-items", json={
-        "squad_id": sq, "title": "J", "quarter": 1, "year": YEAR, "theme": "Socle"}).json()["id"]
-    rows = client.get(f"/api/otds/candidate-jalons?year={YEAR}&squad_id={sq}").json()
-    assert jid in [r["id"] for r in rows]
+    r = client.post("/api/roadmap-items", json={
+        "squad_id": sq, "title": "J", "quarter": 1, "year": YEAR,
+        "initiative_id": jalon_initiative(sq, YEAR)})
+    assert r.status_code == 201, r.text
     # Not the set-up that belongs to that tribe's leader.
     assert client.put(f"/api/squads/{sq}", json={"display_order": 9}).status_code == 403
     assert client.put(f"/api/squads/{sq}", json={"budget_enabled": True}).status_code == 403
 
 
-def test_deleting_a_squad_keeps_the_management_commitment_set_on_it(client, seeded):
-    login(client, seeded["tribe"])
-    otd = client.post("/api/otds", json={"tribe_id": seeded["t1"], "year": YEAR, "title": "Tenu par la tribe",
-                                         "squad_id": seeded["squad_b"]}).json()["id"]
-    assert client.delete(f"/api/squads/{seeded['squad_b']}").status_code == 204
-    assert otd in [o["id"] for o in client.get(f"/api/otds?year={YEAR}").json()]
 
 
 def test_the_write_guard_turns_bad_input_into_a_clear_422(client, seeded):
     login(client, seeded["sl_a"])
-    base = {"squad_id": seeded["squad_a"], "quarter": 1, "year": YEAR, "theme": "Socle"}
+    base = {"squad_id": seeded["squad_a"], "quarter": 1, "year": YEAR,
+            "initiative_id": jalon_initiative(seeded["squad_a"], YEAR)}
     r = client.post("/api/roadmap-items", json={**base, "title": "x" * 600})
     assert r.status_code == 422 and "titre" in r.json()["detail"]
     r = client.post("/api/roadmap-items", json={**base, "title": "   "})
     assert r.status_code == 422
-    r = client.post("/api/roadmap-items", json={**base, "title": "J", "year": 99999})
-    assert r.status_code == 422
-
-
-def test_the_tribe_document_lists_the_commitments_no_squad_carries(client, seeded):
+    # A jalon's year is its initiative's: the implausible year is caught there.
     login(client, seeded["tribe"])
-    client.post("/api/otds", json={"tribe_id": seeded["t1"], "year": YEAR, "title": "Engagement orphelin"})
-    html = client.get(f"/api/reports/dashboard.html?year={YEAR}&lang=fr").text
-    assert "Engagement orphelin" in html and "portés par aucune squad" in html
+    r = client.post("/api/initiatives", json={"tribe_id": seeded["t1"], "year": 99999,
+                                              "tag": "Loin", "title": "Loin"})
+    assert r.status_code == 422

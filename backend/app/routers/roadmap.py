@@ -1,19 +1,18 @@
 """Roadmap milestone (jalon) endpoints (prefix ``/api/roadmap-items``).
 
-Milestones are the quarter-level deliverables a squad tracks. This router covers
-theme autocomplete and milestone CRUD. The whole router is gated by the
-``squad_content``/``roadmap`` module.
+A jalon is a deliverable of one initiative (mandatory, same tribe and year),
+planned in a quarter and, when known, a month of that quarter (docs/41). The
+whole router is gated by the ``squad_content``/``roadmap`` module.
 
-Access model: all mutations require ``require_writer`` and, per milestone, that
-the caller reports for the owning squad (``assert_reports_for_squad``: leader,
-admin). On write, the dependency reference is normalized to match the chosen
-kind, and a milestone moved to another year leaves the commitments and the
-initiative of the old one. The OTD a milestone delivers (management and squad)
-can be picked on the milestone itself, under the rules of ``may_link_otd``. Mutations are audited and emit ``notify_change(..., "roadmap",
-...)``.
+Access model: all mutations require ``require_writer`` and, per jalon, that the
+caller reports for the owning squad (``assert_reports_for_squad``: leader,
+co-leader, contributor, admin). The OTD a jalon may carry is not set here: it is
+the tribe leader's, in the OTD menu, and nothing here tells it. A jalon that
+carries an OTD cannot be deleted. Mutations are audited and emit
+``notify_change(..., "roadmap", ...)``.
 """
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -27,20 +26,6 @@ router = APIRouter(prefix="/api/roadmap-items", tags=["roadmap"],
                    dependencies=[Depends(require_module("squad_content", "roadmap"))])
 
 
-@router.get("/themes", response_model=list[str])
-def list_themes(db: Session = Depends(get_db), user: User = Depends(require_writer)):
-    """GET /api/roadmap-items/themes: distinct existing milestone themes,
-    most-used first, for reuse/autocomplete.
-
-    Requires ``require_writer``. Scoped to the writer's visibility: admins see
-    every theme, others see the themes used across their own tribe's squads."""
-    q = (select(RoadmapItem.theme, func.count(RoadmapItem.id).label("n"))
-         .where(RoadmapItem.theme.is_not(None), func.trim(RoadmapItem.theme) != "")
-         .group_by(RoadmapItem.theme))
-    if user.role != "admin":
-        q = q.join(Squad, Squad.id == RoadmapItem.squad_id).where(Squad.tribe_id == user.tribe_id)
-    rows = db.execute(q.order_by(func.count(RoadmapItem.id).desc())).all()
-    return [theme for theme, _ in rows]
 
 
 def _check_dependency_target(db: Session, item: RoadmapItem) -> None:
@@ -79,62 +64,24 @@ def _normalize_stage(item: RoadmapItem) -> None:
         item.release_stage_other = None
 
 
-# The two commitments a milestone can deliver, and the scope each link belongs to.
-OTD_LINKS = {"otd_id": "management", "squad_otd_id": "squad"}
+def _check_initiative(db: Session, item: RoadmapItem) -> None:
+    """The jalon's initiative exists, in the squad's tribe and the jalon's year."""
+    from ..models import Initiative
+    with db.no_autoflush:
+        init = db.get(Initiative, item.initiative_id) if item.initiative_id is not None else None
+        squad = db.get(Squad, item.squad_id)
+    if init is None:
+        raise HTTPException(status_code=400, detail="Initiative introuvable")
+    if squad is None or init.tribe_id != squad.tribe_id:
+        raise HTTPException(status_code=400, detail="Cette initiative n'est pas de la tribe de la squad")
+    if init.year != item.year:
+        raise HTTPException(status_code=400, detail="Cette initiative n'est pas de l'année du jalon")
 
 
-def may_link_otd(db: Session, user: User, item: RoadmapItem, otd) -> bool:
-    """May ``user`` attach this milestone to ``otd`` (or detach it from it).
-
-    An engagement de squad: whoever reports for the squad, which ``assert_reports_
-    for_squad`` already checked. An engagement management: its writers (the tribe
-    leader of its tribe, the admin), and also the squad's own reporting people when
-    the commitment was fixed on their squad: management fixes the promise, the
-    squad knows which of its milestones keep it. Same for the squad leader the
-    commitment is assigned to. A management commitment of the whole tribe, assigned
-    to nobody, stays with the tribe leader."""
-    if otd.scope == "squad":
-        return otd.squad_id == item.squad_id
-    if user.role == "admin":
-        return True
-    if user.role == "tribe_leader" and user.tribe_id == otd.tribe_id:
-        return True
-    if otd.squad_id is not None and otd.squad_id == item.squad_id:
-        return True
-    return otd.owner_user_id is not None and otd.owner_user_id == user.id
-
-
-def _apply_otd_links(db: Session, user: User, item: RoadmapItem, links: dict) -> None:
-    """Set the OTD links asked for, after the year and the squad are known.
-
-    A link is checked like the OTD screen checks it: the commitment exists, is of
-    the scope of the link, belongs to the milestone's tribe (management) or squad
-    (squad), and is of the milestone's year. Leaving a commitment needs the same
-    right as joining it, so nobody quietly unhooks a link they could not have set."""
-    from ..models import Otd
-    for key, value in links.items():
-        current = getattr(item, key)
-        if value == current:
-            continue
-        if current is not None:
-            cur = db.get(Otd, current)
-            if cur is not None and not may_link_otd(db, user, item, cur):
-                raise HTTPException(status_code=403,
-                                    detail="Ce jalon est rattaché à un OTD que vous ne gérez pas")
-        if value is not None:
-            otd = db.get(Otd, value)
-            if otd is None or otd.scope != OTD_LINKS[key]:
-                raise HTTPException(status_code=400, detail="OTD introuvable")
-            squad = db.get(Squad, item.squad_id)
-            if otd.scope == "squad" and otd.squad_id != item.squad_id:
-                raise HTTPException(status_code=400, detail="Cet OTD n'est pas celui de cette squad")
-            if otd.scope == "management" and (squad is None or otd.tribe_id != squad.tribe_id):
-                raise HTTPException(status_code=400, detail="Un jalon n'appartient pas à cette tribe")
-            if otd.year != item.year:
-                raise HTTPException(status_code=400, detail="Un jalon n'est pas de l'année de cet engagement")
-            if not may_link_otd(db, user, item, otd):
-                raise HTTPException(status_code=403, detail="Cet OTD est géré par le tribe leader")
-        setattr(item, key, value)
+def _check_month(item: RoadmapItem) -> None:
+    """A month, when given, falls inside the jalon's quarter."""
+    if item.month is not None and (item.month - 1) // 3 + 1 != item.quarter:
+        raise HTTPException(status_code=422, detail="Le mois n'est pas dans le trimestre du jalon")
 
 
 MAX_DEPENDENCIES = 20
@@ -203,17 +150,14 @@ def create_item(payload: RoadmapItemCreate, db: Session = Depends(get_db),
         raise HTTPException(status_code=404, detail="Squad introuvable")
     assert_reports_for_squad(db, user, payload.squad_id)
     fields = payload.model_dump()
-    links = {k: fields.pop(k) for k in OTD_LINKS if fields.get(k) is not None}
-    for k in OTD_LINKS:
-        fields.pop(k, None)
     dep_list = fields.pop("dependency_list", None)
     item = RoadmapItem(**fields)
+    _check_initiative(db, item)
+    _check_month(item)
     _normalize_stage(item)
     _normalize_dependency(item)
     _check_dependency_target(db, item)
     set_dependencies(db, item, payload.dependency_list if dep_list is not None else _single_to_list(item))
-    with db.no_autoflush:
-        _apply_otd_links(db, user, item, links)
     db.add(item)
     db.flush()
     record_audit(db, user.id, "roadmap.create", entity="roadmap_item", entity_id=item.id,
@@ -236,7 +180,6 @@ def update_item(item_id: int, payload: RoadmapItemUpdate, db: Session = Depends(
         raise HTTPException(status_code=404, detail="Jalon introuvable")
     assert_reports_for_squad(db, user, item.squad_id)
     data = update_data(payload, RoadmapItem)
-    links = {k: data.pop(k) for k in list(data) if k in OTD_LINKS}
     dep_list = data.pop("dependency_list", None) if "dependency_list" in data else None
     for k, v in data.items():
         setattr(item, k, v)
@@ -250,22 +193,16 @@ def update_item(item_id: int, payload: RoadmapItemUpdate, db: Session = Depends(
         _normalize_dependency(item)
         _check_dependency_target(db, item)
         set_dependencies(db, item, _single_to_list(item))
-    # Moved to another year: the initiative of the old year no longer counts it.
-    # Its OTDs keep it: a milestone that slips to next year still has to be done
-    # for the promise to be kept, and the OTD screen shows it as slipped.
-    if "year" in data:
-        from ..models import Initiative
-        for col, model in (("initiative_id", Initiative),):
-            ref = getattr(item, col)
-            if ref is None or col in data:
-                continue
-            target = db.get(model, ref)
-            if target is not None and target.year != item.year:
-                setattr(item, col, None)
-    if links:
-        with db.no_autoflush:
-            _apply_otd_links(db, user, item, links)
-        data.update(links)
+    if "year" in data or "initiative_id" in data:
+        _check_initiative(db, item)
+        if item.otd is not None and item.otd.year != item.year:
+            # The OTD menu filters by year: the commitment follows its jalon.
+            item.otd.year = item.year
+    if "month" in data or "quarter" in data:
+        if ("quarter" in data and "month" not in data and item.month is not None
+                and (item.month - 1) // 3 + 1 != item.quarter):
+            item.month = None            # moved to another quarter: the month no longer holds
+        _check_month(item)
     record_audit(db, user.id, "roadmap.update", entity="roadmap_item", entity_id=item.id, detail=data)
     db.commit()
     db.refresh(item)
@@ -283,6 +220,11 @@ def delete_item(item_id: int, db: Session = Depends(get_db), user: User = Depend
     if item is None:
         raise HTTPException(status_code=404, detail="Jalon introuvable")
     assert_reports_for_squad(db, user, item.squad_id)
+    if item.otd is not None:
+        # Said without naming the OTD to whoever may not see it: deleting would
+        # erase a commitment that weighs on a bonus (docs/41).
+        raise HTTPException(status_code=409,
+                            detail="Ce jalon porte un engagement : le tribe leader doit d'abord le retirer")
     sq_id, yr = item.squad_id, item.year
     record_audit(db, user.id, "roadmap.delete", entity="roadmap_item", entity_id=item.id,
                  detail={"squad_id": item.squad_id})

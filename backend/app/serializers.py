@@ -81,13 +81,14 @@ def dependency_label(r) -> str | None:
 
 
 def roadmap_item_out(r) -> RoadmapItemOut:
-    """Milestone DTO, enriched with the resolved dependency label and the title of
-    the OTD it contributes to (both denormalized here for the client's convenience)."""
+    """Jalon DTO, enriched with the resolved dependency label and its initiative's
+    tag and title. Nothing about an OTD: it is confidential (docs/41)."""
     out = RoadmapItemOut.model_validate(r)
     out.dependency_label = dependency_label(r)
     out.dependency_list = dependency_entries(r)
-    out.otd_label = r.otd.title if getattr(r, "otd", None) else None
-    out.squad_otd_label = r.squad_otd.title if getattr(r, "squad_otd", None) else None
+    init = getattr(r, "initiative", None)
+    out.initiative_tag = init.tag if init is not None else None
+    out.initiative_title = init.title if init is not None else None
     return out
 
 
@@ -133,14 +134,13 @@ def budget_out(squad: Squad, year: int) -> SquadBudgetOut:
 
 def squad_detail(squad: Squad, year: int, threshold: int, privileged: bool = False) -> SquadDetail:
     """Full squad payload for the squad page: identity, per-quarter progress and
-    comments, objectives (with derived RAG), roadmap items, KPIs, members, key
-    messages and committees, all scoped to `year`.
+    N/A flags, jalons, KPIs, members, key messages and committees, all scoped to
+    `year`.
 
     `threshold` drives the freshness (staleness) computation. `privileged` gates
     the budget: figures are attached only for an authorized viewer AND when budget
     tracking is enabled for the squad - otherwise `budget` is None."""
     progress = st.year_progress(squad, year)
-    comments = st.quarter_comments(squad, year)
     na = st.quarter_na(squad, year)
     return SquadDetail(
         id=squad.id,
@@ -152,7 +152,6 @@ def squad_detail(squad: Squad, year: int, threshold: int, privileged: bool = Fal
         kpis_enabled=squad.kpis_enabled,
         steerco_platforms=squad.steerco_platforms,
         budget_enabled=squad.budget_enabled,
-        squad_type=squad.squad_type,
         products=squad.products or [],
         hardware=squad.hardware or [],
         leader=leader_info(squad),
@@ -168,11 +167,8 @@ def squad_detail(squad: Squad, year: int, threshold: int, privileged: bool = Fal
         annual_progress=annual_progress(squad, year),
         freshness=st.freshness(squad, threshold),
         counts=st.counts(squad, year),
-        # The squad's own commitments only: a management OTD placed on it does not
-        # make "at least one commitment taken by the squad".
-        otd_count=sum(1 for o in squad.otds if o.year == year and o.scope == "squad"),
-        quarter_progress={str(q): {"progress_pct": progress[q], "comment": comments[q],
-                                   "not_applicable": q in na} for q in (1, 2, 3, 4)},
+        quarter_progress={str(q): {"progress_pct": progress[q], "not_applicable": q in na}
+                          for q in (1, 2, 3, 4)},
         roadmap_items=[roadmap_item_out(r) for r in
                        sorted(squad.roadmap_items, key=lambda x: (x.quarter, x.display_order, x.id)) if r.year == year],
         kpis=[KpiOut.model_validate(k) for k in sorted(squad.kpis, key=lambda x: x.id)],

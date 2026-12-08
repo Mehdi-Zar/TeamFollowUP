@@ -1,16 +1,15 @@
 """La frise annuelle telle qu'elle part: en HTML, en JPG et en PPTX.
 
-Les trois exports racontaient l'annee en trois blocs separes, comme le faisait la
-page: les initiatives, les engagements OTD, puis une roadmap en quatre colonnes.
-Ils les posent maintenant sur un seul axe, le temps, qui est la seule chose que
-ces objets ont en commun.
+Les trois exports posent l'annee sur un seul axe, le temps: les trimestres, la
+bande des mois, puis les jalons ranges en boites, une par initiative et par
+trimestre (docs/41).
 
 Ce qui se teste ici n'est pas la mise en page, qui bougera, mais ce qu'elle ne
-doit jamais perdre: un jalon rattache a son engagement, un jalon rattache a rien
-qui reste visible quand meme, un engagement pose au bon mois, un engagement sans
-date qui est dit plutot que tu, et deux engagements qui ne se recouvrent pas. Le
-JPG n'a pas de test propre: il est produit par le navigateur a partir de ce meme
-HTML, donc le tester reviendrait a tester le navigateur.
+doit jamais perdre: un jalon range sous son initiative, une boite posee au mois
+de son premier jalon date, un jalon sans mois qui reste visible au milieu de son
+trimestre, et l'OTD, confidentiel, qui ne sort dans aucun document. Le JPG n'a
+pas de test propre: il est produit par le navigateur a partir de ce meme HTML,
+donc le tester reviendrait a tester le navigateur.
 """
 from __future__ import annotations
 
@@ -23,8 +22,8 @@ import pytest
 from sqlalchemy import select
 
 from app import report as report_mod
-from app.models import (Initiative, KeyMessage, Objective, Otd, RoadmapItem, Squad,
-                        SquadBudget, User)
+from app.models import (Initiative, KeyMessage, Otd, RoadmapItem, Squad, SquadBudget,
+                        User)
 from app.reportcommon import _MONTHS, pack_bands, timeline_groups
 
 YEAR = 2026
@@ -36,49 +35,38 @@ def _utc(month: int, day: int, year: int = YEAR) -> dt.datetime:
 
 @pytest.fixture()
 def chained(db, seeded):
-    """Une squad ou le chainage complet existe: une initiative, un objectif qui la
-    sert, des jalons qui repondent a l'objectif, un jalon qui ne repond a rien, et
-    des engagements OTD dates."""
+    """Une squad dont les jalons servent deux initiatives de la tribe: l'une a
+    cheval sur deux trimestres, avec des jalons dates au mois, l'autre avec un
+    jalon sans mois. Un OTD (confidentiel) est pose sur un des jalons."""
     squad_id, tribe_id = seeded["squad_a"], seeded["t1"]
     squad = db.get(Squad, squad_id)
     squad.mood, squad.mood_at = "mixed", _utc(9, 1)
     squad.mood_comment = "Charge forte sur la fin de trimestre"
 
-    init = Initiative(tribe_id=tribe_id, year=YEAR, title="Reduire le temps de build",
-                      squad_id=squad_id, owner="Alice Martin", deadline=_utc(6, 30))
-    db.add(init)
-    db.flush()
-    obj = Objective(squad_id=squad_id, year=YEAR, title="Diviser le demarrage par deux",
-                    initiative_id=init.id, rag_status="amber", weight=1)
-    db.add(obj)
-    db.flush()
-    leader = db.get(User, squad.leader_user_id)
-    manage = Otd(tribe_id=tribe_id, year=YEAR, title="Plan VCF9 presente",
-                 committed_date=_utc(2, 15), owner_user_id=leader.id, display_order=1)
-    db.add(manage)
-    db.add(Otd(tribe_id=tribe_id, year=YEAR, title="Adoption du modele dans deux pays",
-               committed_date=_utc(2, 20), owner_user_id=leader.id, display_order=2))
-    db.add(Otd(tribe_id=tribe_id, year=YEAR, title="Engagement sans date arretee",
-               committed_date=None, owner_user_id=leader.id, display_order=3))
-    # L'engagement que la squad prend elle-meme, a cote de celui du management.
-    own = Otd(tribe_id=tribe_id, year=YEAR, title="Bascule 25G", scope="squad",
-              squad_id=squad_id, committed_date=_utc(9, 30), owner_user_id=leader.id,
-              display_order=4)
-    db.add(own)
+    build = Initiative(tribe_id=tribe_id, year=YEAR, tag="Build",
+                       title="Reduire le temps de build")
+    images = Initiative(tribe_id=tribe_id, year=YEAR, tag="Hygiene des images",
+                        title="Des images propres et a jour")
+    db.add_all([build, images])
     db.flush()
 
-    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=1, title="Cache des dependances",
-                       release_stage="EA", status="on_track", objective_id=obj.id,
-                       initiative_id=init.id, otd_id=manage.id))
-    # Celui-ci tient les deux engagements a la fois: le lien du management et
-    # celui de la squad sont deux colonnes distinctes, justement pour cela.
-    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=3, title="Build incremental",
-                       release_stage="GA", status="at_risk", objective_id=obj.id,
-                       initiative_id=init.id, otd_id=manage.id, squad_otd_id=own.id))
-    # Celui-la ne tient aucun engagement, et son theme est saisi a la main plutot
-    # que porte par une initiative: les deux chemins doivent titrer une boite.
-    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=2, title="Nettoyage des images",
-                       release_stage="EA", status="blocked", theme="Hygiene des images"))
+    cache = RoadmapItem(squad_id=squad_id, year=YEAR, quarter=1, month=3,
+                        title="Cache des dependances", release_stage="EA",
+                        status="on_track", initiative_id=build.id)
+    db.add(cache)
+    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=1, month=2,
+                       title="Mesure du demarrage", release_stage="EA",
+                       status="done", initiative_id=build.id))
+    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=3, month=9,
+                       title="Build incremental", release_stage="GA",
+                       status="at_risk", initiative_id=build.id))
+    # Sans mois: sa boite se pose au milieu de son trimestre.
+    db.add(RoadmapItem(squad_id=squad_id, year=YEAR, quarter=2,
+                       title="Nettoyage des images", release_stage="EA",
+                       status="blocked", initiative_id=images.id))
+    db.flush()
+    db.add(Otd(tribe_id=tribe_id, year=YEAR, squad_id=squad_id, roadmap_item_id=cache.id,
+               title="Plan VCF9 presente", committed_date=_utc(2, 15)))
     db.commit()
     return squad_id, db.scalar(select(User).where(User.email == seeded["admin"]))
 
@@ -101,95 +89,72 @@ def _deck_text(blob: bytes) -> str:
 
 def _boxes(db, squad_id, viewer):
     det = _data(db, squad_id, viewer)["tribes"][0]["squads"][0]["detail"]
-    return {g["title"]: g for g in timeline_groups(det)}
+    return {(g["title"], g["items"][0]["quarter"]): g for g in timeline_groups(det)}
 
 
-def test_a_box_carries_the_commitment_and_the_milestones_that_hold_it(db, chained):
+def test_a_box_is_one_initiative_in_one_quarter(db, chained):
     """Une boite porte un titre et une seule date, ce qui est la condition pour
-    qu'un trait suffise a dire quand ses jalons sont attendus. Le titre est
-    l'engagement qu'ils tiennent, la date est la sienne."""
+    qu'un trait suffise a dire quand ses jalons sont attendus. Le titre est le tag
+    de l'initiative, la date le premier mois connu parmi ses jalons."""
     squad_id, viewer = chained
-    box = _boxes(db, squad_id, viewer)["Plan VCF9 presente"]
+    box = _boxes(db, squad_id, viewer)[("Build", 1)]
 
-    assert box["month"] == 1, "fevrier, la date de l'engagement"
+    assert box["month"] == 1, "fevrier, le premier mois date de ses jalons"
+    assert box["dated"] is True
     assert {it["title"] for it in box["items"]} == {"Cache des dependances",
-                                                    "Build incremental"}
+                                                    "Mesure du demarrage"}
+    assert box["scope"] is None and box["status"] is None
 
 
-def test_a_milestone_holding_two_commitments_is_in_both_boxes(db, chained):
-    """Le meme travail lu par deux promesses prises a deux dates. Le taire sous
-    l'une reviendrait a dire que cette promesse n'existe pas."""
+def test_an_initiative_over_two_quarters_makes_two_boxes(db, chained):
+    """Mars et septembre ne tiennent pas sous un seul trait."""
     squad_id, viewer = chained
     boxes = _boxes(db, squad_id, viewer)
 
-    assert "Build incremental" in {it["title"] for it in boxes["Plan VCF9 presente"]["items"]}
-    assert [it["title"] for it in boxes["Bascule 25G"]["items"]] == ["Build incremental"]
-    assert boxes["Bascule 25G"]["month"] == 8, "septembre, l'engagement de la squad"
+    assert [it["title"] for it in boxes[("Build", 3)]["items"]] == ["Build incremental"]
+    assert boxes[("Build", 3)]["month"] == 8, "septembre"
+    assert set(boxes) == {("Build", 1), ("Build", 3), ("Hygiene des images", 2)}
 
 
-def test_a_milestone_appears_once_in_a_box(db, chained, seeded):
-    """Un jalon qui tient deux fois le meme engagement ne s'y lit pas deux fois."""
-    squad_id, viewer = chained
-    squad = db.get(Squad, squad_id)
-    second = Otd(tribe_id=seeded["t1"], year=YEAR, title="Second engagement de fevrier",
-                 committed_date=_utc(2, 20), owner_user_id=squad.leader_user_id)
-    db.add(second)
-    db.flush()
-    both = db.scalar(select(RoadmapItem).where(RoadmapItem.title == "Cache des dependances"))
-    both.squad_otd_id = second.id
-    db.commit()
-
-    boxes = _boxes(db, squad_id, viewer)
-    titles = [it["title"] for it in boxes["Second engagement de fevrier"]["items"]]
-    assert titles == ["Cache des dependances"]
-
-
-def test_the_two_scopes_are_told_apart_in_the_timeline_data(db, chained):
-    """La distinction doit exister dans la donnee, pas seulement dans la couleur:
-    c'est elle que les deux rendus peignent."""
-    squad_id, viewer = chained
-    det = _data(db, squad_id, viewer)["tribes"][0]["squads"][0]["detail"]
-    scopes = {o["title"]: o["scope"] for o in det["otds"]}
-
-    assert scopes["Plan VCF9 presente"] == "management"
-    assert scopes["Bascule 25G"] == "squad"
-    # Le management d'abord: la frise se lit de l'engagement subi vers celui qu'on choisit.
-    assert [o["scope"] for o in det["otds"]][-1] == "squad"
-
-
-def test_a_milestone_holding_nothing_keeps_a_box_of_its_own(db, chained):
+def test_a_milestone_without_month_sits_in_the_middle_of_its_quarter(db, chained):
     """Un jalon absent d'un export se lit comme un jalon qui n'existe pas. Sans
-    engagement, sa boite est celle de son theme, et sa date le milieu de son
-    trimestre: c'est la seule que la donnee porte."""
+    mois, sa boite se pose au milieu de son trimestre: c'est la seule date que la
+    donnee porte, et la boite le dit (``dated`` faux)."""
     squad_id, viewer = chained
-    box = _boxes(db, squad_id, viewer)["Hygiene des images"]
+    box = _boxes(db, squad_id, viewer)[("Hygiene des images", 2)]
 
     assert [it["title"] for it in box["items"]] == ["Nettoyage des images"]
     assert box["month"] == 4, "le milieu du Q2"
     assert box["dated"] is False
 
 
-def test_the_commitments_carry_their_month_and_their_status(db, chained):
-    """Le mois est ce qui pose un engagement sur l'axe; sans lui il n'a pas de place."""
+def test_the_boxes_come_in_date_order(db, chained):
+    """Rangees par date, leurs traits ne se croisent pas."""
     squad_id, viewer = chained
     det = _data(db, squad_id, viewer)["tribes"][0]["squads"][0]["detail"]
-    by_title = {o["title"]: o for o in det["otds"]}
-
-    assert by_title["Plan VCF9 presente"]["month"] == 1          # fevrier
-    assert by_title["Engagement sans date arretee"]["month"] is None
-    assert by_title["Plan VCF9 presente"]["status"] == "late"    # date passee, rien de livre
+    months = [g["month"] for g in timeline_groups(det)]
+    assert months == sorted(months)
 
 
-def test_a_commitment_of_another_year_does_not_land_on_this_axis(db, chained, seeded):
-    """Une date de 2025 n'a pas de mois sur la frise 2026: elle serait posee a faux."""
+def test_the_detail_names_the_initiatives_of_its_milestones(db, chained):
+    """Les jalons portent le tag, le titre de leur initiative et leur mois."""
     squad_id, viewer = chained
-    squad = db.get(Squad, squad_id)
-    db.add(Otd(tribe_id=seeded["t1"], year=YEAR, title="Reste de l'an dernier",
-               committed_date=_utc(11, 30, YEAR - 1), owner_user_id=squad.leader_user_id))
-    db.commit()
-
     det = _data(db, squad_id, viewer)["tribes"][0]["squads"][0]["detail"]
-    assert next(o for o in det["otds"] if o["title"] == "Reste de l'an dernier")["month"] is None
+
+    assert {i["tag"] for i in det["initiatives"]} == {"Build", "Hygiene des images"}
+    items = {it["title"]: it for qd in det["quarters"] for it in qd["items"]}
+    assert items["Cache des dependances"]["initiative_tag"] == "Build"
+    assert items["Cache des dependances"]["initiative_title"] == "Reduire le temps de build"
+    assert items["Cache des dependances"]["month"] == 3
+    assert items["Nettoyage des images"]["month"] is None
+
+
+def test_the_otd_is_not_in_the_report_data(db, chained):
+    """L'OTD est confidentiel: il ne voyage dans aucune donnee de rapport."""
+    squad_id, viewer = chained
+    det = _data(db, squad_id, viewer)["tribes"][0]["squads"][0]["detail"]
+    assert "otds" not in det
+    assert "Plan VCF9 presente" not in repr(det)
 
 
 def _span(chars_per_month=8):
@@ -197,11 +162,11 @@ def _span(chars_per_month=8):
     return lambda it: max(1, -(-len(it["title"]) // chars_per_month))
 
 
-def test_two_markers_close_together_are_stacked_not_superimposed(db, chained):
-    """Deux engagements de fevrier se genent: l'un descend d'une bande."""
-    squad_id, viewer = chained
-    det = _data(db, squad_id, viewer)["tribes"][0]["squads"][0]["detail"]
-    placed, hidden = pack_bands(det["otds"], _span())
+def test_two_markers_close_together_are_stacked_not_superimposed(db):
+    """Deux reperes de fevrier se genent: l'un descend d'une bande."""
+    items = [{"title": "Plan VCF9 presente", "month": 1},
+             {"title": "Adoption du modele dans deux pays", "month": 1}]
+    placed, hidden = pack_bands(items, _span())
 
     assert hidden == 0
     assert {row for _, _, _, row in placed} == {0, 1}
@@ -248,18 +213,13 @@ def test_the_html_export_shows_the_whole_block(db, chained):
     assert 'class="xtl-grid"' in html
     assert len(re.findall(r"<b>Q[1-4]</b>", html)) == 4, "les quatre trimestres"
     assert len(re.findall(r'class="xtl-m"', html)) == 12, "les douze mois"
-    assert "Plan VCF9 presente" in html and "Cache des dependances" in html
-    # Le jalon est la; la boite qui le porte n'annonce aucune categorie.
-    assert "Nettoyage des images" in html
-    assert "hors engagement" not in html
-    # L'etoile est dessinee, pas prise dans une police, et la boite est en pointille.
-    assert "xtl-star" in html and "border:1px dashed" in html
-    # Et la boite porte le titre de l'engagement, ou le theme a defaut.
-    assert "Plan VCF9 presente" in html and "Hygiene des images" in html
-    # Les deux portees se distinguent, et leur legende voyage avec la frise.
-    assert "xtl-scope-squad" in html and "OTD de la squad" in html
-    # Un engagement sans date est cite sous la bande, pas efface.
-    assert "Engagements sans date" in html and "Engagement sans date arretee" in html
+    assert "Cache des dependances" in html and "Nettoyage des images" in html
+    # La boite porte le tag de l'initiative, et elle est en pointille.
+    assert '<div class="xtl-box-title">Build</div>' in html
+    assert "Hygiene des images" in html and "border:1px dashed" in html
+    # Ni etoile, ni legende des portees, ni OTD: il n'y en a plus dans un rapport.
+    assert 'class="xtl-star' not in html and "OTD de la squad" not in html
+    assert "Plan VCF9 presente" not in html
     # Le moral, avec la date qui le date (le libelle part echappe, pas le niveau).
     assert 'class="xtl-mood"' in html and "Moyen" in html and "01/09/2026" in html
     # La feuille de la frise voyage avec elle: l'export JPG n'en charge pas d'autre.
@@ -275,8 +235,9 @@ def test_the_deck_puts_one_squad_on_one_slide(db, chained):
     assert all(f"Q{q}" in text for q in (1, 2, 3, 4))
     assert "Build incremental" in text
     assert "Nettoyage des images" in text
-    assert "Plan VCF9 presente" in text and "Bascule 25G" in text
-    assert "OTD de la tribe" in text, "la legende des deux portees"
+    assert "Build" in text and "Hygiene des images" in text
+    # Ni OTD ni legende de portees: l'OTD est confidentiel.
+    assert "Plan VCF9 presente" not in text and "OTD de la tribe" not in text
     # Le moral: « Moral » au-dessus, « équipe » en dessous, et le nuage a droite. Le
     # niveau n'est plus ecrit a cote: il se lit sur le visage et sur la couleur,
     # et l'ecrire revenait a le dire deux fois dans deux centimetres.
@@ -320,19 +281,17 @@ def test_the_deck_says_the_release_stage_of_each_milestone(db, chained):
 
 
 def test_a_box_is_titled_and_that_title_is_on_the_slide(db, chained):
-    """Une boite doit dire de quoi elle parle: elle est rangee dans l'ordre des
-    dates et non sous son etoile, donc son trait seul dirait « cette date-la »
-    sans dire « cette promesse-la ». Le titre est l'engagement que ses jalons
-    tiennent, ou le theme quand ils n'en tiennent aucun (l'initiative qu'ils
-    servent, ou le theme que leur squad leader a saisi)."""
+    """Une boite doit dire de quoi elle parle: rangee dans l'ordre des dates, son
+    trait seul dirait « cette date-la » sans dire « cette initiative-la ». Le
+    titre est le tag de l'initiative de ses jalons."""
     pptx = pytest.importorskip("pptx")
     squad_id, viewer = chained
-    assert set(_boxes(db, squad_id, viewer)) == {"Plan VCF9 presente", "Bascule 25G",
-                                                 "Hygiene des images"}
+    assert {t for t, _ in _boxes(db, squad_id, viewer)} == {"Build", "Hygiene des images"}
 
     prs = pptx.Presentation(io.BytesIO(report_mod.render_pptx(_data(db, squad_id, viewer))))
-    names = {sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame}
-    assert {"Plan VCF9 presente", "Bascule 25G", "Hygiene des images"} <= names
+    names = [sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame]
+    assert names.count("Build") == 2, "une boite par trimestre"
+    assert "Hygiene des images" in names
 
 
 def test_no_title_is_cut_in_the_deck(db, chained):
@@ -343,7 +302,7 @@ def test_no_title_is_cut_in_the_deck(db, chained):
     text = _deck_text(report_mod.render_pptx(_data(db, squad_id, viewer)))
 
     for title in ("Cache des dependances", "Build incremental", "Nettoyage des images",
-                  "Plan VCF9 presente", "Adoption du modele dans deux pays", "Bascule 25G"):
+                  "Mesure du demarrage", "Hygiene des images"):
         assert title in text, f"« {title} » n'est pas sorti en entier"
     assert "\u2026" not in text, "aucun titre n'est tronque par des points de suspension"
 
@@ -510,5 +469,5 @@ def test_a_squad_with_nothing_says_so_rather_than_showing_an_empty_grid(db, seed
     """Une squad vierge est un cas normal en janvier, pas une erreur."""
     viewer = db.scalar(select(User).where(User.email == seeded["admin"]))
     html = report_mod.render_html(_data(db, seeded["squad_b"], viewer))
-    assert "Aucun engagement, aucun jalon" in html
-    assert "Aucun OTD" in html
+    assert "Aucun jalon" in html
+    assert 'class="xtl-box"' not in html

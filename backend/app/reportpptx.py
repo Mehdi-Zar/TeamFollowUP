@@ -18,9 +18,9 @@ from . import pptxtpl
 from .exportspec import block_on, bparam, sparam
 from .models import KEY_MESSAGES_MAX as KM_MAX
 from .reportcommon import (_people_line, _sep, fmt_date, fmt_datetime, fmt_money, MOOD_CLOUD, MOOD_CLOUD_BOX, MOOD_CLOUD_EYES,
-                           MOOD_CLOUD_STROKE, OTD_SCOPE_COLOR,
+                           MOOD_CLOUD_STROKE,
                            STAGE_COLOR, _DEP_T, _INIT_T, _MONTHS, _lang,
-                           _status_label, _status_rag, group_by_theme,
+                           _status_label, _status_rag, group_by_initiative,
                            mood_cloud_mouth_points, mood_cloud_outline, mood_label,
                            rt, timeline_groups,
                            wrap_lines)
@@ -69,7 +69,7 @@ _PT = {
         "detail_milestones": "Jalons qui ne tenaient pas sur la frise",
         "detail_messages": "Messages clés",
         "h_when": "Quand",
-        "h_commitment": "Engagement",
+        "h_commitment": "Initiative",
         "h_milestone": "Jalon",
         "h_status": "Statut",
         "h_type": "Type",
@@ -80,8 +80,6 @@ _PT = {
         "budget_off": "Budget non suivi pour cette squad",
         "blocked_one": "1 jalon bloqué",
         "blocked": "{n} jalons bloqués",
-        "otd_late_one": "1 OTD en retard",
-        "otd_late": "{n} OTD en retard",
         "nothing": "Rien à signaler.",
         "no_leave": "Aucune absence prévue.",
         "more": "+{n} autres",
@@ -111,7 +109,7 @@ _PT = {
         "detail_milestones": "Milestones that did not fit on the timeline",
         "detail_messages": "Key messages",
         "h_when": "When",
-        "h_commitment": "Commitment",
+        "h_commitment": "Initiative",
         "h_milestone": "Milestone",
         "h_status": "Status",
         "h_type": "Type",
@@ -122,8 +120,6 @@ _PT = {
         "budget_off": "No budget tracking for this squad",
         "blocked_one": "1 blocked milestone",
         "blocked": "{n} blocked milestones",
-        "otd_late_one": "1 late OTD",
-        "otd_late": "{n} late OTDs",
         "nothing": "Nothing to report.",
         "no_leave": "No absence planned.",
         "more": "+{n} more",
@@ -542,7 +538,7 @@ def report_deck(prs, data: dict) -> dict:
                 val, color, bold, align = cells[k]
                 style_cell(tbl.cell(ri, ci), val, 9.5, color, bold=bold, align=align, fill=zebra)
 
-    KPI_ITEMS = ("squads", "progress", "blocked", "at_risk", "otd_late", "stale")
+    KPI_ITEMS = ("squads", "progress", "blocked", "at_risk", "stale")
 
     def kpi_tiles(s, left, top, total_w, kh, items=None):
         """Les compteurs de la synthese, en cartes egales sur la largeur donnee (EMU)."""
@@ -551,7 +547,6 @@ def report_deck(prs, data: dict) -> dict:
             "progress": (rt(lang, "k_progress"), _pct(sm["avg_progress"], lang), B["accent"]),
             "blocked": (rt(lang, "k_blocked"), str(sm["blocked"]), B["red"] if sm["blocked"] else B["ink"]),
             "at_risk": (rt(lang, "k_atrisk"), str(sm["at_risk"]), B["orange"] if sm["at_risk"] else B["ink"]),
-            "otd_late": (rt(lang, "k_otd_late"), str(sm["otd_late"]), B["red"] if sm["otd_late"] else B["ink"]),
             "stale": (rt(lang, "k_stale"), str(sm["stale"]), B["orange"] if sm["stale"] else B["ink"]),
         }
         kpis = [allk[k] for k in (items if items is not None else KPI_ITEMS) if k in allk]
@@ -607,7 +602,7 @@ def report_deck(prs, data: dict) -> dict:
     # ---------------- Points d'attention (rapport hebdo) ---------------------------
     # Le deck hebdo annoncait une fenetre de sept jours et montrait la meme chose
     # que le tableau de bord. Ce que le HTML dit en plus (les squads a regarder,
-    # les engagements que personne ne porte, les absences qui arrivent) a ici sa
+    # les absences qui arrivent) a ici sa
     # slide, juste apres la synthese.
     def attention_rows(which):
         """(titre, lignes, texte si vide) d'une colonne des points d'attention."""
@@ -617,23 +612,13 @@ def report_deck(prs, data: dict) -> dict:
                 bits = []
                 if r.get("blocked"):
                     bits.append(_pt(lang, "blocked", n=r["blocked"]))
-                # Un engagement en retard met la squad dans la liste: il se dit aussi.
-                if r.get("otd_late"):
-                    bits.append(_pt(lang, "otd_late", n=r["otd_late"]))
                 if r.get("is_stale"):
                     last, _st = _last_update(r, gen, lang)
                     bits.append(f'{_pt(lang, "last_on", d=last)} ({_pt(lang, "stale_since", n=r["age_days"])})'
                                 if r.get("age_days") is not None else _pt(lang, "last_never"))
                 out.append((r["name"], ", ".join(bits),
-                            B["red"] if r.get("blocked") or r.get("otd_late") else B["orange"]))
+                            B["red"] if r.get("blocked") else B["orange"]))
             return rt(lang, "attention"), out, _pt(lang, "nothing")
-        if which == "tribe_otds":
-            for o in data.get("tribe_otds") or []:
-                late = o.get("status") == "late"
-                when = fmt_date(o["date"], lang) if o.get("date") else rt(lang, "tl_no_date_short")
-                out.append((o["title"], when + (f', {rt(lang, "otd_late").lower()}' if late else ""),
-                            B["red"] if late else B["navy"]))
-            return rt(lang, "h_tribe_otds"), out, _pt(lang, "nothing")
         for lv in data.get("leaves_upcoming") or []:
             extra = f' ({rt(lang, "leaves_pending")})' if lv.get("status") == "pending" else ""
             out.append((lv["name"], f'{lv["start"]} - {lv["end"]}, {lv["days"]:g} {rt(lang, "days_short")}{extra}',
@@ -683,7 +668,7 @@ def report_deck(prs, data: dict) -> dict:
         s = new_slide()
         if block_on(sec, "header"):
             summary_header(s, False)
-        cols = [w for w in ("attention", "tribe_otds") if block_on(sec, w)]
+        cols = [w for w in ("attention",) if block_on(sec, w)]
         # Les absences n'ont une colonne que si le module est actif: sinon
         # « Aucune absence prevue » affirmait ce que personne ne saisit.
         if data.get("leaves_enabled", True) and block_on(sec, "leaves"):
@@ -957,14 +942,7 @@ def report_deck(prs, data: dict) -> dict:
         QH = Q_BAR_Y + Q_BAR_H + Q_PAD
         BAND_Y, BAND_H = QY + QH + 0.04, 0.26        # la bande des mois, juste dessous
         SEP_Y = BAND_Y + BAND_H
-        OTD_Y = SEP_Y + 0.08               # la bande des engagements
-        STAR_S = 0.13                      # l'etoile d'un engagement, posee sur sa date
-        OTD_MAX_LINES = 6                  # un titre d'engagement tient dans la largeur
-        OTD_MAX_H = 1.05                   #   d'un mois, sans jamais se couper, et la
-                                           #   bande ne prend pas plus d'un pouce: au-dela
-                                           #   il ne reste rien pour les jalons
-        OTD_GAP = 0.07                     # entre deux engagements du meme mois
-        GUTTER = 0.26                      # entre les engagements et les boites
+        GUTTER = 0.26                      # entre la bande des mois et les boites
         BOX_BOTTOM = 5.82 if std else TY + TH - 0.22   # le bas des boites
         BOX_GAP = 0.12                     # entre deux boites
         BOX_MIN_W = 1.25                   # la largeur sous laquelle un titre de
@@ -991,7 +969,6 @@ def report_deck(prs, data: dict) -> dict:
             det = {**det, "quarters": [{**qd, "items": [it for it in qd.get("items") or []
                                                         if it.get("status") != "done"]}
                                        for qd in det.get("quarters") or []]}
-        otds = (det.get("otds") or []) if bparam(sec, "timeline", "show_otds", True) else []
         groups = timeline_groups(det)
         qprog = bparam(sec, "timeline", "show_quarter_progress", True)
         notes_on = bparam(sec, "timeline", "show_notes", True)
@@ -1036,7 +1013,7 @@ def report_deck(prs, data: dict) -> dict:
             # « rien de prevu » seulement si le trimestre est vraiment vide: une
             # boite posee a la date d'un engagement de ce trimestre peut porter des
             # jalons comptes dans un autre, et la mention la contredisait.
-            occupied = any((o.get("month") or 0) // 3 == i for o in otds if o.get("month") is not None)                 or any(g["month"] // 3 == i for g in groups)
+            occupied = any(g["month"] // 3 == i for g in groups)
             empty_lbl = ("-" if occupied else
                          rt(lang, "q_na") if qd.get("na") else rt(lang, "q_nothing"))
             place(qc, [(f'Q{q}    {_pct(pct, lang)}' if planned and qprog else f'Q{q}' if planned
@@ -1080,94 +1057,15 @@ def report_deck(prs, data: dict) -> dict:
         # Une ligne de texte fait 1,2 fois le corps, soit fs/72*1,2 pouce. Sous-
         # estimee, elle laissait le titre d'un engagement mordre sur la gouttiere.
 
-        by_month: dict[int, list] = {}
-        for o in otds:
-            if o.get("month") is not None:
-                by_month.setdefault(o["month"] // 3 if narrow else o["month"], []).append(o)
-        if narrow:
-            by_month = {k: sorted(v, key=lambda o: o["month"]) for k, v in by_month.items()}
-
-        def otd_band(fs: float, max_lines: int = OTD_MAX_LINES):
-            """La hauteur de la bande a ce corps, et le nombre de lignes par titre.
-
-            Un titre tient dans la largeur d'une case de mois. Le corps descend
-            d'un cran tant que la bande depasse sa hauteur maximale: sans cela,
-            deux engagements du meme mois occupent la moitie de la frise et il ne
-            reste plus rien pour les jalons. Il ne se coupe pas pour autant, et
-            c'est la bande des jalons qui se resserre en dernier ressort.
-            """
-            cpl = max(6, int(CELL_W / (0.0071 * _fs(fs))))
-            line = _fs(fs) * 0.0170
-            longest = max((len(w) for column in by_month.values() for o in column
-                           for w in o["title"].split()), default=0)
-            lines = {id(o): min(max_lines, wrap_lines(o["title"], cpl))
-                     for column in by_month.values() for o in column}
-            height = max((sum(STAR_S + 0.02 + lines[id(o)] * line + OTD_GAP
-                              for o in column) - OTD_GAP
-                          for column in by_month.values()), default=0.0)
-            return height, cpl, line, lines, cpl >= longest
-
-        # Une case de mois est etroite: deux crans de plus et « interruption » se
-        # coupe en deux au milieu du titre, ce qui se lit plus mal que le meme
-        # titre ecrit un point plus petit. On prend donc le plus grand corps qui
-        # tienne la hauteur **sans couper un mot**, et on ne retombe sur un mot
-        # coupe que si aucun corps n'y arrive.
-        best = None
-        # L'echelle descend deux crans plus bas que le corps le plus petit
-        # qu'on veuille lire: FONT_SCALE la releve toute entiere, et sans ces
-        # deux crans une frise chargee ne trouverait plus aucun corps qui tienne.
-        # Le corps ne descend pas sous 7 (8 points une fois le facteur commun
-        # applique): plus bas, le titre ne se lit plus projete. Si la bande ne
-        # tient toujours pas, les titres perdent des lignes et finissent par « … ».
-        for OTD_FS in (9, 8.5, 8, 7.5, 7):
-            otd_h, OTD_CPL, OTD_LINE, otd_lines, whole = otd_band(OTD_FS)
-            if otd_h <= OTD_MAX_H:
-                # Sans corps qui garde tous les mots entiers, le plus petit qui
-                # tient: c'est celui qui en coupe le moins.
-                best = (OTD_FS, otd_h, OTD_CPL, OTD_LINE, otd_lines)
-                if whole:
-                    break
-        else:
-            if best is not None:
-                OTD_FS, otd_h, OTD_CPL, OTD_LINE, otd_lines = best
-            else:
-                for cap in range(OTD_MAX_LINES - 1, 0, -1):
-                    otd_h, OTD_CPL, OTD_LINE, otd_lines, _w = otd_band(7, cap)
-                    if otd_h <= OTD_MAX_H:
-                        break
-                OTD_FS = 7
-        otd_bottom = (OTD_Y + otd_h) if by_month else SEP_Y + 0.04
-
-        if by_month:
-            textbox(s, Inches(LBL_X), Inches(OTD_Y), Inches(LBL_W), Inches(0.18),
-                    rt(lang, "h_otd_section"), 10, bold=True, color=B["navy"])
-        for month, column in by_month.items():
-            cy = OTD_Y
-            mx = mx0(month) + MIW / 2
-            for o in column:
-                if narrow:
-                    mx = mx0(o["month"]) + MIW / 2
-                tx = (qx(o["month"] // 3) + QIW / 2) if narrow else mx
-                ink = rgb(OTD_SCOPE_COLOR.get(o.get("scope") or "management", "#1E2761"))
-                star = s.shapes.add_shape(MSO_SHAPE.STAR_5_POINT, Inches(mx - STAR_S / 2),
-                                          Inches(cy), Inches(STAR_S), Inches(STAR_S))
-                star.fill.solid(); star.fill.fore_color.rgb = ink
-                star.line.fill.background(); star.shadow.inherit = False
-                lines = otd_lines[id(o)]
-                textbox(s, Inches(tx - CELL_W / 2), Inches(cy + STAR_S + 0.02),
-                        Inches(CELL_W), Inches(lines * OTD_LINE),
-                        _wrap_fit(o["title"], OTD_CPL, lines), OTD_FS,
-                        bold=True, color=ink,
-                        align=PP_ALIGN.CENTER)
-                cy += STAR_S + 0.02 + lines * OTD_LINE + OTD_GAP
+        otd_bottom = SEP_Y + 0.04
 
         # ----- les boites de jalons -------------------------------------------
         #
-        # Une boite par engagement (ou par theme pour les jalons qui n'en tiennent
-        # aucun), titree par lui, ses jalons l'un sous l'autre. Les boites sont
+        # Une boite par initiative et par trimestre, titree par son tag, ses
+        # jalons l'un sous l'autre. Les boites sont
         # rangees **dans l'ordre des dates**, cote a cote sur une seule rangee:
         # leurs traits ne peuvent donc pas se croiser, et aucun ne remonte plus
-        # haut que la gouttiere, donc aucun ne traverse un engagement.
+        # haut que la gouttiere.
         BOX_TOP = otd_bottom + GUTTER
 
         def longest_word(g) -> int:
@@ -1384,7 +1282,7 @@ def report_deck(prs, data: dict) -> dict:
                 box.line.dash_style = MSO_LINE_DASH_STYLE.DASH
             cy = g["y"] + 0.04
             if g["title"]:
-                ink = B["red"] if late else (rgb(OTD_SCOPE_COLOR[g["scope"]]) if g["scope"] else B["navy"])
+                ink = B["red"] if late else B["navy"]
                 lines = g["tlines"] or 1
                 marker_label(g["x"] + 0.07, cy, g["w"] - 0.14, lines * g["title_h"],
                              [(_wrap_fit(g["title"], g["tcpl"], lines), ink, True)],
@@ -1414,9 +1312,6 @@ def report_deck(prs, data: dict) -> dict:
         # Ce qui n'a pas trouve de place est dit, pas tu: une boite absente d'un
         # export se lit comme des jalons qui n'existent pas.
         notes = []
-        undated = [o["title"] for o in otds if o.get("month") is None]
-        if undated:
-            notes.append(f'{rt(lang, "tl_no_date")}{_sep(lang)}{", ".join(undated)}')
         if dropped:
             # Not shown for lack of room: said as such, not mixed with the undated.
             # With the detail slide, the note says where they went.
@@ -1424,7 +1319,7 @@ def report_deck(prs, data: dict) -> dict:
                     else rt(lang, "tl_dropped", n=len(dropped)))
             notes.append(f'{head}{_sep(lang)}'
                          + ", ".join(g["title"] or rt(lang, "h_jalons") for g in dropped))
-        if not groups and not by_month:
+        if not groups:
             # Au milieu de la frise vide, et non sur le bord arrondi de la carte.
             textbox(s, Inches(LBL_X), Inches((SEP_Y + BOX_BOTTOM) / 2 - 0.15), Inches(AX1 - LBL_X),
                     Inches(0.3), rt(lang, "tl_empty"), 12, color=B["muted"], align=PP_ALIGN.CENTER)
@@ -1587,7 +1482,7 @@ def report_deck(prs, data: dict) -> dict:
             x += widths[b] + gap
 
     def squad_legend_row(s, legend=True, stamp_on=True):
-        """La legende: les deux portees d'engagement, les deux phases, et la date."""
+        """La legende: les deux phases, et la date."""
         # Elle se lit une fois et sert pour toute la frise, donc elle tient sur une
         # ligne discrete plutot que de repeter dans chaque boite ce qu'une couleur
         # et deux lettres suffisent a dire. Le corps 7 etait illisible et la largeur
@@ -1595,7 +1490,6 @@ def report_deck(prs, data: dict) -> dict:
         # deuxieme ligne tombait hors de la slide. On estime large, et on interdit le
         # retour a la ligne plutot que d'esperer que la police du modele soit etroite.
         LEG_Y = 7.14                   # sous les cartes, avec une marge au bord bas
-        scope_legs = [rt(lang, "otd_scope_" + sc) for sc in ("management", "squad")]
         stage_legs = [f'{c.upper()} {rt(lang, "stage_" + c)}' for c in ("ea", "ga")]
         # Chaque slide porte sa date (et sa version quand elle rejoue le passe):
         # une slide sortie du deck et collee ailleurs doit encore dire de quand
@@ -1607,8 +1501,7 @@ def report_deck(prs, data: dict) -> dict:
 
         def leg_row(cw):
             """La largeur de la rangee entiere a cette largeur de caractere."""
-            return (sum(0.28 + cw * len(t) for t in scope_legs)
-                    + sum(0.22 + cw * len(t) for t in stage_legs)
+            return (sum(0.22 + cw * len(t) for t in stage_legs)
                     + 0.3 + 0.075 * _fs(9) / 10 * len(stamp))
 
         # La rangee tient sur une ligne et ne sort pas de la slide: son corps suit le
@@ -1620,16 +1513,6 @@ def report_deck(prs, data: dict) -> dict:
                 break
         lx = 0.4
         if legend:
-            # D'abord les deux portees d'engagement: le meme repere que sur l'axe,
-            # sinon la legende explique un signe qui ne s'y trouve pas.
-            for scope, leg in zip(("management", "squad"), scope_legs):
-                mk = s.shapes.add_shape(MSO_SHAPE.STAR_5_POINT, Inches(lx), Inches(LEG_Y),
-                                        Inches(0.17), Inches(0.17))
-                mk.fill.solid(); mk.fill.fore_color.rgb = rgb(OTD_SCOPE_COLOR[scope])
-                mk.line.fill.background(); mk.shadow.inherit = False
-                textbox(s, Inches(lx + 0.20), Inches(LEG_Y), Inches(LEG_CW * len(leg) + 0.06),
-                        Inches(0.19), leg, LEG_FS, color=B["muted"], wrap=False)
-                lx += 0.28 + LEG_CW * len(leg)
             # EA et GA sont dans les boites: deux lettres qui ne veulent rien dire pour
             # qui decouvre le document, et tout pour qui sait, d'ou la legende.
             for leg in stage_legs:
@@ -1851,7 +1734,7 @@ def report_deck(prs, data: dict) -> dict:
                       "squad_timeline": squad_timeline, "squad_key_messages": squad_key_messages,
                       "squad_kpis": squad_kpis, "squad_budget": squad_budget,
                       "kpi_tiles": kpi_tiles, "squad_table": squad_table_in,
-                      "attention_list": attention_column, "tribe_otds": attention_column,
+                      "attention_list": attention_column,
                       "squads": squads, "rgb": rgb, "B": B}}
 
 
@@ -2013,7 +1896,7 @@ def roadmap_deck(prs, data: dict) -> dict:
         # milestones themselves: with theme headers it showed "Theme +4..." and
         # not a single title.
         with_themes = {"always": True, "never": False}.get(themes, max_lines >= 4)
-        for theme, group in group_by_theme(items):
+        for theme, group in group_by_initiative(items):
             if theme and with_themes:
                 specs.append(("theme", theme))
             for it in group:
@@ -2120,7 +2003,7 @@ def roadmap_deck(prs, data: dict) -> dict:
         for sq in lanes:
             for qd in (sq.get("detail") or {}).get("quarters", []):
                 items = qd.get("items") or []
-                groups = group_by_theme(items)
+                groups = group_by_initiative(items)
                 count = len(items) + (sum(1 for t, _ in groups if t) if with_themes else 0)
                 if count > max_lines:
                     return False
@@ -2134,7 +2017,7 @@ def roadmap_deck(prs, data: dict) -> dict:
         tcpl = int((COL_W - 0.14) / (0.0068 * _fs(FLOW_FS)))
         out = []
         items = sorted(items, key=lambda it: SEV.get(it.get("status"), 2))
-        for theme, group in group_by_theme(items):
+        for theme, group in group_by_initiative(items):
             head = None
             if theme and themes != "never":
                 head = ("theme", theme, min(2, wrap_lines(theme, tcpl)) * THEME_LINE + PARA_GAP)
@@ -2334,25 +2217,28 @@ def roadmap_deck(prs, data: dict) -> dict:
 
 
 _INIT_PT = {
-    "fr": {"sub": "Année {year}, généré le {d}", "overdue": "dépassée", "suite": " (suite)"},
-    "en": {"sub": "Year {year}, generated on {d}", "overdue": "overdue", "suite": " (cont.)"},
+    "fr": {"sub": "Année {year}, généré le {d}", "h_desc": "Description", "suite": " (suite)"},
+    "en": {"sub": "Year {year}, generated on {d}", "h_desc": "Description", "suite": " (cont.)"},
 }
 
 
 def render_initiatives_pptx(data: dict, *, lang: str = "fr") -> bytes:
-    """Render the initiatives list as branded table slides, 16 rows per slide.
-
-    Sorted by deadline, the closest first, and an overdue deadline is said in red:
-    a committee reads this list for what is due, not in the order it was typed.
-    Nothing is dropped any more: past a slide's worth, the table continues."""
+    """Render the initiatives list as branded table slides (docs/41): tag, title,
+    and the chosen columns among description, squads, jalons and progress.
+    Nothing is dropped: past a slide's worth, the table continues."""
     prs = pptxtpl.new_deck()
     initiatives_deck(prs, data, lang=lang)["initiatives"](None)
     return pptxtpl.save_deck(prs)
 
 
+INIT_COLS = ("description", "squads", "jalons", "progress")
+_INIT_FRAC = {"tag": 0.14, "title": 0.30, "description": 0.30, "squads": 0.18,
+              "jalons": 0.08, "progress": 0.10}
+
+
 def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
     """The initiatives section drawer bound to one deck."""
-    from datetime import date, timezone
+    from datetime import timezone
     Presentation, Inches, Pt, Emu, RGBColor, PP_ALIGN, MSO_ANCHOR, MSO_SHAPE = _pptx_toolkit()
 
     def rgb(h):
@@ -2363,17 +2249,8 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
     T = _INIT_T[lang]
     P = _INIT_PT[lang]
     margin = Inches(0.5)
-    today = date.today()
     gen = fmt_datetime(datetime.now(timezone.utc), lang)
-
-    def due(it):
-        try:
-            return date.fromisoformat(str(it.get("deadline"))[:10])
-        except (TypeError, ValueError):
-            return None
-
-    items = sorted(data["items"], key=lambda it: (due(it) is None, due(it) or today,
-                                                  (it.get("title") or "").lower()))
+    items = sorted(data["items"], key=lambda it: (it.get("tag") or "").lower())
 
     def cell(c, text, size, color, *, bold=False, align=PP_ALIGN.LEFT, fill=None):
         c.margin_left = Inches(0.06); c.margin_right = Inches(0.04); c.margin_top = Emu(0); c.margin_bottom = Emu(0)
@@ -2387,11 +2264,19 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
         if pp.runs:
             rr = pp.runs[0]; rr.font.size = Pt(_fs(size)); rr.font.bold = bold; rr.font.color.rgb = color
 
-    def page(rows, cont, cols=("owner", "squad", "deadline"), head_on=True):
-        s = pptxtpl.add_slide(prs)
-        if head_on:
-            band(s, cont)
-        table(s, rows, cols)
+    def layout(cols):
+        keys = ["tag", "title"] + [c for c in INIT_COLS if c in cols]
+        frac = [_INIT_FRAC[k] for k in keys]
+        return keys, [f / sum(frac) for f in frac]
+
+    def text_of(it, k):
+        if k == "squads":
+            return ", ".join(it.get("squads") or []) or "-"
+        if k == "jalons":
+            return str(it.get("jalons", 0))
+        if k == "progress":
+            return _pct(it.get("progress", 0), lang)
+        return it.get(k) or "-"
 
     def band(s, cont):
         head = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), prs.slide_width, Inches(1.05))
@@ -2404,14 +2289,20 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
         r2 = p2.add_run(); r2.text = P["sub"].format(year=data["year"], d=gen)
         r2.font.size = Pt(_fs(11)); r2.font.color.rgb = rgb("#C7D2FE")
 
+    def cell_cpl(k, keys, wfrac):
+        """Caracteres par ligne d'une colonne, majores (gras pour le tag)."""
+        w = (prs.slide_width - margin * 2) / 914400.0 * wfrac[keys.index(k)] - 0.12
+        return max(4, int(w / ((0.0075 if k == "tag" else 0.0068) * _fs(10))))
+
+    def row_h(it, keys, wfrac):
+        """La hauteur d'une ligne: une ou deux lignes de texte selon le plus long."""
+        n = max(min(2, wrap_lines(text_of(it, k), cell_cpl(k, keys, wfrac))) for k in keys)
+        return 0.32 if n == 1 else 0.50
+
     def table(s, rows, cols):
-        keys = ["title"] + [c for c in ("owner", "squad", "deadline") if c in cols]
-        hmap = {"title": T["h_init"], "owner": T["h_owner"], "squad": T["h_squad"], "deadline": T["h_deadline"]}
-        fmap = {"title": 0.42, "owner": 0.22, "squad": 0.20, "deadline": 0.16}
-        headers = [hmap[k] for k in keys]
-        wfrac = [fmap[k] for k in keys]
-        if len(keys) < 4:
-            wfrac = [f / sum(wfrac) for f in wfrac]
+        keys, wfrac = layout(cols)
+        hmap = {"tag": T["h_tag"], "title": T["h_init"], "description": P["h_desc"],
+                "squads": T["h_squad"], "jalons": T["h_jalons"], "progress": T["h_progress"]}
         nrows = max(2, len(rows) + 1)
         table_w = int(prs.slide_width - margin * 2)
         heights = [row_h(it, keys, wfrac) for it in rows] or [0.32]
@@ -2421,65 +2312,39 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
             tbl.columns[ci].width = Emu(int(table_w * f))
         for ri, rh in enumerate(heights, start=1):
             tbl.rows[ri].height = Inches(rh)
-        for ci, h in enumerate(headers):
-            cell(tbl.cell(0, ci), h, 11, B["white"], bold=True, fill=B["navy"])
+        for ci, k in enumerate(keys):
+            cell(tbl.cell(0, ci), hmap[k], 11, B["white"], bold=True, fill=B["navy"])
         if not rows:
             cell(tbl.cell(1, 0), T["none"], 10, B["muted"])
             for ci in range(1, len(keys)):
                 cell(tbl.cell(1, ci), " ", 10, B["muted"])
         for ri, it in enumerate(rows, start=1):
             zebra = B["zebra"] if ri % 2 == 0 else B["white"]
-            d = due(it)
-            late = d is not None and d < today
-            when = fmt_date(it["deadline"], lang) if it["deadline"] else "-"
-            if late:
-                when += f' ({P["overdue"]})'
-            # Deux lignes par cellule: un titre coupe a la premiere ne disait plus
-            # quelle initiative c'etait des que plusieurs commencaient pareil.
-            cpl = {k: cell_cpl(k, keys, wfrac) for k in keys}
-            cmap = {"title": (_cut(it["title"], 2 * cpl["title"]), B["ink"], True),
-                    "owner": (_cut(it["owner"] or "-", 2 * cpl.get("owner", 30)), B["ink"], False),
-                    "squad": (_cut(it["squad_name"] or "-", 2 * cpl.get("squad", 30)), B["ink"], False),
-                    "deadline": (when, B["red"] if late else B["ink"], late)}
-            for ci, (val, color, bold) in enumerate(cmap[k] for k in keys):
-                cell(tbl.cell(ri, ci), val, 10, color, bold=bold, fill=zebra)
-
-    def cell_cpl(k, keys, wfrac):
-        """Caracteres par ligne d'une colonne, majores (gras pour le titre)."""
-        frac = wfrac[keys.index(k)]
-        w = (prs.slide_width - margin * 2) / 914400.0 * frac - 0.12
-        return max(8, int(w / ((0.0075 if k == "title" else 0.0068) * _fs(10))))
-
-    def row_h(it, keys, wfrac):
-        """La hauteur d'une ligne: une ou deux lignes de texte selon le plus long."""
-        texts = {"title": it["title"], "owner": it["owner"] or "-", "squad": it["squad_name"] or "-"}
-        n = max(min(2, wrap_lines(texts[k], cell_cpl(k, keys, wfrac))) for k in keys if k in texts)
-        return 0.32 if n == 1 else 0.50
+            for ci, k in enumerate(keys):
+                val = _cut(text_of(it, k), 2 * cell_cpl(k, keys, wfrac))
+                align = PP_ALIGN.CENTER if k in ("jalons", "progress") else PP_ALIGN.LEFT
+                cell(tbl.cell(ri, ci), val, 10, B["ink"], bold=(k == "tag"), align=align, fill=zebra)
 
     def initiatives_section(sec):
         PER = int(sparam(sec, "rows_per_slide", 16) or 16)
-        cols = tuple(sparam(sec, "columns", ["owner", "squad", "deadline"]))
-        rows = items
-        if sparam(sec, "hide_past", False):
-            rows = [it for it in rows if not (due(it) is not None and due(it) < today)]
+        cols = tuple(sparam(sec, "columns", ["squads", "jalons", "progress"]))
         head_on = block_on(sec, "header")
-        keys = ["title"] + [c for c in ("owner", "squad", "deadline") if c in cols]
-        fmap = {"title": 0.42, "owner": 0.22, "squad": 0.20, "deadline": 0.16}
-        wfrac = [fmap[k] for k in keys]
-        if len(keys) < 4:
-            wfrac = [f / sum(wfrac) for f in wfrac]
+        keys, wfrac = layout(cols)
         # Des pages a la hauteur des lignes (une ligne sur deux lignes de texte
         # prend plus de place), et jamais plus de PER lignes par slide.
         room = 7.5 - 1.3 - 0.34 - 0.45
         pages, cur, used = [], [], 0.0
-        for it in rows:
+        for it in items:
             h = row_h(it, keys, wfrac)
             if cur and (used + h > room or len(cur) >= PER):
                 pages.append(cur); cur, used = [], 0.0
             cur.append(it); used += h
         pages.append(cur)
         for k, chunk in enumerate(pages):
-            page(chunk, k > 0, cols, head_on)
+            s = pptxtpl.add_slide(prs)
+            if head_on:
+                band(s, k > 0)
+            table(s, chunk, cols)
 
     return {"initiatives": initiatives_section, "parts": {}}
 

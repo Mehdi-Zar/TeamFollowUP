@@ -18,9 +18,9 @@ lignes reellement en base, et ce que le domaine **entraine** avec lui.
 | Domaine | Contenu | Entraine |
 |---|---|---|
 | Saisies hebdomadaires | instantanes de reporting, avancement trimestriel, messages cles, baselines | |
-| Jalons de roadmap | `roadmap_items` | |
-| Objectifs de squad | `objectives` | Jalons |
-| Initiatives et OTD | `initiatives`, `otds` | |
+| OTD | `otds` | |
+| Jalons de roadmap | `roadmap_items` | OTD |
+| Initiatives | `initiatives` | Jalons (donc OTD) |
 | KPIs, Budgets, Comites, Membres, Organigramme, Absences, Fil, Notifications, Journal d'audit, Cles d'API | chacun ses tables | |
 | Steerco et plateformes | `steerco_entries`, `platform_contributors`, `platforms` | |
 | Tribus et squads | `squads`, `tribes`, co-responsables | tout ce qui pend a une squad ou une tribu |
@@ -30,6 +30,11 @@ Les dependances sont **declarees**, pas devinees. Le graphe des cles etrangeres 
 qu'un jalon meurt avec sa squad ; il ne sait pas qu'un administrateur qui dit
 « efface les saisies » ne dit pas « efface les squads ». Cocher un domaine surligne
 en orange ceux qu'il entraine, et la fenetre de confirmation repete le total.
+
+Depuis 5.0.0 (voir [41](41-refonte-initiatives-jalons-otd.md)), un OTD porte sur un
+jalon et un jalon appartient a une initiative : effacer les initiatives efface les
+jalons, effacer les jalons efface leurs OTD. Le domaine des objectifs de squad a
+disparu avec la table.
 
 **Jamais efface**, quel que soit le choix : `app_settings` (SMTP, modules, SSO,
 toute la configuration), `leave_types` (un referentiel), les sauvegardes

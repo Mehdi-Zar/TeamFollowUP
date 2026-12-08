@@ -119,27 +119,44 @@ onb_id = next(x["id"] for x in onb if x["name"] == "Onboarding")
 s, ond = req(admin, "GET", f"/api/squads/{onb_id}")
 check("Onboarding kpis_enabled False", ond["kpis_enabled"] is False, ond["kpis_enabled"])
 
+# ---- initiative (5.0, docs/41): every jalon belongs to one, found by its tag ----
+s, inits = req(sara, "GET", f"/api/initiatives?year=2026&tribe_id={tA}")
+init_id = next((i["id"] for i in inits if i["tag"].lower() == "e2e"), None) if s == 200 else None
+if init_id is None:
+    s, ni = req(sara, "POST", "/api/initiatives", {"tribe_id": tA, "year": 2026, "tag": "E2E", "title": "Test de bout en bout"})
+    check("squad leader creates an initiative on the fly", s == 201, (s, ni))
+    init_id = ni["id"] if s == 201 else None
+
 # ---- roadmap CRUD (squad leader on own squad) ----
-s, j = req(sara, "POST", "/api/roadmap-items", {"squad_id": gid, "year": 2026, "quarter": 3, "title": "Test jalon",
-           "theme": "Landing Zones", "status": "blocked", "owner": "Noah Blanc", "description": "desc", "success_criteria": "ok", "risks": "r"})
-check("squad leader create rich jalon", s == 201 and j.get("status") == "blocked", (s, j))
+s, _ = req(sara, "POST", "/api/roadmap-items", {"squad_id": gid, "year": 2026, "quarter": 3, "title": "x"})
+check("a jalon needs an initiative", s == 422, s)
+s, j = req(sara, "POST", "/api/roadmap-items", {"squad_id": gid, "year": 2026, "quarter": 3, "month": 8, "title": "Test jalon",
+           "initiative_id": init_id, "status": "blocked", "owner": "Noah Blanc", "description": "desc", "success_criteria": "ok", "risks": "r"})
+check("squad leader create rich jalon", s == 201 and j.get("status") == "blocked" and j.get("initiative_tag") == "E2E", (s, j))
 jid = j["id"] if s == 201 else None
+check("a jalon carries no OTD field", s == 201 and not any(k.startswith("otd") for k in j), s == 201 and list(j))
 s, j2 = req(sara, "PUT", f"/api/roadmap-items/{jid}", {"status": "done"})
 check("update jalon status", s == 200 and j2["status"] == "done", (s, j2))
 s, _ = req(sara, "DELETE", f"/api/roadmap-items/{jid}")
 check("delete jalon", s == 204, s)
 # squad leader cannot edit other squad
-s, _ = req(sara, "POST", "/api/roadmap-items", {"squad_id": onb_id, "year": 2026, "quarter": 1, "title": "x", "theme": "Landing Zones"})
+s, _ = req(sara, "POST", "/api/roadmap-items", {"squad_id": onb_id, "year": 2026, "quarter": 1, "title": "x", "initiative_id": init_id})
 check("squad leader blocked on other squad", s == 403, s)
 
-# ---- management OTD: squad leader forbidden, tribe allowed ----
-# (The squad objectives were retired: the OTD is the only commitment.)
-s, _ = req(sara, "POST", "/api/otds", {"tribe_id": tA, "year": 2026, "title": "x"})
-check("squad leader cannot set a management OTD", s == 403, s)
-s, o = req(tribe, "POST", "/api/otds", {"tribe_id": tA, "year": 2026, "title": "OTD test"})
-check("tribe leader sets a management OTD", s == 201, (s, o))
-if s == 201:
-    req(tribe, "DELETE", f"/api/otds/{o['id']}")
+# ---- OTD (5.0): one per jalon, set by the tribe leader, confidential ----
+s, cands = req(tribe, "GET", "/api/otds/candidate-jalons?year=2026")
+check("tribe leader lists the jalons open to an OTD", s == 200, s)
+s, _ = req(sara, "GET", "/api/otds/candidate-jalons?year=2026")
+check("squad leader cannot set an OTD", s == 403, s)
+if cands and isinstance(cands, list):
+    s, o = req(tribe, "POST", "/api/otds", {"roadmap_item_id": cands[0]["id"], "committed_date": "2026-12-31"})
+    check("tribe leader sets an OTD on a jalon", s == 201, (s, o))
+    if s == 201:
+        s, _ = req(hugo, "GET", f"/api/otds/{o['id']}")
+        check("a member does not see the OTD", s == 404, s)
+        req(tribe, "DELETE", f"/api/otds/{o['id']}")
+s, acc = req(hugo, "GET", "/api/otds/access")
+check("no OTD menu for a member", s == 200 and acc.get("visible") is False, (s, acc))
 
 # ---- members ----
 s, m = req(sara, "POST", "/api/members", {"squad_id": gid, "full_name": "Temp Member", "role_title": "Dev"})
@@ -150,8 +167,9 @@ s, _ = req(sara, "POST", "/api/members", {"squad_id": onb_id, "full_name": "x"})
 check("squad leader cannot add member other squad", s == 403, s)
 
 # ---- quarter progress ----
-s, qp = req(sara, "PUT", f"/api/squads/{gid}/quarter-progress", {"year": 2026, "quarter": 3, "progress_pct": 25})
-check("set quarter progress", s == 200 and qp["progress_pct"] == 25, (s, qp))
+# The % is derived from the jalons; only "non concerne" is set, and not on a quarter with jalons.
+s, qp = req(sara, "PUT", f"/api/squads/{gid}/quarter-progress", {"year": 2026, "quarter": 2, "not_applicable": True})
+check("quarter with jalons cannot be not applicable", s == 409, (s, qp))
 
 # ---- snapshots ----
 s, snap = req(sara, "POST", f"/api/squads/{gid}/snapshots", {"year": 2026})
@@ -240,7 +258,7 @@ check("roadmap HTML export", s == 200, s)
 # ---- member read-only ----
 s, _ = req(hugo, "GET", "/api/dashboard")
 check("member reads dashboard", s == 200, s)
-s, _ = req(hugo, "POST", "/api/roadmap-items", {"squad_id": gid, "year": 2026, "quarter": 1, "title": "x", "theme": "Landing Zones"})
+s, _ = req(hugo, "POST", "/api/roadmap-items", {"squad_id": gid, "year": 2026, "quarter": 1, "title": "x", "initiative_id": init_id})
 check("member cannot write", s == 403, s)
 
 # ---- delete squad with references (throwaway) ----

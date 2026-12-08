@@ -65,36 +65,6 @@ def annual_progress_pct(squad: Squad, year: int) -> int:
     return annual_mean(year_progress(squad, year), planned)
 
 
-def objective_status(obj, squad: Squad, now: datetime | None = None) -> str:
-    """Derive an objective's RAG ('green'|'amber'|'red') from the squad's advancement.
-
-    The status is no longer entered by hand: it is deduced from whether the squad's
-    annual progress keeps pace with the calendar, measured against the objective's
-    optional deadline (target_date) - or the end of the year when none is set.
-
-      green  : on/ahead of pace (or already at 100%).
-      amber  : slipping 10-25 points behind the expected pace.
-      red    : badly behind (>25 pts) or the deadline has passed without completion.
-    """
-    now = _aware(now) or datetime.now(timezone.utc)
-    actual = annual_progress_pct(squad, obj.year)
-    if actual >= 100:
-        return "green"
-    start = datetime(obj.year, 1, 1, tzinfo=timezone.utc)
-    end = _aware(getattr(obj, "target_date", None)) or datetime(obj.year, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
-    if now >= end:
-        return "red"  # deadline reached and not complete
-    if end <= start or now <= start:
-        expected = 0.0
-    else:
-        expected = 100.0 * (now - start).total_seconds() / (end - start).total_seconds()
-    gap = expected - actual
-    if gap > 25:
-        return "red"
-    if gap > 10:
-        return "amber"
-    return "green"
-
 
 def quarter_na(squad: Squad, year: int) -> set[int]:
     """The quarters the squad says do not concern it (it started in Q3, say),
@@ -104,14 +74,6 @@ def quarter_na(squad: Squad, year: int) -> set[int]:
     return {qp.quarter for qp in squad.quarter_progress
             if qp.year == year and qp.not_applicable and qp.quarter not in planned}
 
-
-def quarter_comments(squad: Squad, year: int) -> dict[int, str | None]:
-    """The free-text comment recorded for each quarter of the year (None if unset)."""
-    out = {q: None for q in (1, 2, 3, 4)}
-    for qp in squad.quarter_progress:
-        if qp.year == year and qp.quarter in out:
-            out[qp.quarter] = qp.comment
-    return out
 
 
 def quarter_breakdown(squad: Squad, year: int, quarter: int | None) -> dict:
@@ -208,8 +170,9 @@ def rollup_progress(jalons) -> int:
 # even with no milestone blocked: the last fortnight is too late to recover.
 OTD_DUE_SOON_DAYS = 15
 
-# The statuses an OTD can have. The first four are computed, "unscoped" too; the
-# others are facts: a delivery declared by hand, a cancellation, a carry-over.
+# The statuses an OTD can have. The first five are computed from its jalon; the
+# others are facts: a delivery declared by hand, a cancellation. "unscoped" only
+# survives on OTDs frozen before docs/41 (an OTD with no jalon).
 OTD_STATUSES = ("on_track", "at_risk", "late", "delivered", "delivered_late",
                 "not_delivered", "cancelled", "unscoped")
 
@@ -254,74 +217,94 @@ def delivery_status(declared: str, delivered_on, committed_date) -> str:
     return "delivered" if done <= committed else "delivered_late"
 
 
-def otd_state(jalons, committed_date, now: datetime | None = None, otd=None) -> dict:
-    """The status of an OTD and why, as ``{"status", "reasons"}``.
+def month_end(year: int, month: int) -> date:
+    """The last day of a month."""
+    nxt = date(year + (month == 12), month % 12 + 1, 1)
+    return date.fromordinal(nxt.toordinal() - 1)
 
-    Facts written on the OTD come first, in this order:
+
+def planned_end(jalon) -> date:
+    """The day a jalon is due: the end of its month when known, of its quarter otherwise."""
+    month = getattr(jalon, "month", None)
+    if month:
+        return month_end(jalon.year, month)
+    return quarter_end(jalon.year, jalon.quarter)
+
+
+def otd_state(otd, now: datetime | None = None) -> dict:
+    """The status of an OTD and why, as ``{"status", "reasons"}`` (docs/36).
+
+    Facts written on the OTD come first:
 
       cancelled      : the OTD was cancelled (with a reason). Out of every count.
-      declared       : a delivery declared by the reporting person: delivered on
-                       a date (delivered or delivered_late, decided by that date,
-                       see ``delivery_status``) or not delivered. It wins over
-                       the milestones as long as it exists.
-      not_delivered  : the OTD was not delivered by the end of its year and was
-                       carried over to the next one, where its copy lives on.
+      declared       : a delivery declared by the squad's leadership or the tribe
+                       leader: delivered on a date (delivered or delivered_late,
+                       decided by that date, see ``delivery_status``) or not
+                       delivered. It wins as long as it exists.
+      frozen         : an OTD of the former model keeps the status it had on the
+                       day of the migration (``frozen_snapshot``).
 
-    Otherwise the status is computed from the milestones linked to it and its
-    committed date, first rule that matches:
+    Otherwise the status comes from its jalon and the committed date, first rule
+    that matches:
 
-      no milestone   : late once the date has passed, else unscoped (nothing to
-                       judge it on yet).
-      all done       : delivered, or delivered_late when the last milestone was
-                       finished in a quarter after the committed date's. A
-                       milestone is planned by quarter and its end is the day
-                       someone ticked it, often days after the fact: comparing
-                       to the day would call late what was done on time.
+      jalon done     : delivered, or delivered_late when the jalon was finished in
+                       a month after the committed date's month. The end of a jalon
+                       is the day someone ticked it, often days after the fact: the
+                       month absorbs that, the day would not.
       date passed    : late, from the day after the committed date.
-      at_risk        : a milestone is blocked or at risk, the date is less than
-                       OTD_DUE_SOON_DAYS days away, or an unfinished milestone is
-                       planned in a quarter that ends after the date.
+      at_risk        : the jalon is blocked or at risk, the date is less than
+                       OTD_DUE_SOON_DAYS days away, or the jalon is planned to end
+                       after the committed date (its month, else its quarter).
       on_track       : otherwise.
     """
-    if otd is not None:
-        if getattr(otd, "cancelled_at", None) is not None:
-            return {"status": "cancelled", "reasons": ["cancelled"]}
-        declared = getattr(otd, "declared_status", None)
-        if declared:
-            return {"status": delivery_status(declared, getattr(otd, "declared_on", None), committed_date),
-                    "reasons": ["declared"]}
-        if getattr(otd, "carried_to", None):
-            return {"status": "not_delivered", "reasons": ["carried_over"]}
-    jalons = list(jalons)
+    committed_date = otd.committed_date
+    if otd.cancelled_at is not None:
+        return {"status": "cancelled", "reasons": ["cancelled"]}
+    if otd.declared_status:
+        return {"status": delivery_status(otd.declared_status, otd.declared_on, committed_date),
+                "reasons": ["declared"]}
+    if otd.frozen:
+        snap = otd.frozen_snapshot or {}
+        return {"status": snap.get("status") or "unscoped", "reasons": ["frozen"]}
+    jalon = otd.jalon
     today = (_aware(now) or datetime.now(timezone.utc)).date()
     committed = day_of(committed_date)
-    passed = committed is not None and today > committed
-    if not jalons:
-        return {"status": "late" if passed else "unscoped",
-                "reasons": ["date_passed", "no_milestone"] if passed else ["no_milestone"]}
-    if all(j.status == "done" for j in jalons):
-        ends = [day_of(getattr(j, "done_at", None)) for j in jalons]
-        last = max((d for d in ends if d is not None), default=None)
-        if committed is not None and last is not None and quarter_of(last) > quarter_of(committed):
+    if jalon is None:
+        return {"status": "unscoped", "reasons": []}
+    if jalon.status == "done":
+        done = day_of(getattr(jalon, "done_at", None))
+        if committed is not None and done is not None and (done.year, done.month) > (committed.year, committed.month):
             return {"status": "delivered_late", "reasons": ["done_after_date"]}
-        return {"status": "delivered", "reasons": ["all_done"]}
-    if passed:
+        return {"status": "delivered", "reasons": ["done"]}
+    if committed is not None and today > committed:
         return {"status": "late", "reasons": ["date_passed"]}
     reasons = []
-    if any(j.status == "blocked" for j in jalons):
+    if jalon.status == "blocked":
         reasons.append("milestone_blocked")
-    if any(j.status == "at_risk" for j in jalons):
+    if jalon.status == "at_risk":
         reasons.append("milestone_at_risk")
     if committed is not None and (committed - today).days <= OTD_DUE_SOON_DAYS:
         reasons.append("due_soon")
-    if committed is not None and any(j.status != "done" and quarter_end(j.year, j.quarter) > committed
-                                     for j in jalons):
-        reasons.append("milestone_beyond_date")
+    if committed is not None and planned_end(jalon) > month_end(committed.year, committed.month):
+        reasons.append("planned_after_date")
     if reasons:
         return {"status": "at_risk", "reasons": reasons}
     return {"status": "on_track", "reasons": []}
 
 
-def otd_status(jalons, committed_date, now: datetime | None = None, otd=None) -> str:
+def otd_status(otd, now: datetime | None = None) -> str:
     """The status of an OTD (see ``otd_state`` for the rules)."""
-    return otd_state(jalons, committed_date, now, otd)["status"]
+    return otd_state(otd, now)["status"]
+
+
+# The statuses an OTD is judged on for the OTD rate: its date has come, or it is
+# delivered. Cancelled ones are out; on_track/at_risk ones are not due yet.
+OTD_DUE = ("delivered", "delivered_late", "not_delivered", "late")
+
+
+def otd_rate(states: list[str]) -> dict:
+    """The OTD rate of a set of OTD statuses: delivered on time over those due."""
+    due = [s for s in states if s in OTD_DUE]
+    on_time = sum(1 for s in due if s == "delivered")
+    return {"due": len(due), "on_time": on_time,
+            "pct": round(100 * on_time / len(due)) if due else None}

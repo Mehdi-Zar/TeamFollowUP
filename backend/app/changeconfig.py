@@ -14,14 +14,16 @@ CHANGE_KEY = "change_notify"
 STATE_KEY = "change_notify_state"   # per-squad last-sent timestamps (debounce)
 
 # Modification kinds the admin can switch on/off as trigger conditions.
-ALL_EVENTS = ["submission", "progress", "roadmap", "budget", "key_message",
-              "otd", "kpi", "committee", "team", "mood"]
+# No "otd" (confidential, docs/41) and no "progress" (the quarter comment is gone,
+# the percentage follows the jalons): a stored config naming them drops them.
+ALL_EVENTS = ["submission", "roadmap", "budget", "key_message",
+              "kpi", "committee", "team", "mood"]
 # By default only the submission notifies: it is the moment the squad says its
 # reporting is ready. The editing events fire while it is being filled in.
 DEFAULT_EVENTS = ["submission"]
 # The kinds that existed before the last five were added. A config that had all of
 # them on meant "every change": it gets the new ones too (see get_change_notify).
-_FIRST_EVENTS = {"progress", "roadmap", "budget", "key_message"}
+_FIRST_EVENTS = {"roadmap", "budget", "key_message"}
 
 
 def _defaults() -> dict:
@@ -74,6 +76,7 @@ def get_change_notify(db: Session) -> dict:
                     cfg["events"] = ["submission"] + list(cfg["events"])
         except (json.JSONDecodeError, TypeError):
             pass
+    cfg["events"] = [e for e in (cfg.get("events") or []) if e in ALL_EVENTS]
     return cfg
 
 

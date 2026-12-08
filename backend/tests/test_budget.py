@@ -195,12 +195,19 @@ def test_a_contributor_neither_sees_nor_manages_the_budget(seeded, client):
 def test_milestones_that_do_not_fit_go_to_a_detail_slide(seeded, client, db):
     """A squad may plan as many milestones as it wants: the boxes the timeline
     cannot hold at a readable size are listed in full on a detail slide."""
-    from app.models import RoadmapItem
+    from app.models import Initiative, RoadmapItem
     sa = seeded["squad_a"]
     for q in (1, 2, 3, 4):
         for k in range(10):
+            # One initiative per (q, k): the timeline draws one box per initiative
+            # and per quarter, so this makes forty boxes.
+            ini = Initiative(tribe_id=seeded["t1"], year=YEAR, tag=f"Chantier {q}-{k} de modernisation",
+                             title=f"Chantier {q}-{k}")
+            db.add(ini)
+            db.flush()
             for j in range(3):
-                db.add(RoadmapItem(squad_id=sa, year=YEAR, quarter=q, theme=f"Chantier {q}-{k} de modernisation",
+                db.add(RoadmapItem(squad_id=sa, year=YEAR, quarter=q, initiative_id=ini.id,
+                                   month=(q - 1) * 3 + 1 + j if k % 2 else None,
                                    title=f"Jalon {q}-{k}-{j} avec un intitule assez long", status="on_track"))
     db.commit()
     login(client, seeded["sl_a"])

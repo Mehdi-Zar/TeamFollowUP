@@ -3,24 +3,17 @@
 ``test_export_timeline.py`` monte une squad a la main, avec ce qu'il faut pour
 verifier une regle a la fois. Une mise en page, elle, ne casse pas sur un cas:
 elle casse quand tout arrive ensemble, neuf jalons dont trois dans le meme
-trimestre, cinq engagements dont un en decembre, plusieurs themes et des titres
-de soixante-dix caracteres. C'est ce que produit ``seed_fake``, et ce fichier
-s'en sert comme d'un cas de charge.
+trimestre, plusieurs initiatives et des titres de soixante-dix caracteres. C'est
+ce que produit ``seed_fake``, et ce fichier s'en sert comme d'un cas de charge.
 
 Il tient donc deux choses, et la premiere garde la seconde: que le jeu de donnees
-reste assez dense pour avoir une valeur de test (il a longtemps porte cinq jalons
-de titre court, jamais plus de deux par trimestre, et aucun engagement, si bien
-que la bande du haut n'etait jamais dessinee), puis que **rien ne se recouvre et
-rien ne soit coupe** a cette densite, sur aucune des treize slides.
+reste assez dense pour avoir une valeur de test, puis que **rien ne se recouvre
+et rien ne soit coupe** a cette densite, sur aucune des slides.
 
-Ces regles sont ce qu'on attend de cette mise en page, et elles disent pourquoi
-elle est faite ainsi: les engagements tiennent dans leur case de mois, les boites
-de jalons sont rangees dans l'ordre des dates, et leurs traits passent sous la
-bande des engagements. Aucun trait ne peut donc en traverser un autre ni recouvrir
-un titre.
-Les jalons ont d'abord flotte dans des boites reliees a leur mois par des fleches,
-qui devaient elles-memes eviter les engagements; chaque cas particulier appelait
-son correctif, et aucun test ne pouvait promettre que le suivant ne casserait pas.
+Les boites de jalons (une par initiative et par trimestre) sont rangees dans
+l'ordre des dates: aucun trait ne peut donc en traverser un autre. Depuis la 5.0
+la frise n'a plus de bande d'engagements: l'OTD est confidentiel et ne sort dans
+aucun document.
 """
 from __future__ import annotations
 
@@ -32,7 +25,6 @@ from sqlalchemy import select
 
 from app import report as report_mod
 from app import seed_fake
-from app.schemas import OTD_TITLE_MAX
 from app.models import User
 
 YEAR = datetime.now(timezone.utc).year
@@ -86,19 +78,28 @@ def test_the_demo_data_is_dense_enough_to_be_a_test_case(db, fake):
     assert max(len(report_mod.timeline_groups(d)) for d in dets) >= 4
 
 
-def test_the_commitment_band_is_loaded_and_reaches_december(db, fake):
-    """La bande des engagements etait vide: aucune donnee de demonstration n'en
-    portait, donc la moitie haute de la frise ne se dessinait jamais. Decembre
-    compte a part, c'est le mois ou plus rien ne tient a droite du repere."""
+def test_the_demo_milestones_carry_months_and_no_commitment(db, fake):
+    """Le mois d'un jalon est ce qui pose sa boite sur l'axe: le cas de charge en
+    porte sur toute l'annee, et des jalons sans mois a cote. L'OTD, lui, n'est
+    dans aucun detail de rapport, meme lu par le tribe leader."""
     dets = _details(db, fake)
-    otds = [o for d in dets for o in d["otds"]]
-    assert len(otds) >= 40
-    assert max(len(d["otds"]) for d in dets) >= 4, "il en faut assez pour s'empiler"
-    assert any(o["month"] == 11 for o in otds), "aucun engagement en decembre"
-    assert any(o["month"] == 10 for o in otds)
-    # Un titre d'OTD est borne a OTD_TITLE_MAX : le cas de charge en porte un a
-    # la limite, le plus long que la bande puisse avoir a ranger.
-    assert max(len(o["title"]) for o in otds) == OTD_TITLE_MAX
+    jalons = [it for d in dets for q in d["quarters"] for it in q["items"]]
+    months = {it.get("month") for it in jalons}
+    assert None in months, "des jalons sans mois"
+    assert len(months - {None}) >= 6, "des jalons dates sur toute l'annee"
+    assert all(it.get("initiative_tag") for it in jalons), "chaque jalon a son initiative"
+    assert all("otds" not in d for d in dets)
+
+
+def test_the_deck_draws_no_commitment_star(db, fake):
+    """Plus de bande d'engagements: aucune etoile sur aucune slide."""
+    pytest.importorskip("pptx")
+    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+    prs, _ = _deck(db, fake)
+    stars = [(i, sh.name) for i, s in enumerate(prs.slides) for sh in s.shapes
+             if sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+             and sh.auto_shape_type == MSO_SHAPE.STAR_5_POINT]
+    assert not stars, stars[:5]
 
 
 def test_no_shape_falls_outside_a_loaded_slide(db, fake):
@@ -117,7 +118,7 @@ def test_no_two_texts_ever_overlap(db, fake):
     """La promesse de la grille, et la seule qui vaille: deux textes ne se
     recouvrent jamais.
 
-    Un titre pose sur un autre en cache un. L'engagement ou le jalon est toujours
+    Un titre pose sur un autre en cache un. Le jalon est toujours
     la, mais il ne se lit plus, ce qui revient au meme en comite. Une forme qui en
     contient une autre n'est pas un recouvrement: c'est le cas d'une carte et de
     son titre, ou d'une voie et de ses jalons.
@@ -171,13 +172,12 @@ def _late_frame(sh, width) -> bool:
 
 
 def _box_top(slide):
-    """Le haut des boites de jalons, qui separe la bande des engagements du reste.
+    """Le haut des boites de jalons, qui separe l'en-tete de la frise du reste.
 
     Une boite est un rectangle arrondi en pointille, ou a cadre rouge plein
     (1,5 pt) quand elle est en retard. Ne compter que les pointilles faisait
     echouer le test des que des echeances du jeu de demonstration etaient
-    passees (fin d'annee) : les titres des boites en retard passaient pour des
-    engagements.
+    passees (fin d'annee).
     """
     from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
     from pptx.enum.dml import MSO_LINE_DASH_STYLE
@@ -187,120 +187,6 @@ def _box_top(slide):
             and sh.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
             and (sh.line.dash_style == MSO_LINE_DASH_STYLE.DASH or _late_frame(sh, Pt(1.5)))]
     return min(tops) if tops else None
-
-
-def _commitment_shapes(slide, titles):
-    """Les etoiles et les titres de la bande des engagements, en rectangles.
-
-    Le titre d'une boite reprend celui de son engagement: on ne garde donc que ce
-    qui est au-dessus des boites.
-    """
-    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
-    top = _box_top(slide)
-    out = []
-    for sh in slide.shapes:
-        if top is not None and sh.top >= top:
-            continue
-        if (sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
-                and sh.auto_shape_type == MSO_SHAPE.STAR_5_POINT):
-            out.append((sh.left, sh.top, sh.left + sh.width, sh.top + sh.height, "*"))
-        elif sh.has_text_frame and sh.text_frame.text in titles:
-            out.append((sh.left, sh.top, sh.left + sh.width, sh.top + sh.height,
-                        sh.text_frame.text))
-    return out
-
-
-def test_a_commitment_never_spills_out_of_its_month(db, fake):
-    """Un engagement tient dans la largeur d'une case de mois, son titre passant a
-    la ligne. Etale a cote de son etoile, il courait sur trois ou quatre mois et on
-    ne savait plus a quelle colonne il repondait."""
-    pytest.importorskip("pptx")
-    from pptx.util import Inches
-
-    prs, data = _deck(db, fake)
-    titles = {o["title"] for blk in data["tribes"] for r in blk["squads"]
-              if r.get("detail") for o in r["detail"]["otds"]}
-    month = Inches((12.80 - 2.20) / 12)
-
-    seen = 0
-    for i, slide in enumerate(prs.slides):
-        for left, _t, right, _b, txt in _commitment_shapes(slide, titles):
-            if txt == "*":
-                continue
-            assert right - left <= month, f"slide {i}: « {txt[:30] } » deborde son mois"
-            seen += 1
-    assert seen >= 20, "la densite du jeu de demonstration doit fournir des cas"
-
-
-def test_no_link_ever_touches_a_commitment(db, fake):
-    """Les traits qui relient une boite a sa date partent d'un point pose **sous**
-    la bande des engagements, jamais dessus.
-
-    C'est ce qui remplace le routage: la geometrie interdit le croisement au lieu
-    de l'eviter au cas par cas. Les mises en page precedentes faisaient passer ces
-    traits au milieu des titres, puis derriere eux, puis dans les couloirs libres
-    entre eux, et chaque cas particulier appelait son correctif.
-    """
-    pytest.importorskip("pptx")
-    from pptx.enum.shapes import MSO_SHAPE_TYPE
-
-    prs, data = _deck(db, fake)
-    titles = {o["title"] for blk in data["tribes"] for r in blk["squads"]
-              if r.get("detail") for o in r["detail"]["otds"]}
-
-    links = 0
-    for i, slide in enumerate(prs.slides):
-        blocks = _commitment_shapes(slide, titles)
-        for sh in slide.shapes:
-            if sh.shape_type != MSO_SHAPE_TYPE.LINE:
-                continue
-            links += 1
-            l1, t1 = sh.left, sh.top
-            r1, b1 = sh.left + sh.width, sh.top + sh.height
-            for l2, t2, r2, b2, txt in blocks:
-                assert not (l1 < r2 and l2 < r1 and t1 < b2 and t2 < b1), \
-                    f"slide {i}: un trait traverse « {txt[:30]} »"
-    assert links >= 30, "sans trait, ce test ne verifie rien"
-
-
-def test_two_commitments_of_the_same_month_are_stacked(db, fake):
-    """Deux engagements du meme mois se suivent dans la meme colonne, l'un sous
-    l'autre: cote a cote, chacun aurait un centimetre de large.
-
-    Ce sont les etoiles qu'on mesure, et non les titres: le jeu de demonstration
-    reutilise les memes intitules d'une squad a l'autre, donc un titre ne designe
-    pas un engagement.
-    """
-    pytest.importorskip("pptx")
-    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
-    from pptx.util import Inches
-
-    prs, data = _deck(db, fake)
-    AX0 = Inches(2.20)
-    MW = (Inches(12.80) - AX0) / 12
-    rows = [r for blk in data["tribes"] for r in blk["squads"] if r.get("detail")]
-
-    pairs = 0
-    for i, (slide, r) in enumerate(zip(_squad_slides(prs), rows)):
-        top = _box_top(slide)
-        stars = [sh for sh in slide.shapes
-                 if sh.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
-                 and sh.auto_shape_type == MSO_SHAPE.STAR_5_POINT
-                 and (top is None or sh.top < top)]
-        months: dict[int, int] = {}
-        for o in r["detail"]["otds"]:
-            if o.get("month") is not None:
-                months[o["month"]] = months.get(o["month"], 0) + 1
-        for month, count in months.items():
-            if count < 2:
-                continue
-            pairs += 1
-            column = [sh for sh in stars
-                      if 0 <= (sh.left + sh.width / 2) - (AX0 + month * MW) <= MW]
-            assert len(column) == count, f"slide {i}: {len(column)} etoiles en {month}"
-            assert len({sh.left for sh in column}) == 1, "deux etoiles cote a cote"
-            assert len({sh.top for sh in column}) == count, "deux etoiles superposees"
-    assert pairs >= 1, "le jeu de demonstration doit porter deux engagements le meme mois"
 
 
 def test_every_milestone_carries_a_status_tick(db, fake):

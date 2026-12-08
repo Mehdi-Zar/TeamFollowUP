@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import select
 
 from app import import_org as mod
-from app.models import Initiative, Otd, Squad, Tribe, User
+from app.models import Initiative, Squad, Tribe, User
 
 
 def _wb_bytes(rows: dict) -> bytes:
@@ -36,6 +36,11 @@ def _wb_bytes(rows: dict) -> bytes:
 
 HEADERS = {
     "Tribu": ["Annee", "Tribu", "Description", "Leader", "Email"],
+    "Squads": ["Nom", "Leader", "Email", "Produits", "Hardware", "KPIs", "Budget"],
+    "Initiatives": ["Tag", "Titre", "Description"],
+}
+# The 4.x template: a Type column on Squads, initiatives keyed by title, an OTD sheet.
+LEGACY_HEADERS = {
     "Squads": ["Nom", "Type", "Leader", "Email", "Produits", "Hardware", "KPIs", "Budget"],
     "Initiatives": ["Titre", "Squad", "Owner", "Echeance", "Description"],
     "OTD": ["Titre", "Squad", "Date engagee", "Description"],
@@ -46,12 +51,10 @@ def _minimal_workbook(**over) -> bytes:
     rows = {
         "Tribu": [HEADERS["Tribu"], [2026, "Cloud Platform", "La tribu", "Ada L", "ada@example.com"]],
         "Squads": [HEADERS["Squads"],
-                   ["Landing Zone", "product", "Bob S", "bob@example.com",
+                   ["Landing Zone", "Bob S", "bob@example.com",
                     "LZ, Guardrails", "Rack A, Rack B", "oui", "non"],
-                   ["Run", "transverse", None, None, None, None, None, None]],
-        "Initiatives": [HEADERS["Initiatives"],
-                        ["Migrer le socle", "Landing Zone", "Ada L", datetime(2026, 6, 30), "desc"]],
-        "OTD": [HEADERS["OTD"], ["Livrer la LZ v2", "Landing Zone", datetime(2026, 9, 30), None]],
+                   ["Run", None, None, None, None, None, None]],
+        "Initiatives": [HEADERS["Initiatives"], ["Socle", "Migrer le socle", "desc"]],
     }
     rows.update(over)
     return _wb_bytes(rows)
@@ -92,9 +95,9 @@ def test_booleans_are_read_in_both_languages(cell, expected):
 def test_rows_with_an_empty_first_cell_are_dropped():
     """Excel hands back trailing empty rows for free; they must not become squads."""
     rows = {"Squads": [HEADERS["Squads"],
-                       ["Landing Zone", "product", None, None, None, None, None, None],
-                       [None, None, None, None, None, None, None, None],
-                       ["", None, None, None, None, None, None, None]]}
+                       ["Landing Zone", None, None, None, None, None, None],
+                       [None, None, None, None, None, None, None],
+                       ["", None, None, None, None, None, None]]}
     data = mod.read_upload("org.xlsx", _minimal_workbook(**rows))
     assert [s["name"] for s in data["squads"]] == ["Landing Zone"]
 
@@ -104,7 +107,6 @@ def test_a_short_row_does_not_raise():
     rows = {"Squads": [HEADERS["Squads"], ["Landing Zone"]]}
     data = mod.read_upload("org.xlsx", _minimal_workbook(**rows))
     assert data["squads"][0]["name"] == "Landing Zone"
-    assert data["squads"][0]["type"] == "product"     # the default fills in
     assert data["squads"][0]["kpis_enabled"] is True
 
 
@@ -129,7 +131,10 @@ def test_an_unsupported_extension_is_refused_by_name():
 def test_the_template_the_app_hands_out_can_be_read_back():
     """The two ends of the same round trip, a hundred lines apart in the module."""
     data = mod.read_upload("template.xlsx", mod.template_bytes())
-    assert set(data) >= {"year", "tribe", "squads", "initiatives", "otds"}
+    assert set(data) >= {"year", "tribe", "squads", "initiatives", "platforms"}
+    assert data["initiatives"] and data["initiatives"][0]["tag"] == "FinOps"
+    assert data["squads"][0]["name"] == "Portal"
+    assert data["squads"][0]["leader"]["email"] == "leo@exemple.com"
 
 
 # ---- importing -----------------------------------------------------------------
@@ -142,6 +147,8 @@ def test_import_creates_the_whole_organisation(db):
     assert summary["year"] == 2026
     assert summary["squads"] == 2
     assert summary["created"]["squads"] == 2
+    assert summary["created"]["initiatives"] == 1
+    assert "otds" not in summary and "otds" not in summary["created"]
 
     tribe = db.scalar(select(Tribe).where(Tribe.name == "Cloud Platform"))
     assert tribe is not None
@@ -150,10 +157,11 @@ def test_import_creates_the_whole_organisation(db):
     lz = next(s for s in squads if s.name == "Landing Zone")
     assert lz.products == ["LZ", "Guardrails"]
     assert lz.kpis_enabled is True and lz.budget_enabled is False
-    assert lz.squad_type == "product"
 
-    assert db.scalar(select(Initiative).where(Initiative.title == "Migrer le socle")) is not None
-    assert db.scalar(select(Otd).where(Otd.title == "Livrer la LZ v2")) is not None
+    init = db.scalar(select(Initiative).where(Initiative.tag == "Socle"))
+    assert init is not None
+    assert (init.tribe_id, init.year, init.title, init.description) == \
+        (tribe.id, 2026, "Migrer le socle", "desc")
 
 
 def test_leaders_are_created_with_the_right_roles(db):
@@ -173,19 +181,19 @@ def test_reimporting_the_same_file_changes_nothing(db):
     second = mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook()))
 
     assert first["created"]["squads"] == 2
-    assert second["created"] == {"users": 0, "squads": 0, "initiatives": 0, "otds": 0,
-                                 "platforms": 0}
+    assert second["created"] == {"users": 0, "squads": 0, "initiatives": 0, "platforms": 0}
     tribe = db.scalar(select(Tribe).where(Tribe.name == "Cloud Platform"))
     assert len(db.scalars(select(Squad).where(Squad.tribe_id == tribe.id)).all()) == 2
     assert len(db.scalars(select(User)).all()) == 2
+    assert len(db.scalars(select(Initiative)).all()) == 1
 
 
 def test_reimporting_an_edited_file_updates_in_place(db):
     mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook()))
     edited = {"Squads": [HEADERS["Squads"],
-                         ["Landing Zone", "product", "Bob S", "bob@example.com",
+                         ["Landing Zone", "Bob S", "bob@example.com",
                           "LZ v2", "Rack C", "non", "oui"],
-                         ["Run", "transverse", None, None, None, None, None, None]]}
+                         ["Run", None, None, None, None, None, None]]}
     mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**edited)))
 
     lz = db.scalar(select(Squad).where(Squad.name == "Landing Zone"))
@@ -196,73 +204,73 @@ def test_reimporting_an_edited_file_updates_in_place(db):
     assert len(db.scalars(select(Squad).where(Squad.name == "Landing Zone")).all()) == 1
 
 
-def test_an_otd_owner_is_the_referenced_squads_leader(db):
+def test_an_initiative_is_matched_by_its_tag_whatever_the_case(db):
+    """A re-import retitles the initiative of that tag instead of adding a second one."""
     mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook()))
-    otd = db.scalar(select(Otd).where(Otd.title == "Livrer la LZ v2"))
-    bob = db.scalar(select(User).where(User.email == "bob@example.com"))
-    assert otd.owner_user_id == bob.id
+    rows = {"Initiatives": [HEADERS["Initiatives"], ["SOCLE", "Le socle, deuxieme version", None]]}
+    summary = mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
+
+    assert summary["created"]["initiatives"] == 0
+    inits = db.scalars(select(Initiative)).all()
+    assert len(inits) == 1
+    assert inits[0].tag == "Socle" and inits[0].title == "Le socle, deuxieme version"
 
 
-def test_an_otd_finds_a_squad_the_file_does_not_restate(db):
-    """The Squads sheet creates squads; it is not a condition for naming one.
+def test_an_initiative_without_a_title_takes_its_tag(db):
+    rows = {"Initiatives": [HEADERS["Initiatives"], ["FinOps", None, None]]}
+    mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
+    assert db.scalar(select(Initiative).where(Initiative.tag == "FinOps")).title == "FinOps"
 
-    A file that only carries an OTD for a squad already in the app used to import
-    an OTD owned by nobody, invisible in that squad's panel (which shows an OTD
-    committed on its leader or covering one of its milestones). The import
-    reported success and the screen stayed empty.
+
+def test_a_file_made_from_the_older_template_is_still_read(db):
+    """4.x files: a Type column on Squads, initiatives keyed by title, an OTD sheet.
+
+    The columns after Type keep their meaning, the title becomes the tag, and the
+    OTD sheet is not imported (an OTD sits on a jalon, docs/41) but said so.
     """
-    mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook()))
-    bob = db.scalar(select(User).where(User.email == "bob@example.com"))
+    rows = {
+        "Squads": [LEGACY_HEADERS["Squads"],
+                   ["Landing Zone", "product", "Bob S", "bob@example.com",
+                    "LZ, Guardrails", "Rack A", "oui", "non"]],
+        "Initiatives": [LEGACY_HEADERS["Initiatives"],
+                        ["Migrer le socle", "Landing Zone", "Ada L", datetime(2026, 6, 30), "desc"]],
+        "OTD": [LEGACY_HEADERS["OTD"], ["Livrer la LZ v2", "Landing Zone", datetime(2026, 9, 30), None]],
+    }
+    data = mod.read_upload("org.xlsx", _minimal_workbook(**rows))
+    assert data["squads"][0]["leader"]["email"] == "bob@example.com"
+    assert data["squads"][0]["products"] == ["LZ", "Guardrails"]
+    summary = mod.import_org(db, data)
 
-    # Second file: same tribe, Squads sheet left empty, one more OTD on that squad.
-    rows = {"Squads": [HEADERS["Squads"]],
-            "Initiatives": [HEADERS["Initiatives"], ["Suite du socle", "Landing Zone", None, None, None]],
-            "OTD": [HEADERS["OTD"], ["Livrer la LZ v3", "Landing Zone", datetime(2026, 11, 30), None]]}
-    mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
-
-    otd = db.scalar(select(Otd).where(Otd.title == "Livrer la LZ v3"))
-    assert otd.owner_user_id == bob.id
     lz = db.scalar(select(Squad).where(Squad.name == "Landing Zone"))
-    init = db.scalar(select(Initiative).where(Initiative.title == "Suite du socle"))
-    assert init.squad_id == lz.id
-    # The squad itself is untouched by a file that does not describe it.
-    assert lz.products == ["LZ", "Guardrails"] and lz.kpis_enabled is True
-
-
-def test_an_initiative_pointing_at_an_unknown_squad_stays_tribe_level(db):
-    rows = {"Initiatives": [HEADERS["Initiatives"],
-                            ["Sans squad", "Squad Fantome", None, None, None]]}
-    mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
-    init = db.scalar(select(Initiative).where(Initiative.title == "Sans squad"))
-    assert init is not None and init.squad_id is None
+    assert lz.products == ["LZ", "Guardrails"] and lz.hardware == ["Rack A"]
+    assert lz.leader_user_id == db.scalar(select(User).where(User.email == "bob@example.com")).id
+    init = db.scalar(select(Initiative).where(Initiative.tag == "Migrer le socle"))
+    assert init is not None and init.title == "Migrer le socle" and init.description == "desc"
+    assert any("OTD" in w for w in summary["warnings"])
 
 
 def test_an_unknown_squad_name_is_reported_not_swallowed(db):
     """The counts alone told the administrator nothing had gone wrong.
 
-    An OTD naming a squad that does not exist is imported without an owner, and
-    an OTD without an owner appears in no screen at all. The import still says
-    "1 OTD" and looks like a success. One mistyped cell was enough to lose a
-    commitment silently, which is exactly how a real file was lost.
+    A platform naming a squad that does not exist is created without it; the
+    import still looks like a success unless it says which name it did not find.
     """
-    rows = {"OTD": [HEADERS["OTD"], ["Livrer la LZ v2", "Camille Durant", datetime(2026, 9, 30), None]]}
+    rows = {"Plateformes": [["Nom", "Squads", "Description"],
+                            ["Socle", "Landing Zone, Camille Durant", None]]}
     summary = mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
-
-    assert summary["otds"] == 1
     assert any("Camille Durant" in w for w in summary["warnings"])
-    otd = db.scalar(select(Otd).where(Otd.title == "Livrer la LZ v2"))
-    assert otd is not None and otd.owner_user_id is None
 
 
-def test_a_title_repeated_in_the_file_is_reported(db):
-    """Same tribe, same year, same title is one row: the second updates the first."""
-    rows = {"OTD": [HEADERS["OTD"],
-                    ["Livrer la LZ v2", "Landing Zone", datetime(2026, 9, 30), None],
-                    ["Livrer la LZ v2", "Landing Zone", datetime(2026, 9, 30), None]]}
+def test_a_tag_repeated_in_the_file_is_reported(db):
+    """Same tribe, same year, same tag is one initiative: the second updates the first."""
+    rows = {"Initiatives": [HEADERS["Initiatives"],
+                            ["Socle", "Migrer le socle", None],
+                            ["socle", "Migrer le socle encore", None]]}
     summary = mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
 
-    assert any("Livrer la LZ v2" in w and "plusieurs fois" in w for w in summary["warnings"])
-    assert len(db.scalars(select(Otd).where(Otd.title == "Livrer la LZ v2")).all()) == 1
+    assert any("socle" in w.lower() and "plusieurs fois" in w for w in summary["warnings"])
+    inits = db.scalars(select(Initiative)).all()
+    assert len(inits) == 1 and inits[0].title == "Migrer le socle encore"
 
 
 def test_a_clean_file_reports_no_warning(db):
@@ -277,7 +285,7 @@ def test_an_administrator_named_as_a_squad_leader_stays_an_administrator(db, see
     with their own file, on the row describing their own squad.
     """
     rows = {"Squads": [HEADERS["Squads"],
-                       ["Landing Zone", "product", "Admin", "admin@test", None, None, "oui", "non"]]}
+                       ["Landing Zone", "Admin", "admin@test", None, None, "oui", "non"]]}
     mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
 
     admin = db.scalar(select(User).where(User.email == "admin@test"))
@@ -290,7 +298,7 @@ def test_an_administrator_named_as_a_squad_leader_stays_an_administrator(db, see
 def test_a_squad_leader_named_in_the_file_is_still_promoted(db, seeded):
     """The guard above is about admins only, not about every existing account."""
     rows = {"Squads": [HEADERS["Squads"],
-                       ["Landing Zone", "product", "Member", "member@test", None, None, "oui", "non"]]}
+                       ["Landing Zone", "Member", "member@test", None, None, "oui", "non"]]}
     mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
     assert db.scalar(select(User).where(User.email == "member@test")).role == "squad_leader"
 
@@ -317,10 +325,11 @@ def test_a_file_without_a_tribe_name_says_so_instead_of_crashing(db):
         mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
 
 
-def test_an_otd_title_over_the_limit_rejects_the_file_before_writing(db):
-    """The screens refuse a title over OTD_TITLE_MAX; the file must not let one in."""
-    too_long = "Livrer la Landing Zone v2 partout"
-    rows = {"OTD": [HEADERS["OTD"], [too_long, "Landing Zone", datetime(2026, 9, 30), None]]}
+def test_a_tag_over_the_limit_rejects_the_file_before_writing(db):
+    """The screens refuse a tag over INITIATIVE_TAG_MAX; the file must not let one in."""
+    too_long = "x" * 41
+    rows = {"Initiatives": [HEADERS["Initiatives"], [too_long, "Titre", None]]}
     with pytest.raises(ValueError, match="trop long"):
         mod.import_org(db, mod.read_upload("org.xlsx", _minimal_workbook(**rows)))
-    assert db.scalar(select(Otd).where(Otd.title == too_long)) is None
+    assert db.scalar(select(Tribe).where(Tribe.name == "Cloud Platform")) is None
+    assert db.scalar(select(Initiative).where(Initiative.tag == too_long)) is None

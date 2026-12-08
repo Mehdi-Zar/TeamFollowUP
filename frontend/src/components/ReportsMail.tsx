@@ -61,11 +61,12 @@ const ROLE_KEYS = ["copy_leader", "copy_co_leaders", "copy_contributors"] as con
 // The blocks of a mail's body (reportconfig.BODY_SECTIONS), in their order in the
 // mail. One list for every mail of a diffusion: the server leaves the table of
 // squads out of a squad's recap.
-const BODY_BLOCKS = ["changes", "kpis", "squads", "key_messages", "late_otds", "kpi_watch", "milestones"];
+// No "late_otds": the OTD is confidential and reaches no mail (docs/41).
+const BODY_BLOCKS = ["changes", "kpis", "squads", "key_messages", "kpi_watch", "milestones"];
 // A diffusion saved before the choice existed (reportconfig.DEFAULT_BODY).
 const DEFAULT_BODY: Record<string, string[]> = {
   tribe: ["changes", "kpis", "squads"], all: ["changes", "kpis", "squads"],
-  squad: ["changes", "kpis", "key_messages", "late_otds", "kpi_watch", "milestones"],
+  squad: ["changes", "kpis", "key_messages", "kpi_watch", "milestones"],
 };
 /** What is sent to the server: the screen-only fields go. */
 function strip(c: Diffusion): any {

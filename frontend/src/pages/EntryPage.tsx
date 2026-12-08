@@ -2,15 +2,15 @@
  * EntryPage - the reporting screen where a squad's data is entered/updated.
  *
  * Lets a user pick a squad + year and edit its quarterly roadmap (milestones),
- * KPIs, quarter comments, key messages and mood, then "submit" a snapshot of the
+ * KPIs, key messages and mood, then "submit" a snapshot of the
  * current state. Which squads appear depends on the role: admins / tribe leaders
  * (and preview mode) see all squads; a squad leader only sees the squads they
  * lead. Write access is decided per squad by `canEditSquad`.
  *
- * Les initiatives et les objectifs annuels ne sont pas ici: seuls un tribe leader
- * ou un admin les ecrivent, et un tribe leader n'a pas acces a cet ecran. Les
- * engagements OTD, si: l'engagement d'une squad est ce que son leader declare, au
- * meme titre que ses jalons, et il se prend au moment ou l'on remplit son cycle.
+ * Chaque jalon appartient a une initiative de la tribe pour son annee: on la
+ * choisit dans la fenetre du jalon, ou on la cree a la volee (tag et intitule)
+ * quand le sujet n'existe pas encore. Les OTD sont confidentiels et ne vivent que
+ * dans leur propre menu: rien ici n'en parle (docs/41).
  *
  * L'ecran est un parcours: une etape a la fois, une barre qui dit ou l'on en est
  * et ce qui reste, et un bandeau qui rappelle quelle squad et quelle semaine on
@@ -23,14 +23,12 @@ import { api, errorText, reportSaveError } from "../api";
 import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { useConfig, useModule } from "../config";
-import { Dependency, Kpi, Member, RoadmapItem, Squad, SquadDetail, Tribe, Trend, Role } from "../types";
+import { Dependency, Initiative, Kpi, Member, RoadmapItem, Squad, SquadDetail, Tribe, Trend, Role } from "../types";
 import { Dot, Spinner, ErrorBanner, EmptyState, Modal, SectionCard as Card, StageBadge, Toggle } from "../components/ui";
-import { QuarterProgressEditor } from "../components/EntryExtras";
 import TeamMood, { moodAge, WEEKLY_STALE_DAYS } from "../components/TeamMood";
 import KeyMessagesPanel from "../components/KeyMessagesPanel";
 import PickOrType from "../components/PickOrType";
 import { usePeople } from "../components/usePeople";
-import { OtdPanel } from "../components/OtdPanel";
 import { canEditSquad, contributesTo, leadsSquad } from "../perms";
 import { useSetPageChrome } from "../components/pageChrome";
 import { roadmapRag } from "../labels";
@@ -52,7 +50,6 @@ export default function EntryPage() {
   const moduleOn = useModule();
   const roadmapOn = moduleOn("squad_content", "roadmap");
   const kpisOn = moduleOn("squad_content", "kpis");
-  const progressOn = moduleOn("squad_content", "quarter_progress");
   const role = (effectiveRole ?? "member") as Role;
   const [squads, setSquads] = useState<Squad[]>([]);
   const [tribes, setTribes] = useState<Tribe[]>([]);
@@ -151,9 +148,10 @@ export default function EntryPage() {
   // Per-squad write permission (drives read-only banner + disabled submit).
   const contributes = squad ? contributesTo(user?.id, squad) : false;
   const writeAllowed = squad ? canEditSquad(role, user?.id, squad) || contributes : false;
-  // L'engagement d'une squad appartient a qui la dirige, co-leaders compris, et
-  // pas au tribe leader qui passe par cet ecran en apercu. Meme regle que le
-  // serveur (routers/otds.py, `_leads`), pour qu'aucun bouton ne finisse en 403.
+  // Les jalons et les messages cles appartiennent a qui dirige la squad,
+  // co-leaders compris, et pas au tribe leader qui passe par cet ecran en apercu.
+  // Meme regle que le serveur (assert_leads_squad), pour qu'aucun bouton ne
+  // finisse en 403.
   // A contributor does the reporting as well (deps.reports_for_squad).
   const ownsSquad = squad ? leadsSquad(role, user?.id, squad) || contributes : false;
 
@@ -191,11 +189,9 @@ export default function EntryPage() {
   // Les etapes, construites a partir des services actifs: une etape vide apprend
   // a traverser les etapes. `done` n'est pas une condition de passage, c'est un
   // etat: rien n'empeche de sauter une etape, on veut seulement qu'elle le dise.
-  // Pas d'etape pour les initiatives et les objectifs annuels: seuls un tribe
-  // leader ou un admin peuvent les ecrire, et un tribe leader n'a pas acces a cet
-  // ecran, si bien que l'etape ouvrait le parcours sur des cartes en lecture
-  // seule. Elles ont leur ecran: « Mes squads » pour les editer, la page de la
-  // squad pour les lire.
+  // Pas d'etape pour les initiatives: on les choisit (ou on en cree une) dans la
+  // fenetre de chaque jalon, et le tribe leader les range dans l'onglet
+  // Initiatives du tableau de bord. L'OTD n'est pas ici: il a son menu (docs/41).
   // A step's state says what the squad has to do now: fill it (never submitted),
   // or submit what changed since the last submission. A mood from March no
   // longer ticks this week's step.
@@ -212,31 +208,21 @@ export default function EntryPage() {
   // corrects what the server lets them, but does not submit for the squad.
   const maySubmit = writeAllowed && ownsSquad;
   const steps: Step[] = squad ? [
-    // Les OTD d'abord: on pose ce a quoi la squad s'engage, puis les jalons, qui
-    // s'y rattachent dans leur propre fenetre (deux listes, OTD de la tribe et OTD
-    // de la squad). L'OTD de la squad s'ecrit ici; celui du management se lit.
-    {
-      key: "otd",
-      state: stateOf((squad.otd_count ?? 0) > 0, "otds", true),
-      node: <OtdPanel squad={squad} canManage={false} canOwn={ownsSquad} onChange={reload} />,
-    },
     ...(roadmapOn ? [{
       key: "jalons",
       state: stateOf(squad.roadmap_items.length > 0, "roadmap"),
       // Milestones and key messages belong to the squad's own leadership: the
       // server refuses the tribe leader (assert_leads_squad), so does the screen.
+      // The "not concerned" box of a quarter without jalons lives here too: it is
+      // all that remains of the former progress step (docs/41).
       node: <RoadmapEditor squad={squad} year={year} onChange={reload} readonly={!ownsSquad}
+                           naOn naReadonly={!writeAllowed}
                            t={t} roadmap={roadmap} squads={squads} tribes={tribes} />,
     }] : []),
     ...(kpisOn && squad.kpis_enabled ? [{
       key: "kpis",
       state: stateOf(squad.kpis.length > 0, "kpis"),
       node: <KpisEditor squad={squad} onChange={reload} readonly={!writeAllowed} t={t} trend={trend} />,
-    }] : []),
-    ...(progressOn ? [{
-      key: "progress",
-      state: stateOf([1, 2, 3, 4].some((q) => !!squad.quarter_progress?.[String(q)]?.comment), "progress"),
-      node: <QuarterProgressEditor squad={squad} year={year} readonly={!writeAllowed} onChange={reload} t={t} />,
     }] : []),
     {
       key: "km",
@@ -270,7 +256,7 @@ export default function EntryPage() {
       state: (pending?.any || staleConfirm ? "tosubmit" : submitted ? "uptodate" : "todo") as StepState,
       node: (
         <div className="step-center stack" style={{ gap: 14, alignItems: "center" }}>
-          <SubmitChecklist squad={squad} t={t} flags={{ roadmapOn, progressOn, kpisOn }} />
+          <SubmitChecklist squad={squad} t={t} flags={{ roadmapOn, kpisOn }} />
           <button className="btn" disabled={!maySubmit} onClick={() => setRecap(true)}>
             {t("action.submit")}
           </button>
@@ -343,7 +329,7 @@ export default function EntryPage() {
       )}
 
       {recap && squad && <SubmitRecap squad={squad} year={year} pending={pending} formatDate={formatDate}
-                                      flags={{ roadmapOn, progressOn, kpisOn }}
+                                      flags={{ roadmapOn, kpisOn }}
                                       error={recapError}
                                       onConfirm={confirmSubmit} onCancel={() => { setRecap(false); setRecapError(null); }} t={t} />}
     </div>
@@ -353,7 +339,7 @@ export default function EntryPage() {
 
 /** The state of a step, against the squad's last submission of the year. */
 type StepState = "todo" | "done" | "optional" | "changed" | "unchanged" | "tosubmit" | "uptodate" | "refresh";
-type PendingSection = "roadmap" | "otds" | "key_messages" | "mood" | "kpis" | "progress";
+type PendingSection = "roadmap" | "key_messages" | "mood" | "kpis" | "progress";
 /** GET /api/squads/{id}/snapshots/pending */
 type Pending = {
   last: { cycle_label: string; submitted_at: string } | null;
@@ -417,25 +403,20 @@ function StepRail({ steps, at, onGo, t }: {
  * Ce qui est rempli et ce qui ne l'est pas, avant d'envoyer.
  *
  * Aucune de ces lignes ne bloque l'envoi: une squad peut legitimement n'avoir ni
- * KPI ni engagement propre. Seul ce que le reporting fait remplir y figure:
+ * KPI ni message cle. Seul ce que le reporting fait remplir y figure:
  * l'equipe se regle dans Mes squads, elle n'a rien a faire ici. Elles sont montrees sur la derniere etape, la ou l'on
  * peut encore y faire quelque chose, et non plus seulement dans la fenetre de
  * confirmation.
  */
 function SubmitChecklist({ squad, t, flags }: {
   squad: any; t: (k: string) => string;
-  flags: { roadmapOn: boolean; progressOn: boolean; kpisOn: boolean };
+  flags: { roadmapOn: boolean; kpisOn: boolean };
 }) {
   // Only what this screen lets one fill, for the services that are on: the
-  // progress percentage is computed (its comment is what one writes), and a KPI
-  // line only exists when the squad tracks KPIs.
+  // progress percentage is computed, and a KPI line only exists when the squad
+  // tracks KPIs.
   const items: Array<[boolean, string]> = [
     ...(flags.roadmapOn ? [[squad.roadmap_items.length > 0, t("entry.check.jalons")] as [boolean, string]] : []),
-    ...(flags.progressOn ? [[[1, 2, 3, 4].some((q: number) => !!squad.quarter_progress[String(q)]?.comment),
-                             t("entry.check.progress")] as [boolean, string]] : []),
-    // Une squad peut legitimement n'avoir pris aucun engagement propre: la ligne
-    // le dit, elle ne l'exige pas. Comme toutes les autres.
-    [(squad.otd_count ?? 0) > 0, t("entry.check.otd")],
     ...(flags.kpisOn && squad.kpis_enabled ? [[squad.kpis.length > 0, t("entry.check.kpis")] as [boolean, string]] : []),
     [(squad.key_messages?.length ?? 0) > 0, t("entry.check.km")],
     [!!squad.mood, t("entry.check.mood")],
@@ -483,7 +464,7 @@ function SubmitRecap({ squad, year, pending, formatDate, flags, error, onConfirm
 
 /** Blank milestone pre-set to the given quarter, seeding the "new jalon" form. */
 function emptyJalon(year: number, quarter: number): Partial<RoadmapItem> {
-  return { year, quarter, title: "", theme: "", release_stage: "EA", description: "", success_criteria: "", user_benefit: "", dependencies: "", dependency_kind: null, dependency_squad_id: null, dependency_tribe_id: null, risks: "", owner: "", status: "on_track" };
+  return { year, quarter, month: null, title: "", release_stage: "EA", description: "", success_criteria: "", user_benefit: "", dependencies: "", dependency_kind: null, dependency_squad_id: null, dependency_tribe_id: null, risks: "", owner: "", status: "on_track" };
 }
 
 /**
@@ -498,23 +479,34 @@ function emptyJalon(year: number, quarter: number): Partial<RoadmapItem> {
 const STATUS_RANK: Record<string, number> = { blocked: 0, at_risk: 1, on_track: 2, done: 3 };
 
 /** The filters of the milestones step, besides the search. */
-type JalonFilters = { status: string; theme: string; stage: string; owner: string; otd: string };
-const NO_FILTER: JalonFilters = { status: "", theme: "", stage: "", owner: "", otd: "" };
+type JalonFilters = { status: string; initiative: string; stage: string; owner: string };
+const NO_FILTER: JalonFilters = { status: "", initiative: "", stage: "", owner: "" };
 
-function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tribes }: any) {
+/** A month of the year in words, in the interface language ("Mai", "May"). */
+function monthLabel(m: number, lang: string): string {
+  const s = new Date(2000, m - 1, 1).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** The three months of a quarter (Q2: 4, 5, 6). */
+const monthsOf = (q: number) => [3 * q - 2, 3 * q - 1, 3 * q];
+
+function RoadmapEditor({ squad, year, onChange, readonly, naOn, naReadonly, t, roadmap, squads, tribes }: any) {
   const [editing, setEditing] = useState<Partial<RoadmapItem> | null>(null);
   // Sort and search are reading preferences, kept per browser like the other lists.
   const view = useListView("entry.jalons", "order", true);
   const [flt, setFlt] = useState<JalonFilters>(NO_FILTER);
   const all: RoadmapItem[] = squad.roadmap_items;
-  const themes = Array.from(new Set(all.map((r) => r.theme).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b));
+  // The initiatives the squad's milestones belong to, for the filter (by tag).
+  const inits = Array.from(new Map(all.map((r) => [r.initiative_id, r.initiative_tag || `#${r.initiative_id}`])).entries())
+    .sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: "base" }));
   const owners = Array.from(new Set(all.map((r) => r.owner).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b));
   const byText = (a?: string | null, b?: string | null) => (a || "~").localeCompare(b || "~", undefined, { sensitivity: "base" });
   const sorts: SortSpec<RoadmapItem>[] = [
     { key: "order", label: t("jalon.sort_order"), cmp: (a, b) => a.display_order - b.display_order || a.id - b.id },
     { key: "status", label: t("jalon.sort_status"), cmp: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || byText(a.title, b.title) },
     { key: "title", label: t("jalon.sort_title"), cmp: (a, b) => byText(a.title, b.title) },
-    { key: "theme", label: t("jalon.sort_theme"), cmp: (a, b) => byText(a.theme, b.theme) || byText(a.title, b.title) },
+    { key: "initiative", label: t("jalon.sort_initiative"), cmp: (a, b) => byText(a.initiative_tag, b.initiative_tag) || byText(a.title, b.title) },
     { key: "owner", label: t("jalon.sort_owner"), cmp: (a, b) => byText(a.owner, b.owner) || byText(a.title, b.title) },
     { key: "stage", label: t("jalon.sort_stage"), cmp: (a, b) => byText(a.release_stage, b.release_stage) || byText(a.title, b.title) },
   ];
@@ -523,13 +515,12 @@ function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tr
   function shown(items: RoadmapItem[]): RoadmapItem[] {
     const needle = view.query.trim().toLowerCase();
     let out = items.filter((r) =>
-      (!needle || [r.title, r.theme, r.owner, r.description, r.otd_label, r.squad_otd_label, r.dependency_label]
+      (!needle || [r.title, r.initiative_tag, r.initiative_title, r.owner, r.description, r.dependency_label]
         .some((x) => (x || "").toLowerCase().includes(needle)))
       && (!flt.status || r.status === flt.status)
-      && (!flt.theme || r.theme === flt.theme)
+      && (!flt.initiative || String(r.initiative_id) === flt.initiative)
       && (!flt.stage || r.release_stage === flt.stage)
-      && (!flt.owner || (flt.owner === "-" ? !r.owner : r.owner === flt.owner))
-      && (!flt.otd || (flt.otd === "linked" ? !!(r.otd_id || r.squad_otd_id) : !(r.otd_id || r.squad_otd_id))));
+      && (!flt.owner || (flt.owner === "-" ? !r.owner : r.owner === flt.owner)));
     const spec = sorts.find((s) => s.key === view.sort) ?? sorts[0];
     out = [...out].sort(spec.cmp);
     if (view.desc) out.reverse();
@@ -554,7 +545,7 @@ function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tr
     setErr(null);
     try {
       if (data.id) {
-        const { id, squad_id, ...patch } = data as any;
+        const { id, squad_id, initiative_tag, initiative_title, ...patch } = data as any;
         await api.put(`/api/roadmap-items/${data.id}`, patch);
       } else {
         await api.post("/api/roadmap-items", { ...data, squad_id: squad.id });
@@ -583,10 +574,9 @@ function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tr
                      className={view.query ? "tb-on" : ""} onChange={(e) => view.setQuery(e.target.value)} />
             </div>
             {sel("status", t("jalon.status"), ["blocked", "at_risk", "on_track", "done"].map((s) => [s, roadmap(s)]))}
-            {themes.length > 1 && sel("theme", t("jalon.theme"), themes.map((x) => [x, x]))}
+            {inits.length > 1 && sel("initiative", t("jalon.initiative"), inits.map(([id, tag]) => [String(id), tag]))}
             {sel("stage", t("jalon.stage"), [["EA", "EA"], ["GA", "GA"], ["NP", t("jalon.stage_np")], ["OT", t("jalon.stage_ot")]])}
             {owners.length > 0 && sel("owner", t("jalon.owner"), [...owners.map((x) => [x, x] as [string, string]), ["-", t("jalon.filter_no_owner")]])}
-            {sel("otd", "OTD", [["linked", t("jalon.filter_otd_linked")], ["none", t("jalon.filter_otd_none")]])}
           </div>
           <div className="toolbar-foot">
             <span className="small muted">
@@ -619,6 +609,8 @@ function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tr
             quarter={q}
             onChange={onChange}
             readonly={readonly}
+            naOn={naOn}
+            naReadonly={naReadonly}
             t={t}
             roadmap={roadmap}
             onAdd={() => setEditing(emptyJalon(year, q))}
@@ -634,7 +626,8 @@ function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tr
       {editing && (
         <JalonModal jalon={editing} members={squad.members} onSave={save} error={err}
                     onDelete={editing.id ? async () => { await remove(editing as RoadmapItem); setEditing(null); } : undefined}
-                    onCancel={() => { setEditing(null); setErr(null); }} t={t} roadmap={roadmap} squads={squads} tribes={tribes} currentSquadId={squad.id} />
+                    onCancel={() => { setEditing(null); setErr(null); }} t={t} roadmap={roadmap} squads={squads} tribes={tribes}
+                    currentSquadId={squad.id} tribeId={squad.tribe_id} />
       )}
     </Card>
   );
@@ -643,10 +636,12 @@ function RoadmapEditor({ squad, year, onChange, readonly, t, roadmap, squads, tr
 /**
  * One quarter, one row the full width: its header (progress derived from the
  * milestones, the N/A box when it has none, the add button), then a line per
- * milestone in aligned columns: status, theme, title, stage, owner, status menu.
+ * milestone in aligned columns: status, initiative tag, title (and month), stage,
+ * owner, status menu.
  * Rows are clickable to edit unless read-only. Progress is derived, never entered.
  */
-function QuarterEditor({ squad, year, quarter, readonly, t, roadmap, onAdd, onEdit, onStatus, onChange, shown, filtering }: any) {
+function QuarterEditor({ squad, year, quarter, readonly, naOn, naReadonly, t, roadmap, onAdd, onEdit, onStatus, onChange, shown, filtering }: any) {
+  const { lang } = useI18n();
   // Progress counts every milestone of the quarter; the list shows what the
   // toolbar lets through, in its order.
   const items = squad.roadmap_items.filter((r: RoadmapItem) => r.quarter === quarter);
@@ -684,8 +679,8 @@ function QuarterEditor({ squad, year, quarter, readonly, t, roadmap, onAdd, onEd
           <span className="small muted" title={t("entry.q_na_hint")}>{na ? t("entry.q_na_short") : t("entry.q_nothing")}</span>
         )}
         <span style={{ flex: 1 }} />
-        {total === 0 && (
-          <Toggle checked={na} disabled={readonly} onChange={setNa} title={t("entry.q_na_hint")}>
+        {total === 0 && naOn && (
+          <Toggle checked={na} disabled={naReadonly} onChange={setNa} title={t("entry.q_na_hint")}>
             <span className="small">{t("entry.q_na_box")}</span>
           </Toggle>
         )}
@@ -702,11 +697,13 @@ function QuarterEditor({ squad, year, quarter, readonly, t, roadmap, onAdd, onEd
           {visible.map((r: RoadmapItem) => (
             <div key={r.id} className="q-item">
               <Dot status={roadmapRag(r.status)} />
-              <span className="q-theme">{r.theme ? <span className="badge badge-grey">{r.theme}</span> : null}</span>
+              {/* The initiative's tag, in words: the title of the initiative on hover. */}
+              <span className="q-theme small strong" title={r.initiative_title ?? undefined}>{r.initiative_tag ?? ""}</span>
               {/* The title opens the milestone: a button, so the keyboard reaches it. */}
               <button type="button" className="btn-ghost q-title" disabled={readonly}
                       onClick={() => onEdit(r)} title={t("jalon.details")}>
                 {r.title}
+                {r.month ? <span className="small muted">{` (${monthLabel(r.month, lang)})`}</span> : null}
               </button>
               <span><StageBadge stage={r.release_stage} other={r.release_stage_other} /></span>
               <span className="small muted q-owner">{r.owner ?? ""}</span>
@@ -726,99 +723,143 @@ function QuarterEditor({ squad, year, quarter, readonly, t, roadmap, onAdd, onEd
 }
 
 /**
- * Milestone create/edit form (modal). Beyond the plain fields it offers theme
- * reuse (datalist of existing themes), owner suggestions from squad members,
- * optional link to an objective, and a dependency that can be free text, another
- * squad, or a tribe (`depKind`). Title + theme are required to save.
+ * The initiative of a milestone: one of the tribe's initiatives of the
+ * milestone's year, shown "TAG : title", or a new one created on the spot. The
+ * last entry of the list opens a small form (tag, title, description) right
+ * under it; once created, the initiative is selected. The server refuses a tag
+ * already taken in the tribe and the year (409), said in the form.
+ *
+ * A milestone moved to another year needs an initiative of that year: the one
+ * with the same tag (the carried copy) is taken when it exists, else the field
+ * asks for a choice.
  */
-/** An OTD as the milestone window lists it (GET /api/otds). */
-type OtdChoice = { id: number; tribe_id: number; year: number; title: string; scope?: "management" | "squad";
-  squad_id?: number | null; owner_user_id?: number | null; committed_date?: string | null; cancelled_at?: string | null };
-
-/**
- * The two commitments a milestone can deliver, picked from two lists: the
- * management OTD (fixed by the tribe leader) and the squad's own OTD. It is the
- * same link as the one the OTD window sets, seen from the milestone. The rights
- * mirror the server (roadmap.may_link_otd): the squad's own OTDs for whoever
- * reports for it; a management OTD for its tribe leader and the admin, and for
- * the squad leader when it was fixed on their squad or assigned to them.
- */
-function JalonOtdLinks({ f, set, squadId, tribeId, t }: {
-  f: Partial<RoadmapItem>; set: (k: string, v: any) => void; squadId: number; tribeId?: number; t: any;
+function InitiativePicker({ tribeId, year, value, onChange, t }: {
+  tribeId: number; year: number; value: number | null | undefined; onChange: (id: number | null) => void; t: any;
 }) {
-  const { user } = useAuth();
-  const { formatDate } = useI18n();
-  const [otds, setOtds] = useState<OtdChoice[] | null>(null);
-  const year = f.year;
+  const [list, setList] = useState<Initiative[] | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState({ tag: "", title: "", description: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // The tag of the initiative held before a change of year, to find its copy.
+  const lastTag = useRef<string | null>(null);
+  const [lost, setLost] = useState(false);
+
   useEffect(() => {
-    if (!year) return;
     let alive = true;
-    api.get<OtdChoice[]>(`/api/otds?year=${year}${tribeId ? `&tribe_id=${tribeId}` : ""}`)
-      .then((r) => { if (alive) setOtds(r); }).catch(() => { if (alive) setOtds([]); });
+    setList(null); setLoadErr(null);
+    api.get<Initiative[]>(`/api/initiatives?year=${year}&tribe_id=${tribeId}`)
+      .then((r) => { if (alive) setList([...r].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" }))); })
+      .catch((e) => { if (alive) { setList([]); setLoadErr(errorText(e)); } });
     return () => { alive = false; };
-  }, [year, tribeId]);
-  if (!otds) return null;
-  const label = (o: OtdChoice) => o.committed_date ? `${o.title} (${formatDate(o.committed_date)})` : o.title;
-  const mayManagement = (o: OtdChoice) => user?.role === "admin"
-    || (user?.role === "tribe_leader" && user?.tribe_id === o.tribe_id)
-    || o.squad_id === squadId || (o.owner_user_id != null && o.owner_user_id === user?.id);
-  // A cancelled OTD is not offered, unless it is the one already linked.
-  const live = (o: OtdChoice) => !o.cancelled_at || o.id === f.otd_id || o.id === f.squad_otd_id;
-  const mgmt = otds.filter((o) => (o.scope ?? "management") === "management" && (!tribeId || o.tribe_id === tribeId));
-  const mgmtOptions = mgmt.filter(mayManagement).filter(live);
-  const current = mgmt.find((o) => o.id === f.otd_id);
-  // A milestone moved to another year keeps its OTD, which is not in this
-  // year's list: it is shown as it is, and can be unlinked.
-  const otherYear = (id?: number | null, label?: string | null) =>
-    id && !otds.some((o) => o.id === id) ? <option value={id}>{t("jalon.otd_other_year", { label: label ?? `#${id}` })}</option> : null;
-  // Linked by the tribe leader to a commitment of the whole tribe: shown, not changeable here.
-  const mgmtLocked = !!current && !mayManagement(current);
-  const own = otds.filter((o) => o.scope === "squad" && o.squad_id === squadId).filter(live);
+  }, [tribeId, year]);
+
+  useEffect(() => {
+    if (!list) return;
+    const cur = list.find((i) => i.id === value);
+    if (cur) { lastTag.current = cur.tag; setLost(false); return; }
+    if (value == null) { if (list.length === 0) setCreating(true); return; }
+    // Not in this year's list: the same tag this year, else a choice to make.
+    const same = lastTag.current
+      ? list.find((i) => i.tag.localeCompare(lastTag.current!, undefined, { sensitivity: "base" }) === 0) : undefined;
+    if (same) onChange(same.id); else { setLost(true); onChange(null); }
+  }, [list, value]);
+
+  async function create() {
+    setBusy(true); setErr(null);
+    try {
+      const made = await api.post<Initiative>("/api/initiatives", {
+        tribe_id: tribeId, year, tag: draft.tag.trim(), title: draft.title.trim(),
+        description: draft.description.trim() || null,
+      });
+      setList((l) => [...(l ?? []), made].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" })));
+      setCreating(false); setDraft({ tag: "", title: "", description: "" });
+      onChange(made.id);
+    } catch (e) { setErr(errorText(e)); }
+    finally { setBusy(false); }
+  }
+
+  const NEW = "__new__";
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      <div className="small strong">{t("jalon.otd_section")}</div>
-      <div className="row">
-        <div className="col">
-          <label htmlFor="jalon-otd">{t("jalon.otd_management")}</label>
-          <select id="jalon-otd" value={f.otd_id ?? ""} disabled={mgmtLocked || (!mgmtOptions.length && !current)}
-                  onChange={(e) => set("otd_id", e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{mgmtOptions.length || current ? t("jalon.otd_none") : t("jalon.otd_no_management")}</option>
-            {mgmtLocked && current && <option value={current.id}>{label(current)}</option>}
-            {otherYear(f.otd_id, f.otd_label)}
-            {mgmtOptions.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
-          </select>
-          {mgmtLocked && <div className="small muted" style={{ marginTop: 4 }}>{t("jalon.otd_locked")}</div>}
+    <div className="stack" style={{ gap: 6 }}>
+      <label htmlFor="jalon-initiative">{t("jalon.initiative")} *</label>
+      {list === null ? <div className="small muted">{t("common.loading")}</div> : (
+        <select id="jalon-initiative" value={creating ? NEW : value ?? ""}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === NEW) { setCreating(true); setErr(null); return; }
+                  setCreating(false);
+                  onChange(v ? Number(v) : null);
+                }}>
+          <option value="">{t("jalon.initiative_pick")}</option>
+          {list.map((i) => <option key={i.id} value={i.id}>{`${i.tag}${t("common.colon")}${i.title}`}</option>)}
+          <option value={NEW}>{t("jalon.initiative_new")}</option>
+        </select>
+      )}
+      {loadErr && <div className="small" style={{ color: "var(--red)" }}>{loadErr}</div>}
+      {lost && !creating && value == null && (
+        <div className="small" style={{ color: "var(--orange)" }}>{t("jalon.initiative_other_year", { year })}</div>
+      )}
+      {!creating && <div className="small muted">{t("jalon.initiative_hint")}</div>}
+      {creating && (
+        <div className="banner stack" style={{ gap: 8, background: "var(--ice-soft)" }}>
+          <div className="small strong">{t("jalon.init_new_title", { year })}</div>
+          {list?.length === 0 && <div className="small muted">{t("jalon.initiative_none_year", { year })}</div>}
+          <div className="row" style={{ gap: 10 }}>
+            <div style={{ width: 160 }}>
+              <label htmlFor="init-new-tag">{t("jalon.init_tag")} *</label>
+              <input id="init-new-tag" autoFocus maxLength={40} placeholder={t("jalon.init_tag_ph")} value={draft.tag}
+                     onChange={(e) => setDraft({ ...draft, tag: e.target.value })} />
+            </div>
+            <div className="col">
+              <label htmlFor="init-new-title">{t("jalon.init_title")} *</label>
+              <input id="init-new-title" maxLength={300} placeholder={t("jalon.init_title_ph")} value={draft.title}
+                     onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+            </div>
+          </div>
+          <div className="small muted">{t("jalon.init_tag_hint")}</div>
+          <div>
+            <label htmlFor="init-new-desc">{t("jalon.init_desc")}</label>
+            <textarea id="init-new-desc" rows={2} value={draft.description}
+                      onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+          </div>
+          {err && <div className="small" style={{ color: "var(--red)" }}>{err}</div>}
+          <div className="inline" style={{ gap: 8, justifyContent: "flex-end" }}>
+            {(list?.length ?? 0) > 0 && (
+              <button type="button" className="btn-ghost btn-sm" disabled={busy}
+                      onClick={() => { setCreating(false); setErr(null); }}>{t("action.cancel")}</button>
+            )}
+            <button type="button" className="btn-sm" disabled={busy || !draft.tag.trim() || !draft.title.trim()}
+                    onClick={create}>{busy ? t("common.saving") : t("jalon.init_create")}</button>
+          </div>
         </div>
-        <div className="col">
-          <label htmlFor="jalon-squad-otd">{t("jalon.otd_squad")}</label>
-          <select id="jalon-squad-otd" value={f.squad_otd_id ?? ""} disabled={!own.length && !f.squad_otd_id}
-                  onChange={(e) => set("squad_otd_id", e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{own.length ? t("jalon.otd_none") : t("jalon.otd_no_squad")}</option>
-            {otherYear(f.squad_otd_id, f.squad_otd_label)}
-            {own.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
-          </select>
-        </div>
-      </div>
-      <div className="small muted">{t("jalon.otd_hint")}</div>
+      )}
     </div>
   );
 }
 
-function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, roadmap, squads, tribes, currentSquadId }: any) {
+/**
+ * Milestone create/edit form (modal). Beyond the plain fields it asks for the
+ * milestone's initiative (InitiativePicker), an optional month inside the
+ * quarter, owner suggestions from squad members, and dependencies that can be
+ * free text, other squads or tribes. Title and initiative are required to save.
+ */
+function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, roadmap, squads, tribes, currentSquadId, tribeId }: any) {
+  const { lang } = useI18n();
   const [f, setF] = useState<Partial<RoadmapItem>>(jalon);
   const [saving, setSaving] = useState(false);
   // Anything typed: the window no longer closes on a stray click or Escape.
   const dirty = JSON.stringify(f) !== JSON.stringify(jalon);
   // Deleting asks once more, inside the window (a browser dialog is not used here).
   const [confirmDel, setConfirmDel] = useState(false);
-  const [themes, setThemes] = useState<string[]>([]);
   const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
   // The owner: the squad's members first, then anyone with an account in the app.
   const people = usePeople("all");
   const memberNames: string[] = members.map((m: Member) => m.full_name);
   const ownerNames = [...memberNames, ...people.map((p) => p.name).filter((n) => !memberNames.includes(n))];
-  // Existing themes for reuse: pick one from the list or type a new one.
-  useEffect(() => { api.get<string[]>("/api/roadmap-items/themes").then(setThemes).catch(() => {}); }, []);
+  // A month belongs to its quarter: a quarter that changes drops a month it no longer holds.
+  const setQuarter = (q: number) => setF((p) => ({ ...p, quarter: q, month: p.month && monthsOf(q).includes(p.month) ? p.month : null }));
   // A milestone may depend on any squad, of any tribe: /api/squads only lists
   // one's own scope, so a dependency on another tribe's squad showed "none".
   type SquadName = { id: number; name: string; tribe_id: number; tribe_name: string };
@@ -848,7 +889,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
           <div className="row" style={{ gap: 12 }}>
             <div style={{ width: 140 }}>
               <label htmlFor="jalon-quarter">{t("jalon.quarter")}</label>
-              <select id="jalon-quarter" value={f.quarter ?? 1} onChange={(e) => set("quarter", Number(e.target.value))}>
+              <select id="jalon-quarter" value={f.quarter ?? 1} onChange={(e) => setQuarter(Number(e.target.value))}>
                 {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Q{q}</option>)}
               </select>
             </div>
@@ -858,17 +899,18 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
                 {[(jalon.year ?? 0), (jalon.year ?? 0) + 1].map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
             </div>
+            {/* Optional, and only the three months of the chosen quarter. */}
+            <div style={{ width: 160 }}>
+              <label htmlFor="jalon-month">{t("jalon.month")}</label>
+              <select id="jalon-month" value={f.month ?? ""} onChange={(e) => set("month", e.target.value ? Number(e.target.value) : null)}>
+                <option value="">{t("jalon.month_none")}</option>
+                {monthsOf(f.quarter ?? 1).map((m) => <option key={m} value={m}>{monthLabel(m, lang)}</option>)}
+              </select>
+            </div>
           </div>
           {field(t("jalon.title") + " *", "title")}
-          <div>
-            <label htmlFor="jalon-theme">{t("jalon.theme") + " *"}</label>
-            {/* The themes already used, or a new one typed. */}
-            <PickOrType id="jalon-theme" maxLength={120} textPlaceholder={t("jalon.theme_ph")}
-              groups={[{ options: themes.map((th) => ({ value: th, label: th })) }]}
-              picked={themes.includes(f.theme ?? "") ? f.theme : null}
-              text={themes.includes(f.theme ?? "") ? "" : f.theme}
-              onPick={(v) => set("theme", v ?? "")} onText={(txt) => set("theme", txt)} />
-          </div>
+          <InitiativePicker tribeId={tribeId} year={f.year ?? jalon.year} value={f.initiative_id}
+                            onChange={(id) => set("initiative_id", id)} t={t} />
           <div className="row">
             <div className="col">
               <label>{t("jalon.status")}</label>
@@ -910,8 +952,6 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
                 onPick={(v) => set("owner", v ?? "")} onText={(txt) => set("owner", txt)} />
             </div>
           </div>
-          <JalonOtdLinks f={f} set={set} squadId={currentSquadId}
-                         tribeId={squads.find((s: Squad) => s.id === currentSquadId)?.tribe_id} t={t} />
           {field(t("jalon.desc"), "description", true)}
           {field(t("jalon.success"), "success_criteria", true)}
           {field(t("jalon.benefit"), "user_benefit", true)}
@@ -936,7 +976,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
             <button className="btn-secondary" onClick={onCancel}>{t("action.cancel")}</button>
             {/* One save at a time: a double click used to create the milestone twice. */}
             <button onClick={async () => { setSaving(true); try { await onSave(f); } finally { setSaving(false); } }}
-                    disabled={saving || !f.title?.trim() || !f.theme?.trim()}>
+                    disabled={saving || !f.title?.trim() || !f.initiative_id}>
               {saving ? t("common.saving") : t("action.save")}
             </button>
           </span>
