@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.0.1 (2026-12-10)
+
+- **Une fenêtre ne se ferme plus toute seule.** Sélectionner à la souris le texte d'un champ
+  et relâcher le bouton juste à côté de la fenêtre la fermait, et ce qui avait été tapé était
+  perdu (c'était le cas en modifiant une initiative). Désormais, seul un clic commencé et
+  terminé à côté de la fenêtre la ferme. La fenêtre d'une initiative garde aussi la saisie :
+  une fois un champ modifié, ni un clic à côté ni Échap ne la ferment, seuls ses boutons.
+
 ## 5.0.0 (2026-12-08)
 
 Refonte Initiatives, Jalons, OTD (docs/41, ADR 0026). Version majeure : l'API change.

@@ -161,8 +161,17 @@ export function Modal({ title, onClose, children, footer, width = 560, dirty = f
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose, dirty]);
+  // A click beside the window closes it only when the press also started there: a
+  // text selection dragged out of a field and released on the overlay is not one.
+  const pressedOnOverlay = useRef(false);
   return (
-    <div className="modal-overlay" onClick={() => { if (!dirty) onClose(); }}>
+    <div className="modal-overlay"
+         onMouseDown={(e) => { pressedOnOverlay.current = e.target === e.currentTarget; }}
+         onClick={(e) => {
+           const fromOverlay = pressedOnOverlay.current && e.target === e.currentTarget;
+           pressedOnOverlay.current = false;
+           if (fromOverlay && !dirty) onClose();
+         }}>
       <div ref={cardRef} className="modal-card" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
            style={{ maxWidth: `min(${width}px, calc(100vw - 32px))` }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">

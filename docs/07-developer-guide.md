@@ -89,6 +89,10 @@ frontend/src/
 - **Frontend**: typed API via `api.ts`; **all UI strings via `i18n.tsx`** (FR + EN must stay in parity -
   CI/parity script enforces it); section access via `useAuth().can(cap)` and the `Section` guard; reuse
   `ui.tsx` primitives (`EmptyState`, `Modal`, `StatusBadge`, `Spinner`) instead of re-implementing.
+- **Windows (`Modal`)**: a click beside the window closes it only when the press also started
+  beside it, so a text selection dragged out of a field never closes it. A form passes `dirty`
+  as soon as something was typed: from then on only its buttons close it (no click beside, no
+  Escape). Guard: `frontend/src/components/Modal.test.tsx`.
 - **Typography**: no em dash (U+2014) and no middot (U+00B7) **anywhere in the repository**,
   with no allowlist. They read as machine-written. Use a comma, a colon, parentheses, a line
   break or a plain space, whichever the sentence wants. The scope is the whole repo rather

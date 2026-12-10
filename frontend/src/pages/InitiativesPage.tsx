@@ -292,7 +292,7 @@ function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged }: {
 
 /** Create or edit an initiative: tag (short, unique in the tribe and the year),
  *  title, description. An existing `id` means PUT, otherwise POST. */
-function InitiativeEditor({ init, tribeId, onClose, onSaved }: {
+export function InitiativeEditor({ init, tribeId, onClose, onSaved }: {
   init: Partial<Initiative>; tribeId: number; onClose: () => void; onSaved: () => void;
 }) {
   const { t } = useI18n();
@@ -300,6 +300,8 @@ function InitiativeEditor({ init, tribeId, onClose, onSaved }: {
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof Initiative, v: string) => setF((p) => ({ ...p, [k]: v }));
   const ok = !!f.tag?.trim() && !!f.title?.trim();
+  const dirty = (f.tag ?? "") !== (init.tag ?? "") || (f.title ?? "") !== (init.title ?? "")
+    || (f.description ?? "") !== (init.description ?? "");
 
   async function save() {
     if (!ok) return;
@@ -313,7 +315,7 @@ function InitiativeEditor({ init, tribeId, onClose, onSaved }: {
   }
 
   return (
-    <Modal width={560} title={f.id ? t("init.edit") : t("init.new")} onClose={onClose}
+    <Modal width={560} title={f.id ? t("init.edit") : t("init.new")} onClose={onClose} dirty={dirty}
       footer={<><button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
         <button onClick={save} disabled={!ok}>{t("action.save")}</button></>}>
       <div className="stack" style={{ gap: 14 }}>
