@@ -98,15 +98,19 @@ Le tag est unique dans la tribe et l'annee, sans tenir compte de la casse ni des
 `PUT /{id}` - renommer, decrire; enregistrer leve `needs_review`.
 `POST /{id}/merge` (`{into_id}`) - deplace tous les jalons dans une autre initiative de la
 meme tribe et de la meme annee, puis supprime celle-ci.
+`POST /{id}/jalons` (`{jalon_ids}`) - rattache ces jalons a cette initiative, un par un
+depuis la fiche d'une initiative. Chaque jalon doit deja etre sous une initiative de la meme
+tribe et de la meme annee (400 sinon, 404 pour un jalon inconnu).
 `POST /{id}/carry` (`{copy_open_jalons}`) - reconduit l'initiative sur l'annee suivante
 (tag, titre, description, lien `carried_from_id`); avec `copy_open_jalons`, chaque jalon
-non termine est copie au T1 de l'annee suivante, l'original restant dans son annee. 409 si
+non termine est copie au Q1 de l'annee suivante, l'original restant dans son annee. 409 si
 elle est deja reconduite ou si le tag est pris.
 `DELETE /{id}` - seulement une initiative sans jalon (409 sinon : on la fusionne).
 `GET /report.html`, `GET /report.pptx` - la liste des initiatives en document.
-Renommer, fusionner, reconduire et supprimer : tribe leader ou admin. Tout est audite
-(`initiative.create|update|merge|carry|delete`). Le rattachement d'un jalon a son
-initiative se fait sur le jalon (`initiative_id`, ci-dessous).
+Renommer, fusionner, reaffecter un jalon, reconduire et supprimer : tribe leader ou admin.
+Tout est audite (`initiative.create|update|merge|move_jalons|carry|delete`). La personne qui
+fait la saisie rattache aussi un jalon a son initiative sur le jalon (`initiative_id`,
+ci-dessous).
 
 ### otds (`/api/otds`) - confidentiel
 L'OTD est l'engagement du management sur la date d'**un** jalon. Il compte dans le bonus

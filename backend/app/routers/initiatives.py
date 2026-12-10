@@ -8,8 +8,8 @@ Who does what:
   * read: anyone in the tribe, with the jalons and the squads they come from;
   * create: the tribe leader, or anyone who reports for a squad of the tribe (from
     the jalon window, when the subject does not exist yet);
-  * rename, merge, carry over to the next year, delete (empty only): the tribe
-    leader and the admin.
+  * rename, merge, move a jalon to another initiative, carry over to the next year,
+    delete (empty only): the tribe leader and the admin.
 """
 import re
 import unicodedata
@@ -25,8 +25,8 @@ from ..generalconfig import reference_year
 from ..deps import (ADMIN, assert_can_manage_tribe_reporting, contributed_squad_ids,
                     get_current_user, led_squad_ids, record_audit, visible_tribe_id)
 from ..models import Initiative, RoadmapDependency, RoadmapItem, Squad, User
-from ..schemas import (InitiativeCarry, InitiativeCreate, InitiativeMerge, InitiativeOut,
-                       InitiativeUpdate)
+from ..schemas import (InitiativeCarry, InitiativeCreate, InitiativeMerge, InitiativeMove,
+                       InitiativeOut, InitiativeUpdate)
 
 router = APIRouter(prefix="/api/initiatives", tags=["initiatives"])
 
@@ -183,6 +183,36 @@ def merge_initiative(initiative_id: int, payload: InitiativeMerge, db: Session =
                  detail={"from": src.id, "from_tag": src.tag, "jalon_ids": moved})
     db.delete(src)
     db.commit()
+    return out(db.scalar(_load(select(Initiative).where(Initiative.id == dst.id))))
+
+
+@router.post("/{initiative_id}/jalons", response_model=InitiativeOut)
+def move_jalons(initiative_id: int, payload: InitiativeMove, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user)):
+    """POST /api/initiatives/{id}/jalons: attach the given jalons to this initiative.
+
+    Reassigns jalons filed under the wrong subject, one at a time from the
+    Initiatives menu. Every jalon must already belong to an initiative of the same
+    tribe and year. Tribe leader or admin. Audited."""
+    dst = _get(db, initiative_id)
+    assert_can_manage_tribe_reporting(user, dst.tribe_id)
+    items = db.scalars(select(RoadmapItem).where(RoadmapItem.id.in_(payload.jalon_ids))).all()
+    if len(items) != len(set(payload.jalon_ids)):
+        raise HTTPException(status_code=404, detail="Jalon introuvable")
+    moved = []
+    for item in items:
+        src = db.get(Initiative, item.initiative_id)
+        if src is None or src.tribe_id != dst.tribe_id or item.year != dst.year:
+            raise HTTPException(status_code=400,
+                                detail="Un jalon ne change que pour une initiative de la même tribe et de la même année")
+        if src.id != dst.id:
+            moved.append({"id": item.id, "from": src.id, "from_tag": src.tag})
+            item.initiative_id = dst.id
+    if moved:
+        record_audit(db, user.id, "initiative.move_jalons", entity="initiative", entity_id=dst.id,
+                     detail={"tag": dst.tag, "jalons": moved})
+    db.commit()
+    db.expire_all()
     return out(db.scalar(_load(select(Initiative).where(Initiative.id == dst.id))))
 
 

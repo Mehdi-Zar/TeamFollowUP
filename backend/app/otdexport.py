@@ -47,10 +47,10 @@ def _planned(row: dict) -> str:
     j = row.get("jalon")
     if not j:
         snap = row.get("frozen_snapshot") or {}
-        return ", ".join(f"{x['title']} (T{x['quarter']} {x['year']})" for x in snap.get("jalons", []))
+        return ", ".join(f"{x['title']} (Q{x['quarter']} {x['year']})" for x in snap.get("jalons", []))
     if j.get("month"):
         return f"{j['month']:02d}/{j['year']}"
-    return f"T{j['quarter']} {j['year']}"
+    return f"Q{j['quarter']} {j['year']}"
 
 
 def _rows(rows: list[dict], t: dict) -> list[list[str]]:

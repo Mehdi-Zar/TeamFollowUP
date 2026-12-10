@@ -96,6 +96,29 @@ def test_merging_moves_the_jalons_and_deleting_needs_an_empty_one(db, seeded):
     assert tl.delete(f"/api/initiatives/{initiative(seeded['t1'], YEAR, 'Vide')}").status_code == 204
 
 
+def test_the_tribe_leader_moves_one_jalon_to_the_right_initiative(db, seeded):
+    a, b = initiative(seeded["t1"], YEAR, "Data"), initiative(seeded["t1"], YEAR, "Reseau")
+    sl = _as(seeded["sl_a"])
+    j1 = _jalon(sl, seeded["squad_a"], a, title="Lac").json()["id"]
+    j2 = _jalon(sl, seeded["squad_a"], a, title="Firewall").json()["id"]
+    tl = _as(seeded["tribe"])
+    # Only the tribe leader (or the admin); the squad leader reassigns from the jalon window.
+    assert sl.post(f"/api/initiatives/{b}/jalons", json={"jalon_ids": [j2]}).status_code == 403
+    r = tl.post(f"/api/initiatives/{b}/jalons", json={"jalon_ids": [j2]})
+    assert r.status_code == 200 and [j["id"] for j in r.json()["jalons"]] == [j2]
+    db.expire_all()
+    assert db.get(RoadmapItem, j1).initiative_id == a and db.get(RoadmapItem, j2).initiative_id == b
+    # Never to another tribe or another year, never an unknown jalon.
+    other_tribe = initiative(seeded["t2"], YEAR, "Data")
+    other_year = initiative(seeded["t1"], YEAR + 1, "Data")
+    assert _as(seeded["tribe2"]).post(f"/api/initiatives/{other_tribe}/jalons",
+                                      json={"jalon_ids": [j1]}).status_code == 400
+    assert tl.post(f"/api/initiatives/{other_year}/jalons", json={"jalon_ids": [j1]}).status_code == 400
+    assert tl.post(f"/api/initiatives/{b}/jalons", json={"jalon_ids": [999999]}).status_code == 404
+    db.expire_all()
+    assert db.get(RoadmapItem, j1).initiative_id == a
+
+
 def test_carrying_over_copies_the_open_jalons_into_the_first_quarter(db, seeded):
     init = initiative(seeded["t1"], YEAR, "Socle")
     sl = _as(seeded["sl_a"])

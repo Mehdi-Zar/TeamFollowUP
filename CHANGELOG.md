@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.1.0 (2026-12-10)
+
+- **Réaffecter un jalon depuis le menu Initiatives.** Dans la fiche d'une initiative, le
+  tribe leader (ou l'admin) voit sur chaque ligne un menu « Initiative » : choisir une autre
+  initiative de la même année y range le jalon, sans passer par la squad. La fiche reste
+  ouverte pour ranger les suivants. Audité (`initiative.move_jalons`).
+- **Trimestres en Q.** La fiche d'une initiative, le menu OTD et son export écrivaient
+  « T1 » à « T4 » : ils écrivent Q1 à Q4, comme le reste de l'application.
+
 ## 5.0.1 (2026-12-10)
 
 - **Une fenêtre ne se ferme plus toute seule.** Sélectionner à la souris le texte d'un champ

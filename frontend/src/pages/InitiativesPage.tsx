@@ -46,12 +46,19 @@ export default function InitiativesPage() {
   const qs = `?year=${year}${isAdmin && tribeId ? `&tribe_id=${tribeId}` : ""}&lang=${lang}`;
 
   useEffect(() => { if (isAdmin) api.get<Tribe[]>("/api/tribes").then(setTribes).catch(() => {}); }, [isAdmin]);
+  // Another year or tribe empties the list; a reload after a change keeps it on screen
+  // (and the sheet open over it) until the fresh one arrives.
+  useEffect(() => { setItems(null); }, [year, tribeId, isAdmin]);
   useEffect(() => {
-    setItems(null); setError(null);
+    setError(null);
     api.get<Initiative[]>(`/api/initiatives${qs}`).then(setItems).catch((e) => setError(e.message));
   }, [year, tribeId, isAdmin, reload]);
 
   const refresh = () => setReload((n) => n + 1);
+  // A jalon moved from the open sheet: the sheet stays open on the reloaded initiative.
+  useEffect(() => {
+    if (items) setOpened((o) => (o ? items.find((i) => i.id === o.id) ?? null : o));
+  }, [items]);
 
   useSetPageChrome({
     title: t("nav.dashboard"),
@@ -176,7 +183,8 @@ export default function InitiativesPage() {
         <InitiativeSheet init={opened} all={items} canEdit={canEdit}
           onClose={() => setOpened(null)}
           onEdit={() => { setEditing(opened); setOpened(null); }}
-          onChanged={() => { setOpened(null); refresh(); }} />
+          onChanged={() => { setOpened(null); refresh(); }}
+          onMoved={refresh} />
       )}
       {editing && (
         <InitiativeEditor init={editing} tribeId={Number(tribeForNew)}
@@ -189,9 +197,9 @@ export default function InitiativesPage() {
 
 /** An initiative opened over the list: its jalons, and for the tribe leader the
  *  actions on it (edit, merge, carry over to next year, delete when empty). */
-function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged }: {
+function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged, onMoved }: {
   init: Initiative; all: Initiative[]; canEdit: boolean;
-  onClose: () => void; onEdit: () => void; onChanged: () => void;
+  onClose: () => void; onEdit: () => void; onChanged: () => void; onMoved: () => void;
 }) {
   const { t, lang, roadmap } = useI18n();
   const [mode, setMode] = useState<"view" | "merge" | "carry" | "delete">("view");
@@ -200,8 +208,19 @@ function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged }: {
   const [err, setErr] = useState<string | null>(null);
   const jalons = init.jalons ?? [];
   const siblings = all.filter((o) => o.id !== init.id && o.tribe_id === init.tribe_id && o.year === init.year);
+  // The tribe leader files a jalon under the right initiative from its row.
+  const canMove = canEdit && siblings.length > 0;
+  const [moved, setMoved] = useState<string | null>(null);
+  async function move(jalonId: number, title: string, intoId: number) {
+    setErr(null); setMoved(null);
+    try {
+      await api.post(`/api/initiatives/${intoId}/jalons`, { jalon_ids: [jalonId] });
+      setMoved(t("inits.moved", { title, tag: siblings.find((o) => o.id === intoId)?.tag ?? "" }));
+      onMoved();
+    } catch (e) { setErr(e instanceof Error && e.message ? e.message : t("common.error")); }
+  }
   const when = (q: number, m?: number | null) =>
-    (m ? new Date(2000, m - 1, 1).toLocaleString(lang, { month: "long" }) : `T${q}`);
+    (m ? new Date(2000, m - 1, 1).toLocaleString(lang, { month: "long" }) : `Q${q}`);
 
   async function run(fn: () => Promise<unknown>) {
     setErr(null);
@@ -237,19 +256,22 @@ function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged }: {
   );
 
   return (
-    <Modal width={720} title={`${init.tag} : ${init.title}`} onClose={onClose} footer={footer}>
+    <Modal width={canMove ? 900 : 720} title={`${init.tag} : ${init.title}`} onClose={onClose} footer={footer}>
       <div className="stack" style={{ gap: 12 }}>
         {err && <ErrorBanner message={err} />}
+        {moved && <div className="small muted" role="status">{moved}</div>}
         {init.description && <div className="small">{init.description}</div>}
         {mode === "view" && (
           jalons.length === 0 ? (
             <div className="small muted">{t("inits.no_jalon")}</div>
           ) : (
             <table className="init-tbl" style={{ tableLayout: "fixed", width: "100%" }}>
-              <colgroup><col style={{ width: "26%" }} /><col /><col style={{ width: 90 }} /><col style={{ width: 120 }} /></colgroup>
+              <colgroup><col style={{ width: canMove ? "20%" : "26%" }} /><col /><col style={{ width: 90 }} /><col style={{ width: 120 }} />
+                {canMove && <col style={{ width: 190 }} />}</colgroup>
               <thead><tr>
                 <th>{t("init.h_squad")}</th><th>{t("inits.h_jalon")}</th>
                 <th>{t("inits.h_when")}</th><th>{t("inits.h_status")}</th>
+                {canMove && <th>{t("init.h_initiative")}</th>}
               </tr></thead>
               <tbody>
                 {jalons.map((j) => (
@@ -258,6 +280,17 @@ function InitiativeSheet({ init, all, canEdit, onClose, onEdit, onChanged }: {
                     <td style={{ overflowWrap: "anywhere" }}>{j.title}</td>
                     <td>{when(j.quarter, j.month)}</td>
                     <td style={{ color: STATUS_COLOR[j.status] }}>{roadmap(j.status)}</td>
+                    {canMove && (
+                      <td>
+                        <select value={init.id} aria-label={t("inits.move_label", { title: j.title })}
+                          style={{ width: "100%" }}
+                          onChange={(e) => move(j.id, j.title, Number(e.target.value))}>
+                          <option value={init.id}>{init.tag}</option>
+                          {[...siblings].sort((x, y) => x.tag.localeCompare(y.tag, lang))
+                            .map((o) => <option key={o.id} value={o.id}>{o.tag}</option>)}
+                        </select>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

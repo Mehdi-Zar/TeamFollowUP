@@ -318,6 +318,11 @@ class InitiativeMerge(BaseModel):
     into_id: int
 
 
+class InitiativeMove(BaseModel):
+    """Move jalons into this initiative (same tribe and year), one or several at a time."""
+    jalon_ids: list[int] = Field(min_length=1)
+
+
 class InitiativeCarry(BaseModel):
     """Carry an initiative over to the next year. With ``copy_open_jalons``, every
     jalon not done is copied into Q1 of the next year (the original stays where it

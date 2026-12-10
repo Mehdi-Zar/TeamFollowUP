@@ -30,7 +30,7 @@ const STATUS_COLOR: Record<string, string> = {
   delivered_late: "var(--orange)", not_delivered: "var(--red)", cancelled: "var(--grey)", unscoped: "var(--grey)",
 };
 
-/** "03/2026" when the jalon has a month, "T1 2026" (Q1 2026) otherwise. */
+/** "03/2026" when the jalon has a month, "Q1 2026" otherwise. */
 function plannedText(j: { year: number; quarter: number; month?: number | null }, t: T): string {
   if (j.month) return `${String(j.month).padStart(2, "0")}/${j.year}`;
   return t("otdmenu.quarter", { q: j.quarter, y: j.year });

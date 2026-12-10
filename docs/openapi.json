@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "5.0.1"
+    "version": "5.1.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -6901,6 +6901,59 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/InitiativeMerge"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InitiativeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/initiatives/{initiative_id}/jalons": {
+      "post": {
+        "tags": [
+          "initiatives"
+        ],
+        "summary": "Move Jalons",
+        "description": "POST /api/initiatives/{id}/jalons: attach the given jalons to this initiative.\n\nReassigns jalons filed under the wrong subject, one at a time from the\nInitiatives menu. Every jalon must already belong to an initiative of the same\ntribe and year. Tribe leader or admin. Audited.",
+        "operationId": "move_jalons_api_initiatives__initiative_id__jalons_post",
+        "parameters": [
+          {
+            "name": "initiative_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Initiative Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiativeMove"
               }
             }
           }
@@ -16582,6 +16635,24 @@
         ],
         "title": "InitiativeMerge",
         "description": "Merge an initiative into another of the same tribe and year: its jalons move."
+      },
+      "InitiativeMove": {
+        "properties": {
+          "jalon_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Jalon Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jalon_ids"
+        ],
+        "title": "InitiativeMove",
+        "description": "Move jalons into this initiative (same tribe and year), one or several at a time."
       },
       "InitiativeOut": {
         "properties": {

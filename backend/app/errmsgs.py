@@ -308,6 +308,8 @@ EN: dict[str, str] = {
     "Ce tag est déjà utilisé par une autre initiative de cette tribe et de cette année":
         "This tag is already used by another initiative of this tribe and year",
     "Vous ne faites le reporting d'aucune squad de cette tribe": "You do not report for any squad of this tribe",
+    "Un jalon ne change que pour une initiative de la même tribe et de la même année":
+        "A milestone can only move to an initiative of the same tribe and the same year",
     "On ne fusionne que deux initiatives différentes de la même tribe et de la même année":
         "Only two different initiatives of the same tribe and year can be merged",
     "Cette initiative est déjà reconduite sur l'année suivante": "This initiative is already carried over to next year",

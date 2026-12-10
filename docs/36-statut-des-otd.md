@@ -143,7 +143,7 @@ Le tribe leader décide de déplacer la date engagée ou non.
 Rien n'est fait automatiquement : le report du 1er janvier (`otdcarry`) a été
 supprimé en 5.0.0. L'OTD reste dans son année, avec son statut. Pour continuer un
 sujet l'année suivante, le tribe leader **reconduit l'initiative** sur N+1 (avec, au
-choix, la copie des jalons non terminés au T1) et pose au besoin un nouvel OTD sur
+choix, la copie des jalons non terminés au Q1) et pose au besoin un nouvel OTD sur
 le jalon copié.
 
 ## Le taux OTD et l'export

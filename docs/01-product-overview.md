@@ -46,7 +46,7 @@ isolation beyond tribe scoping, mobile native apps.
 |---------|-------------|-----------------|-------|
 | Dashboard | `dashboard` | `dashboard` | tribe-scoped for non-admins |
 | Roadmap (matrix view) | `squad_content.roadmap` | `roadmap` | in-app swimlane, one lane per initiative tag + export |
-| Initiatives (dashboard tab) | `dashboard` | `dashboard` | yearly subjects of the tribe named by a tag; created on the fly by whoever reports for a squad, renamed, merged, carried over to N+1 and deleted (empty only) by the tribe leader, see [41](41-refonte-initiatives-jalons-otd.md) |
+| Initiatives (dashboard tab) | `dashboard` | `dashboard` | yearly subjects of the tribe named by a tag; created on the fly by whoever reports for a squad, renamed, merged, take milestones moved from another initiative, carried over to N+1 and deleted (empty only) by the tribe leader, see [41](41-refonte-initiatives-jalons-otd.md) |
 | Org chart | `org` | `org` | view all tribes; edit = tribe/admin |
 | Feed | `feed` (+reactions/replies/pin/kinds) | `feed` | post scope = leaders/everyone |
 | Reporting (Saisie) | `reporting` | `reporting` | the squad's leader, co-leaders and contributors fill it in; leading a squad opens it whatever the persona |

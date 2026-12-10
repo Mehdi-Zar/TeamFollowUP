@@ -12,7 +12,7 @@ Initiative (tribe, année)  : tag court unique + titre + description
 
 | Objet | Règles |
 |---|---|
-| Initiative | Transverse aux squads de la tribe. Vaut pour une année. Le **tag** est unique dans la tribe et l'année : c'est lui qui nomme le couloir de la roadmap. Créée par le tribe leader, ou à la volée depuis la fiche d'un jalon par toute personne qui fait la saisie. Le tribe leader renomme, fusionne et supprime. Une initiative qui a des jalons ne se supprime pas : on la fusionne. Le bouton « Reconduire en N+1 » copie le tag, le titre et la description, garde un lien vers l'originale et propose d'emmener les jalons non terminés. |
+| Initiative | Transverse aux squads de la tribe. Vaut pour une année. Le **tag** est unique dans la tribe et l'année : c'est lui qui nomme le couloir de la roadmap. Créée par le tribe leader, ou à la volée depuis la fiche d'un jalon par toute personne qui fait la saisie. Le tribe leader renomme, fusionne, supprime et, depuis la fiche d'une initiative, range un jalon sous une autre initiative de la même année (menu « Initiative » sur la ligne du jalon). Une initiative qui a des jalons ne se supprime pas : on la fusionne. Le bouton « Reconduire en N+1 » copie le tag, le titre et la description, garde un lien vers l'originale et propose d'emmener les jalons non terminés. |
 | Jalon | Appartient obligatoirement à une initiative de la même tribe et de la même année. Une squad est responsable, les autres apparaissent en dépendances. Le trimestre est obligatoire, le mois facultatif (cohérent avec le trimestre). Le statut reste saisi par la squad. |
 | OTD | Porte sur un seul jalon, et un jalon a au plus un OTD. Posé, modifié ou annulé par le tribe leader ou l'admin, sans plafond par mois. La date engagée est au moins au mois. L'OTD est à risque dès que la date prévue du jalon dépasse la date engagée. **Confidentiel** (§ 2). |
 
@@ -166,7 +166,7 @@ Test de non-régression obligatoire : les 5 rapports soumis de la sauvegarde loc
 | Saisie | Étape OTD supprimée. Étape Jalons : sélecteur d'initiative obligatoire avec création à la volée (tag, titre, description), mois facultatif, filtres et tris par initiative. Rien sur l'OTD. Étape Avancement : seule reste la case « non concerné », qui peut rejoindre l'étape Jalons. |
 | Mes squads | Étape OTD et bloc « Initiatives de la squad » supprimés. |
 | Page squad | Le bloc initiatives montre celles où la squad a des jalons. Pas d'OTD. |
-| Initiatives | Tag, titre, description, jalons par squad et par trimestre. Actions : créer, renommer, fusionner, reconduire en N+1, supprimer (vide seulement). Bandeau de reprise (§ 5.2). |
+| Initiatives | Tag, titre, description, jalons par squad et par trimestre. Actions : créer, renommer, fusionner, réaffecter un jalon à une autre initiative, reconduire en N+1, supprimer (vide seulement). Les trimestres s'écrivent Q1 à Q4, comme partout dans l'application. Bandeau de reprise (§ 5.2). |
 | Roadmap | Couloirs par tag (§ 7). |
 | Administration | Import Excel : onglet Initiatives avec une colonne Tag ; l'onglet OTD est retiré, puisqu'un OTD exige un jalon. Module « avancement trimestriel » renommé pour la seule case « non concerné ». Index de recherche à régénérer. |
 
@@ -185,7 +185,7 @@ Test de non-régression obligatoire : les 5 rapports soumis de la sauvegarde loc
   
   C'est une rupture : version **5.0.0**, `openapi.json` régénéré et une note dans le CHANGELOG.
 - **Fuites possibles à verrouiller par des tests** : routes de squad, tableau de bord, roadmap, rapports, studio, mails, historique, notifications, recherche de l'administration. Un test parcourt toutes les réponses avec un compte contributeur et vérifie qu'aucun titre d'OTD n'y figure.
-- **Journal d'audit** : les anciennes actions restent lisibles. Nouvelles actions : `initiative.merge`, `initiative.carry`, et `otd.create` avec `roadmap_item_id`. Le journal reste réservé à l'admin.
+- **Journal d'audit** : les anciennes actions restent lisibles. Nouvelles actions : `initiative.merge`, `initiative.move_jalons`, `initiative.carry`, et `otd.create` avec `roadmap_item_id`. Le journal reste réservé à l'admin.
 - **Licence** : rien à changer.
 - **Données de démonstration** (`seed.py`, `seed_fake.py`) : initiatives créées avant les jalons, un OTD par jalon, des noms génériques uniquement.
 - **Smoke test** `e2e_test.py` à la racine : il crée des jalons avec un thème, à adapter.
