@@ -50,7 +50,8 @@ function JalonLine({ it, state, onPick, months }: {
   it: RoadmapCellItem; state: "" | "on" | "dim"; onPick: () => void; months: string[];
 }) {
   const { roadmap, t } = useI18n();
-  const nat = it.nature === "tech" ? t("jalon.nature_tech") : it.nature === "func" ? t("jalon.nature_func") : t("jalon.nature_none");
+  const nat = it.nature === "tech" ? t("jalon.nature_tech_tip", { def: t("jalon.nature_tech_hint") })
+    : it.nature === "func" ? t("jalon.nature_func_tip", { def: t("jalon.nature_func_hint") }) : t("jalon.nature_none");
   const waits: JalonWait[] = it.waits ?? [];
   return (
     <div className={`rmv-j${it.nature === "tech" ? " rmv-tech" : ""}${state ? ` rmv-${state}` : ""}`}
@@ -215,14 +216,14 @@ export default function RoadmapPage() {
             <span className="strong">{t("dash.legend")}</span>
             <span className="inline"><b className="rmv-ea">EA</b> {t("jalon.stage_ea")}</span>
             <span className="inline"><b className="rmv-ga">GA</b> {t("jalon.stage_ga")}</span>
-            <span className="inline"><span className="rmv-tech"><GearIcon /></span> {t("jalon.nature_tech")}</span>
+            <span className="inline" title={t("jalon.nature_tech_hint")}><span className="rmv-tech"><GearIcon /></span> {t("jalon.nature_tech")}</span>
             <span className="inline" style={{ gap: 6 }}>
               <label htmlFor="rmv-nature" className="strong" style={{ margin: 0 }}>{t("roadmap.nature_filter")}</label>
               <select id="rmv-nature" className="w-auto" value={nature}
                       onChange={(e) => setNature(e.target.value as "" | JalonNature)}>
                 <option value="">{t("roadmap.nature_all")}</option>
-                <option value="func">{t("jalon.nature_func")}</option>
-                <option value="tech">{t("jalon.nature_tech")}</option>
+                <option value="func" title={t("jalon.nature_func_hint")}>{t("jalon.nature_func")}</option>
+                <option value="tech" title={t("jalon.nature_tech_hint")}>{t("jalon.nature_tech")}</option>
               </select>
             </span>
             <span>{t("roadmap.links_hint")}</span>

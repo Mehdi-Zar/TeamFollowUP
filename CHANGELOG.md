@@ -7,7 +7,8 @@ Migration `0060_jalon_nature_dep`.
 
 - **Un jalon est technique ou fonctionnel.** La fenêtre d'un jalon se remplit en quatre
   étapes (Nature, L'essentiel, Dépendances, Détails), comme celle de Customer Success ;
-  la première présente deux cartes Fonctionnel / Technique. Pas de
+  la première présente deux cartes Fonctionnel / Technique, avec leur définition,
+  reprise en info-bulle partout où la nature apparaît. Pas de
   valeur par défaut, et l'API la rend obligatoire. Les jalons existants s'affichent
   « À qualifier » : la saisie les compte et un clic les filtre, la fenêtre d'un jalon
   demande la nature avant d'enregistrer. Un filtre « Nature » s'ajoute à la liste.

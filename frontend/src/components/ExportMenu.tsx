@@ -366,8 +366,8 @@ function SquadExportPicker({ base, title, htmlLabel, pptxLabel, sinceDays, year,
           <select id="rm-export-natures" value={natures} style={{ width: "auto" }}
                   onChange={(e) => setNatures(e.target.value as "any" | "func" | "tech")}>
             <option value="any">{t("roadmap.nature_all")}</option>
-            <option value="func">{t("jalon.nature_func")}</option>
-            <option value="tech">{t("jalon.nature_tech")}</option>
+            <option value="func" title={t("jalon.nature_func_hint")}>{t("jalon.nature_func")}</option>
+            <option value="tech" title={t("jalon.nature_tech_hint")}>{t("jalon.nature_tech")}</option>
           </select>
         </div>
       )}

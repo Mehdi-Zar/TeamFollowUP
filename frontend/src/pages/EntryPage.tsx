@@ -716,7 +716,7 @@ function QuarterEditor({ squad, year, quarter, readonly, naOn, naReadonly, t, ro
               {/* The title opens the milestone: a button, so the keyboard reaches it. */}
               <button type="button" className="btn-ghost q-title" disabled={readonly}
                       onClick={() => onEdit(r)} title={t("jalon.details")}>
-                {r.nature === "tech" && <><GearIcon title={t("jalon.nature_tech")} />{" "}</>}
+                {r.nature === "tech" && <><GearIcon title={t("jalon.nature_tech_tip", { def: t("jalon.nature_tech_hint") })} />{" "}</>}
                 {r.title}
                 {r.month ? <span className="small muted">{` (${monthLabel(r.month, lang)})`}</span> : null}
                 {!r.nature && <span className="small" style={{ color: "var(--orange)" }}>{` (${t("jalon.nature_none")})`}</span>}
@@ -1229,7 +1229,7 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName }
     }
     return (
       <li className="dep-row">
-        <span className="dep-row-kind">{tech && <><GearIcon />{" "}</>}{kind}</span>
+        <span className="dep-row-kind" title={tech ? t("jalon.nature_tech_hint") : undefined}>{tech && <><GearIcon />{" "}</>}{kind}</span>
         <span className="dep-row-main">
           <span className="dep-row-title">{title}</span>
           {meta && <span className="dep-row-meta">{meta}</span>}
@@ -1268,7 +1268,7 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName }
                   {head && <li className="dep-pop-head" role="presentation">{head}</li>}
                   <li role="option" aria-selected={i === active} className={`dep-pop-opt${i === active ? " active" : ""}`}
                       onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}>
-                    <span className="dep-pop-title">{o.tech && <><GearIcon title={t("jalon.nature_tech")} />{" "}</>}{o.title}</span>
+                    <span className="dep-pop-title">{o.tech && <><GearIcon title={t("jalon.nature_tech_tip", { def: t("jalon.nature_tech_hint") })} />{" "}</>}{o.title}</span>
                     {o.meta && <span className="dep-pop-meta">{o.meta}</span>}
                   </li>
                 </Fragment>
@@ -1290,8 +1290,7 @@ function NatureChoice({ value, onPick, t }: { value: "tech" | "func" | null; onP
         <button key={n} type="button" role="radio" aria-checked={value === n}
                 className={`nature-card${value === n ? " on" : ""}`} onClick={() => onPick(n)}>
           <span className="nature-card-title">{n === "tech" && <><GearIcon />{" "}</>}{t(`jalon.nature_${n}`)}</span>
-          <span className="nature-card-desc">{t(`jalon.nature_${n}_desc`)}</span>
-          <span className="nature-card-ex">{t(`jalon.nature_${n}_ex`)}</span>
+          <span className="nature-card-desc">{t(`jalon.nature_${n}_hint`)}</span>
         </button>
       ))}
     </div>

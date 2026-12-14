@@ -27,6 +27,18 @@ visible par l'utilisateur**. Jusqu'en 5.1 :
 | Jalons existants | Sans nature, affichés **« À qualifier »**. La fenêtre du jalon impose de choisir avant d'enregistrer, et la saisie compte les jalons à qualifier. Rien n'est deviné. |
 | Indicateurs | Le % d'avancement du trimestre compte toujours tous les jalons. Le dashboard gagne un signal « jalons qui attendent une dépendance en retard ou à risque ». |
 
+### Définitions
+
+Validées avec le métier, affichées sous les cartes de l'étape Nature et en info-bulle
+partout où la nature apparaît (liste de saisie, roadmap, légende, filtres, export).
+
+- **Fonctionnel** : visible par l'utilisateur ou le client (un service ouvert, une
+  offre, une fonctionnalité).
+- **Technique** : prérequis invisible pour le client, dont d'autres jalons dépendent
+  (socle, montée de version, migration, réseau, sécurité).
+
+Pour trancher : le client s'en rend-il compte le jour de la livraison ?
+
 ## 3. Les écrans
 
 ### Saisie (fenêtre d'un jalon)
