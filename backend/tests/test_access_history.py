@@ -66,6 +66,8 @@ def test_a_gatekeeper_sees_every_decision(client, seeded, db):
     """
     theirs = _sso_user(db, email="theirs@test")
     others = _sso_user(db, email="others@test")
+    theirs.requested_tribe_id = seeded["t1"]   # declared while waiting (docs/05)
+    db.commit()
 
     login(client, seeded["tribe"])
     assert client.post(f"/api/access-requests/{theirs.id}/approve",

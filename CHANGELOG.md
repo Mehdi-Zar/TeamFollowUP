@@ -1,5 +1,20 @@
 # Changelog
 
+## 5.4.0 (2026-12-14)
+
+Migration `0061_access_request_tribe`.
+
+- **Une demande d'accès va à la bonne tribu.** Un nouvel utilisateur n'avait pas de
+  tribu : tous les tribe leaders voyaient sa demande et pouvaient le faire entrer dans
+  la leur. La tribu vient maintenant de l'organisation (une équipe qui porte déjà son
+  e-mail), sinon de ce que la personne indique sur l'écran d'attente (tribu, et squad
+  si elle la connaît). Seuls les tribe leaders de cette tribu voient, valident ou
+  refusent la demande ; une demande sans tribu connue ne va qu'aux administrateurs,
+  qui peuvent l'envoyer à une tribu. La page Accès dit d'où vient la tribu.
+- **Partir d'un jalon existant.** Sur la première étape d'un nouveau jalon, un bouton
+  ouvre la liste des jalons de la squad : un clic reprend tout dans le nouveau, au
+  trimestre où on l'ajoute, statut « Pas démarré ».
+
 ## 5.3.0 (2026-12-14)
 
 - **Statut « Pas démarré ».** Un cinquième statut de jalon, gris, pour ce qui n'a pas

@@ -81,7 +81,10 @@ export default function AccessRequestsPage() {
           {data.requests.map((r) => (
             <RequestRow key={r.id} req={r} opts={data} roleLabel={roleLabel} t={t}
               onApprove={(body) => act(() => api.post(`/api/access-requests/${r.id}/approve`, body), "access.approved")}
-              onDeny={() => act(() => api.post(`/api/access-requests/${r.id}/deny`, {}), "access.denied")} />
+              onDeny={() => act(() => api.post(`/api/access-requests/${r.id}/deny`, {}), "access.denied")}
+              onRoute={!data.tribe_locked
+                ? (tribeId: number | null) => act(() => api.post(`/api/access-requests/${r.id}/route`, { tribe_id: tribeId }), "access.routed")
+                : undefined} />
           ))}
         </div>
       )}
@@ -203,19 +206,27 @@ function HistoryRow({ h, t, roleLabel, formatDateTime }: {
  * @param onApprove approve with the chosen role and optional tribe/squad ids
  * @param onDeny    reject the request (only rendered when `opts.can_deny`)
  */
-function RequestRow({ req, opts, roleLabel, t, onApprove, onDeny, submitLabel }: {
+function RequestRow({ req, opts, roleLabel, t, onApprove, onDeny, onRoute, submitLabel }: {
   req: AccessRequest; opts: AccessOptions; roleLabel: (r: Role) => string; t: (k: string) => string;
   onApprove: (body: { role: Role; tribe_id?: number | null; squad_id?: number | null }) => void;
   // Absent quand la ligne sert a retablir un acces: on ne refuse pas un compte
   // deja refuse, on le rend.
   onDeny?: () => void;
+  /** Administrators: send the request to a tribe (its leaders decide), or back
+   *  to the administrators alone (null). */
+  onRoute?: (tribeId: number | null) => void;
   submitLabel?: string;
 }) {
   // The role asked for, shown in the badge above, is the one offered first: the
   // one-click approval granted the first role of the list instead.
   const [role, setRole] = useState<Role>(opts.roles.includes(req.role) ? req.role : opts.roles[0]);
-  const [tribeId, setTribeId] = useState<number | "">(opts.tribes[0]?.id ?? "");
-  const [squadId, setSquadId] = useState<number | "">("");
+  // The tribe and squad the request belongs to (organisation or declared),
+  // offered first.
+  const hintTribe = req.request_tribe_id && opts.tribes.some((x) => x.id === req.request_tribe_id) ? req.request_tribe_id : null;
+  const [tribeId, setTribeId] = useState<number | "">(hintTribe ?? opts.tribes[0]?.id ?? "");
+  const [squadId, setSquadId] = useState<number | "">(
+    req.request_squad_id && opts.squads.some((s) => s.id === req.request_squad_id) ? req.request_squad_id : "");
+  const [routeTo, setRouteTo] = useState<number | "">("");
   // Only the squads of the chosen tribe: a person approved into one tribe with a
   // squad of another was possible.
   const squads = opts.tribe_locked || tribeId === "" ? opts.squads
@@ -234,6 +245,27 @@ function RequestRow({ req, opts, roleLabel, t, onApprove, onDeny, submitLabel }:
         </div>
         <span className="badge">{t("access.proposed")}{t("common.colon")}{roleLabel(req.role)}</span>
       </div>
+      {req.request_source !== undefined && (
+        <div className="small">
+          {req.request_tribe_id
+            ? <>{t("access.req_tribe")}{t("common.colon")}<span className="strong">{req.request_tribe}</span>
+                {req.request_squad ? `, ${req.request_squad}` : ""}{" "}
+                <span className="muted">({t(`access.req_src_${req.request_source}`)})</span></>
+            : <span style={{ color: "var(--orange)" }}>{t("access.req_tribe_unknown")}</span>}
+        </div>
+      )}
+      {onRoute && (
+        <div className="inline small" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label htmlFor={`route-${req.id}`} style={{ margin: 0 }}>{t("access.route_to")}</label>
+          <select id={`route-${req.id}`} style={{ width: "auto" }} value={routeTo}
+                  onChange={(e) => setRouteTo(e.target.value ? Number(e.target.value) : "")}>
+            <option value="">{t("access.route_pick")}</option>
+            {opts.tribes.filter((x) => x.id !== req.request_tribe_id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <button type="button" className="btn-secondary btn-sm" disabled={routeTo === ""}
+                  onClick={() => routeTo !== "" && onRoute(routeTo)}>{t("access.route_send")}</button>
+        </div>
+      )}
 
       <div className="inline" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div>

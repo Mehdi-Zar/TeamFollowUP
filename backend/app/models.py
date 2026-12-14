@@ -94,6 +94,15 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")
     # Tribe the user belongs to; NULL for admins (who are global / cross-tribe).
     tribe_id: Mapped[int | None] = mapped_column(ForeignKey("tribes.id"), nullable=True, index=True)
+    # A pending account: the tribe (and squad) it says it belongs to, or that an
+    # administrator routed it to. Read only when the organisation does not
+    # already tell (access.request_scope).
+    # use_alter: squads point back to users (leader), the cycle must not decide
+    # the order tables are created and dropped in.
+    requested_tribe_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tribes.id", ondelete="SET NULL", use_alter=True, name="fk_users_requested_tribe"), nullable=True)
+    requested_squad_id: Mapped[int | None] = mapped_column(
+        ForeignKey("squads.id", ondelete="SET NULL", use_alter=True, name="fk_users_requested_squad"), nullable=True)
     # Stable IdP subject identifier for SSO logins (indexed for callback lookup).
     auth_subject: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     # The identity provider's own id for the account when it provisions it over

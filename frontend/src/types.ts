@@ -219,6 +219,14 @@ export interface AccessRequest {
   auth_subject?: string | null;
   created_at?: string | null;
   last_login_at?: string | null;
+  /** The tribe the request belongs to (docs/05) and where that comes from:
+   *  the account, the organisation (a team line with the e-mail), or what the
+   *  person declared while waiting. Null: nobody knows yet, administrators only. */
+  request_tribe_id?: number | null;
+  request_tribe?: string | null;
+  request_squad_id?: number | null;
+  request_squad?: string | null;
+  request_source?: "account" | "org" | "declared" | null;
 }
 
 /** One line of the access history: an SSO arrival, or the decision taken on it.

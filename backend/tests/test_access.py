@@ -42,6 +42,8 @@ def test_admin_sees_and_approves_request(client, seeded, db):
 
 def test_tribe_leader_scope(client, seeded, db):
     u = _pending(db)
+    u.requested_tribe_id = seeded["t1"]   # the person said tribe 1 (docs/05)
+    db.commit()
     login(client, seeded["tribe"])
     opts = client.get("/api/access-requests").json()
     assert set(opts["roles"]) == {"squad_leader", "contributor", "member"}
@@ -71,6 +73,8 @@ def test_a_squad_leader_does_not_review_access(client, seeded, db):
 def test_a_tribe_leader_places_into_one_of_their_squads(client, seeded, db):
     """Ce que le squad leader faisait remonte d'un cran, avec le meme resultat."""
     u = _pending(db)
+    u.requested_tribe_id = seeded["t1"]   # declared while waiting (docs/05)
+    db.commit()
     login(client, seeded["tribe"])
     opts = client.get("/api/access-requests").json()
     assert opts["roles"] == ["squad_leader", "contributor", "member"] and opts["can_deny"] is True

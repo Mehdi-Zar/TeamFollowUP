@@ -114,6 +114,18 @@ class AccessRequestOut(ORMModel):
     last_login_at: Optional[datetime] = None
 
 
+class AccessDeclareIn(BaseModel):
+    """The tribe (and squad) a person waiting for access says they belong to."""
+    tribe_id: int
+    squad_id: Optional[int] = None
+
+
+class AccessRouteIn(BaseModel):
+    """Where an administrator sends a pending request: a tribe, or null for the
+    administrators alone."""
+    tribe_id: Optional[int] = None
+
+
 class AccessApproveIn(BaseModel):
     """Admin decision when validating a pending account: final role and placement."""
     role: str

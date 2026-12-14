@@ -14,7 +14,7 @@ strictly scoped to what the approver may grant.
 from __future__ import annotations
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .deps import record_audit
@@ -41,6 +41,89 @@ def approval_roles(actor: User) -> list[str]:
     return []
 
 
+def request_scope(db: Session, u: User) -> dict:
+    """The tribe (and squad) an access request belongs to, and where that comes
+    from: the account itself when provisioning gave it one, else the
+    organisation (a team line already carrying the person's e-mail, all in one
+    tribe), else what the person declared on the waiting screen (or where an
+    administrator routed it). ``tribe_id`` None: nobody knows yet, the request is
+    the administrators' alone."""
+    from .models import Member
+    if u.tribe_id is not None:
+        sq = db.get(Squad, u.requested_squad_id) if u.requested_squad_id else None
+        return {"tribe_id": u.tribe_id, "squad_id": sq.id if sq and sq.tribe_id == u.tribe_id else None,
+                "source": "account"}
+    email = (u.email or "").strip().lower()
+    cond = [Member.user_id == u.id]
+    if email:
+        cond.append(func.lower(Member.email) == email)
+    lines = list(db.scalars(select(Member).where(or_(*cond))).all())
+    squads = [sq for sq in (db.get(Squad, ln.squad_id) for ln in lines) if sq is not None]
+    tribes = {sq.tribe_id for sq in squads}
+    if len(tribes) == 1:
+        return {"tribe_id": next(iter(tribes)), "squad_id": squads[0].id if len({sq.id for sq in squads}) == 1 else None,
+                "source": "org"}
+    if u.requested_tribe_id is not None:
+        sq = db.get(Squad, u.requested_squad_id) if u.requested_squad_id else None
+        return {"tribe_id": u.requested_tribe_id,
+                "squad_id": sq.id if sq and sq.tribe_id == u.requested_tribe_id else None, "source": "declared"}
+    return {"tribe_id": None, "squad_id": None, "source": None}
+
+
+def pending_for(db: Session, reviewer: User) -> list[User]:
+    """The pending requests this reviewer decides: every one for an
+    administrator, those of their own tribe for a tribe leader. A request whose
+    tribe nobody knows yet is the administrators' alone: a tribe leader used to
+    see every request and could let anyone into their own tribe."""
+    rows = pending_users(db)
+    if reviewer.role == ADMIN:
+        return rows
+    if reviewer.role == TRIBE and reviewer.tribe_id is not None:
+        return [u for u in rows if request_scope(db, u)["tribe_id"] == reviewer.tribe_id]
+    return []
+
+
+def declare_scope(db: Session, u: User, tribe_id: int, squad_id: int | None) -> User:
+    """The person waiting says which tribe (and squad) they belong to. Sends the
+    request to that tribe's leaders. Only while pending."""
+    from .models import Tribe
+    if u.status != "pending":
+        raise HTTPException(status_code=409, detail="Cette demande a déjà été traitée.")
+    if db.get(Tribe, tribe_id) is None:
+        raise HTTPException(status_code=404, detail="Tribe introuvable")
+    if squad_id is not None:
+        sq = db.get(Squad, squad_id)
+        if sq is None or sq.tribe_id != tribe_id:
+            raise HTTPException(status_code=400, detail="Cette squad n'est pas dans cette tribe.")
+    changed = u.requested_tribe_id != tribe_id
+    u.requested_tribe_id, u.requested_squad_id = tribe_id, squad_id
+    record_audit(db, u.id, "access.declare", entity="user", entity_id=u.id,
+                 detail={"tribe_id": tribe_id, "squad_id": squad_id})
+    if changed:
+        db.flush()
+        notify_access_request(db, u)
+    return u
+
+
+def route_request(db: Session, actor: User, target: User, tribe_id: int | None) -> User:
+    """An administrator sends a pending request to a tribe (its leaders then see
+    it), or back to the administrators alone (None)."""
+    from .models import Tribe
+    if actor.role != ADMIN:
+        raise HTTPException(status_code=403, detail="Réservé aux administrateurs.")
+    if target.status != "pending":
+        raise HTTPException(status_code=409, detail="Cette demande a déjà été traitée.")
+    if tribe_id is not None and db.get(Tribe, tribe_id) is None:
+        raise HTTPException(status_code=404, detail="Tribe introuvable")
+    target.requested_tribe_id, target.requested_squad_id = tribe_id, None
+    record_audit(db, actor.id, "access.route", entity="user", entity_id=target.id,
+                 detail={"email": target.email, "tribe_id": tribe_id})
+    db.flush()
+    if tribe_id is not None:
+        notify_access_request(db, target)
+    return target
+
+
 def pending_users(db: Session) -> list[User]:
     """All accounts awaiting validation (oldest first)."""
     return list(db.scalars(
@@ -57,7 +140,7 @@ def pending_count(db: Session, reviewer: User) -> int:
     """
     if not can_review_access(reviewer):
         return 0
-    return int(db.scalar(select(func.count()).select_from(User).where(User.status == "pending")) or 0)
+    return len(pending_for(db, reviewer))
 
 
 #: Audit actions that make up the access story: an account appearing through SSO,
@@ -156,6 +239,8 @@ def approve(db: Session, actor: User, target: User, *, role: str,
     # into their tribe.
     if actor.role != ADMIN and target.tribe_id is not None and target.tribe_id != actor.tribe_id:
         raise HTTPException(status_code=403, detail="Ce compte n'est pas dans votre tribe.")
+    if was == "pending" and actor.role == TRIBE and request_scope(db, target)["tribe_id"] != actor.tribe_id:
+        raise HTTPException(status_code=403, detail="Cette demande n'est pas pour votre tribe.")
     if was == "disabled" and actor.role != ADMIN:
         if target.role == ADMIN:
             raise HTTPException(status_code=403, detail="Seul un administrateur rétablit un administrateur.")
@@ -230,6 +315,8 @@ def deny(db: Session, actor: User, target: User) -> User:
     if actor.role == TRIBE:
         if target.role == ADMIN:
             raise HTTPException(status_code=403, detail="Un tribe leader ne révoque pas un administrateur.")
+        if target.status == "pending" and request_scope(db, target)["tribe_id"] != actor.tribe_id:
+            raise HTTPException(status_code=403, detail="Cette demande n'est pas pour votre tribe.")
         # A request already attached to another tribe is that tribe's to decide.
         if target.tribe_id is not None and target.tribe_id != actor.tribe_id:
             raise HTTPException(status_code=403, detail="Ce compte n'est pas dans votre tribe.")
@@ -290,15 +377,13 @@ def managed_accounts(db: Session, actor: User) -> list[dict]:
 # ----- notifications ----------------------------------------------------------
 
 def _reviewers(db: Session, requester: User | None = None) -> list[User]:
-    """Accounts that should hear about a new access request: active admins and
-    tribe leaders (the gatekeepers). When the request already carries a tribe,
-    only that tribe's leaders (the others cannot place the person anyway)."""
+    """Accounts that should hear about a new access request: active admins, and
+    the leaders of the request's tribe when it is known (request_scope). A
+    request whose tribe nobody knows yet goes to the administrators alone."""
     q = select(User).where(User.status == "active", User.role.in_([ADMIN, TRIBE]))
     rows = list(db.scalars(q).all())
-    tid = getattr(requester, "tribe_id", None)
-    if tid is not None:
-        rows = [u for u in rows if u.role == ADMIN or u.tribe_id == tid]
-    return rows
+    tid = request_scope(db, requester)["tribe_id"] if requester is not None else None
+    return [u for u in rows if u.role == ADMIN or (tid is not None and u.tribe_id == tid)]
 
 
 def notify_access_request(db: Session, requester: User) -> None:

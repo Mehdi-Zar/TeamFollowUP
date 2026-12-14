@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "5.3.0"
+    "version": "5.4.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -7813,6 +7813,115 @@
         }
       }
     },
+    "/api/access-requests/mine": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "summary": "My Request",
+        "description": "For the person waiting: the tribe their request goes to (when the\norganisation or a previous choice tells), and the tribes and squads to\nchoose from when it does not. Pending accounts only.",
+        "operationId": "my_request_api_access_requests_mine_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Declare My Tribe",
+        "description": "The person waiting says which tribe (and squad) they belong to: the\nrequest goes to that tribe's leaders. Ignored where the organisation already\ntells (it wins).",
+        "operationId": "declare_my_tribe_api_access_requests_mine_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessDeclareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/access-requests/{user_id}/route": {
+      "post": {
+        "tags": [
+          "access"
+        ],
+        "summary": "Route Request",
+        "description": "Administrators: send a pending request to a tribe (its leaders decide it),\nor back to the administrators alone (tribe_id null).",
+        "operationId": "route_request_api_access_requests__user_id__route_post",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRouteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/access-requests": {
       "get": {
         "tags": [
@@ -15401,6 +15510,49 @@
         ],
         "title": "AccessApproveIn",
         "description": "Admin decision when validating a pending account: final role and placement."
+      },
+      "AccessDeclareIn": {
+        "properties": {
+          "tribe_id": {
+            "type": "integer",
+            "title": "Tribe Id"
+          },
+          "squad_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Squad Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tribe_id"
+        ],
+        "title": "AccessDeclareIn",
+        "description": "The tribe (and squad) a person waiting for access says they belong to."
+      },
+      "AccessRouteIn": {
+        "properties": {
+          "tribe_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tribe Id"
+          }
+        },
+        "type": "object",
+        "title": "AccessRouteIn",
+        "description": "Where an administrator sends a pending request: a tribe, or null for the\nadministrators alone."
       },
       "AuditOut": {
         "properties": {

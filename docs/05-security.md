@@ -129,9 +129,23 @@ IdP login is necessary but not sufficient - identity ≠ access.
 - **Delegated, scoped validation** (`app/access.py`, `POST /api/access-requests/*`):
   admins validate anyone (any role/tribe); tribe leaders validate into **their
   tribe** (squad_leader/member); squad leaders validate into **their own squad**
-  (member). The *visibility* of the pending queue is broad (a new account has no
-  tribe yet) but the *grant* is strictly scoped - and **deny** (disable) is reserved
-  to admin / tribe leaders. Every decision is audited (`access.approve|deny`).
+  (member). **Deny** (disable) is reserved to admin / tribe leaders. Every decision
+  is audited (`access.approve|deny`).
+- **Whose request it is** (5.4, `access.request_scope`, migration
+  `0061_access_request_tribe`). A pending request belongs to a tribe, taken in this
+  order: the account's own tribe (when provisioning gave one), else the
+  organisation (team lines already carrying the person's e-mail, all in one tribe),
+  else what the person declared on the waiting screen (`GET|PUT
+  /api/access-requests/mine`, `users.requested_tribe_id|requested_squad_id`), or
+  where an administrator routed it (`POST /api/access-requests/{id}/route`). A
+  tribe leader only **sees, approves and denies** the requests of their tribe
+  (`access.pending_for`, 403 otherwise); a request whose tribe nobody knows goes to
+  the administrators alone, in the queue and in the notifications. Before 5.4 every
+  tribe leader saw every request and could let anyone into their own tribe.
+  `/mine` is open to a pending account (`get_current_user_any_status`) and lists
+  the tribe and squad names only, so the person can say where they belong.
+  Validating a **contributor** requires a squad: the person is named contributor of
+  it (the role alone opens no reporting).
 - **Decision history** (`GET /api/access-requests/history`, `access.decision_history`):
   the review screen shows what has already been handled, not only what is queued.
   It is read from the **audit trail**, the only place that records *who decided*:

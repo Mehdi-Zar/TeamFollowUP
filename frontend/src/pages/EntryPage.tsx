@@ -665,6 +665,9 @@ function RoadmapEditor({ squad, year, onChange, readonly, naOn, naReadonly, t, r
         <JalonModal key={editing.id ?? `new-${editing.title ?? ""}-${editing.quarter}`}
                     jalon={editing} members={squad.members} onSave={save} error={err}
                     onDuplicate={editing.id ? () => { setErr(null); setEditing(copyJalon(editing, t("jalon.copy_suffix"))); } : undefined}
+                    sources={editing.id ? undefined : all}
+                    onStartFrom={(src: RoadmapItem) => { setErr(null);
+                      setEditing({ ...copyJalon(src, t("jalon.copy_suffix")), year: editing.year, quarter: editing.quarter, month: null }); }}
                     onDelete={editing.id ? async () => { await remove(editing as RoadmapItem); setEditing(null); } : undefined}
                     onCancel={() => { setEditing(null); setErr(null); }} t={t} roadmap={roadmap} squads={squads} tribes={tribes}
                     currentSquadId={squad.id} tribeId={squad.tribe_id} />
@@ -899,7 +902,7 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
  * quarter, owner suggestions from squad members, and dependencies that can be
  * free text, other squads or tribes. Title and initiative are required to save.
  */
-function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, error, t, roadmap, squads, tribes, currentSquadId, tribeId }: any) {
+function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, sources, onStartFrom, error, t, roadmap, squads, tribes, currentSquadId, tribeId }: any) {
   const { lang } = useI18n();
   const [f, setF] = useState<Partial<RoadmapItem>>(jalon);
   const [saving, setSaving] = useState(false);
@@ -945,6 +948,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, e
   // the ones before it are done, and "Create" waits for the last one. One that
   // exists opens on any step and saves from any of them.
   const isNew = !f.id;
+  const [picking, setPicking] = useState(false);
   // A copy ("Dupliquer") arrives complete: every step is open at once.
   const [reached, setReached] = useState(f.nature ? (f.title?.trim() && f.initiative_id ? 3 : 1) : 0);
   const setAt = (i: number) => { setAtRaw(i); setReached((r) => Math.max(r, i)); };
@@ -1025,9 +1029,25 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, e
         {error && <div style={{ marginBottom: 10 }}><ErrorBanner message={error} /></div>}
 
         {current === "nature" && (
-          <NatureChoice value={f.nature ?? null} t={t}
-                        onPick={(n) => { set("nature", n); if (!f.id || !f.nature) setAt(1); }} />
+          <>
+            <NatureChoice value={f.nature ?? null} t={t}
+                          onPick={(n) => { set("nature", n); if (!f.id || !f.nature) setAt(1); }} />
+            {/* A new milestone may start from one that exists: everything is
+                carried over, the quarter stays the one it was added to. */}
+            {sources?.length > 0 && onStartFrom && (
+              <div className="from-existing">
+                <span className="small muted">{t("jalon.from_existing_or")}</span>
+                <button type="button" className="btn-secondary btn-sm" onClick={() => setPicking(true)}>
+                  {t("jalon.from_existing")}
+                </button>
+              </div>
+            )}
+          </>
         )}
+        {picking && createPortal(
+          <SourcePicker sources={sources} t={t} lang={lang} roadmap={roadmap}
+                        onPick={(src: RoadmapItem) => { setPicking(false); onStartFrom(src); }}
+                        onClose={() => setPicking(false)} />, document.body)}
 
         {current === "essential" && (
           <div className="stack" style={{ gap: 12 }}>
@@ -1422,6 +1442,50 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, 
                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExt(); } }} />
         </Modal>, document.body)}
     </div>
+  );
+}
+
+/** "Partir d'un jalon existant": the squad's milestones, newest year first,
+ *  searchable; a click starts the new one from it. */
+function SourcePicker({ sources, onPick, onClose, t, lang, roadmap }: {
+  sources: RoadmapItem[]; onPick: (r: RoadmapItem) => void; onClose: () => void; t: any; lang: string; roadmap: (s: any) => string;
+}) {
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const rows = [...sources]
+    .filter((r) => !needle || `${r.title} ${r.initiative_tag ?? ""} ${r.owner ?? ""}`.toLowerCase().includes(needle))
+    .sort((a, b) => (b.year - a.year) || (b.quarter - a.quarter) || a.title.localeCompare(b.title));
+  return (
+    <Modal title={t("jalon.from_existing_title")} width={720} onClose={onClose}>
+      <div className="stack" style={{ gap: 10 }}>
+        <input autoFocus value={q} placeholder={t("jalon.dep_table_search_ph")} aria-label={t("jalon.dep_f_search")}
+               onChange={(e) => setQ(e.target.value)} />
+        <div className="small muted">{t("jalon.from_existing_hint")}</div>
+        <div className="dep-table-wrap">
+          <table className="dep-table">
+            <thead><tr>
+              <th>{t("jalon.title")}</th>
+              <th style={{ width: 86 }}>{t("jalon.dep_when")}</th>
+              <th style={{ width: 110 }}>{t("jalon.status")}</th>
+            </tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} onClick={() => onPick(r)} tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === "Enter") onPick(r); }}>
+                  <td>
+                    <span className="dep-t-title">{r.nature === "tech" && <><GearIcon />{" "}</>}{r.title}</span>
+                    {r.initiative_tag && <span className="dep-t-sub">{r.initiative_tag}</span>}
+                  </td>
+                  <td>{whenLabel(r, lang)}</td>
+                  <td>{roadmap(r.status)}</td>
+                </tr>
+              ))}
+              {rows.length === 0 && <tr><td colSpan={3} className="small muted" style={{ padding: 12 }}>{t("jalon.dep_table_empty")}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
