@@ -1,5 +1,32 @@
 # Changelog
 
+## 5.2.0 (2026-12-14)
+
+Jalons techniques, jalons fonctionnels et dépendances entre jalons (docs/42, ADR 0027).
+Migration `0060_jalon_nature_dep`.
+
+- **Un jalon est technique ou fonctionnel.** La nature se choisit à la création, sans
+  valeur par défaut, et l'API la rend obligatoire. Les jalons existants s'affichent
+  « À qualifier » : la saisie les compte et un clic les filtre, la fenêtre d'un jalon
+  demande la nature avant d'enregistrer. Un filtre « Nature » s'ajoute à la liste.
+- **Un jalon peut attendre d'autres jalons.** Nouveau type de dépendance « Jalon »,
+  plusieurs par jalon, de toute tribu, de l'année du jalon ou de celles d'à côté, choisi
+  dans une liste cherchable. Une boucle est refusée. Si le jalon attendu est prévu plus
+  tard, à risque ou bloqué, la fenêtre le dit, sans bloquer et sans toucher au statut.
+- **Débloque.** La fenêtre d'un jalon liste ceux qui l'attendent, et prévient quand un
+  décalage ou un statut à risque les touche. La page de la squad les compte parmi ce que
+  les autres squads attendent d'elle. Aucun mail.
+- **Roadmap.** Filtre Tous / Fonctionnel / Technique, engrenage devant les jalons
+  techniques, ligne « Attend : … » sous un jalon qui en attend d'autres, en rouge quand
+  l'un ne tient pas. Un clic sur un jalon allume ce qu'il attend et ce qu'il débloque.
+- **Tableau de bord.** Une tuile compte les jalons dont une dépendance ne tient pas.
+- **Exports.** Roadmap, frise, initiatives (colonne « Fonct. / Tech. ») et dépendances
+  portent la nature et les liens. Le deck des dépendances groupe aussi par jalon attendu,
+  les incohérences en tête, et ajoute une slide « Chaînes » par initiative. Studio :
+  réglages « Jalons montrés » (roadmap, frise) et « Slide des chaînes ».
+- **Suppression.** Un jalon attendu qui est supprimé laisse aux jalons qui l'attendaient
+  une dépendance en texte ; « Reconduire en N+1 » fait suivre les liens à la copie.
+
 ## 5.1.0 (2026-12-10)
 
 - **Réaffecter un jalon depuis le menu Initiatives.** Dans la fiche d'une initiative, le

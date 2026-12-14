@@ -381,6 +381,9 @@ class RoadmapItem(Base):
     # committee, an audit) and OT (other, named below) are drawn without a tag.
     release_stage: Mapped[str] = mapped_column(String(2), nullable=False, default="EA")
     release_stage_other: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # What the jalon is (docs/42): 'tech' (a prerequisite other jalons wait on) or
+    # 'func' (value a user sees). NULL on jalons written before 5.2: "to qualify".
+    nature: Mapped[str | None] = mapped_column(String(4), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     success_criteria: Mapped[str | None] = mapped_column(Text, nullable=True)
     user_benefit: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -414,7 +417,8 @@ class RoadmapItem(Base):
     # text), in the order they were given. The dependency_* columns above keep the
     # first one, for the frozen submissions and the older API that read only one.
     deps: Mapped[list["RoadmapDependency"]] = relationship(
-        back_populates="item", cascade="all, delete-orphan", order_by="RoadmapDependency.position")
+        back_populates="item", cascade="all, delete-orphan", order_by="RoadmapDependency.position",
+        foreign_keys="RoadmapDependency.item_id")
 
     def dependency_to_text(self, label: str) -> None:
         """Turn a squad or tribe dependency into free text under ``label``, for
@@ -427,22 +431,29 @@ class RoadmapItem(Base):
 
 
 class RoadmapDependency(Base):
-    """One dependency of a milestone: another squad, a tribe, or something outside
-    the app (free text). A milestone can wait on several of each."""
+    """One dependency of a milestone: another squad, a tribe, another jalon
+    (docs/42), or something outside the app (free text). A milestone can wait on
+    several of each."""
     __tablename__ = "roadmap_dependencies"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     item_id: Mapped[int] = mapped_column(ForeignKey("roadmap_items.id", ondelete="CASCADE"),
                                          nullable=False, index=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    kind: Mapped[str] = mapped_column(String(10), nullable=False)  # squad|tribe|text
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)  # squad|tribe|jalon|text
     squad_id: Mapped[int | None] = mapped_column(ForeignKey("squads.id", ondelete="SET NULL"),
                                                  nullable=True, index=True)
     tribe_id: Mapped[int | None] = mapped_column(ForeignKey("tribes.id", ondelete="SET NULL"),
                                                  nullable=True, index=True)
     text: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The jalon waited on (kind 'jalon'). Turned into text before that jalon is
+    # deleted (roadmap.delete_item); SET NULL is only the safety net.
+    jalon_id: Mapped[int | None] = mapped_column(
+        ForeignKey("roadmap_items.id", ondelete="SET NULL", name="fk_roadmap_dep_jalon"),
+        nullable=True, index=True)
 
-    item: Mapped["RoadmapItem"] = relationship(back_populates="deps")
+    item: Mapped["RoadmapItem"] = relationship(back_populates="deps", foreign_keys=[item_id])
+    jalon: Mapped["RoadmapItem | None"] = relationship(foreign_keys=[jalon_id])
     squad: Mapped["Squad | None"] = relationship(foreign_keys=[squad_id])
     tribe: Mapped["Tribe | None"] = relationship(foreign_keys=[tribe_id])
 

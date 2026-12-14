@@ -220,6 +220,8 @@ def delete_tribe(tribe_id: int, db: Session = Depends(get_db), admin: User = Dep
     from ..models import RoadmapDependency
     for dep in db.scalars(select(RoadmapDependency).where(RoadmapDependency.tribe_id == tribe_id)).all():
         dep.kind, dep.text, dep.tribe_id = "text", tribe.name, None
+    from ..jalondeps import detach_squads
+    detach_squads(db, [s.id for s in db.scalars(select(Squad).where(Squad.tribe_id == tribe_id)).all()])
     # Org boxes point at their parent: unlink them first, the delete has no order.
     db.execute(update(OrgNode).where(OrgNode.tribe_id == tribe_id).values(parent_id=None))
     for row in db.scalars(select(OrgNode).where(OrgNode.tribe_id == tribe_id)).all():

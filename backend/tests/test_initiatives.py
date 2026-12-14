@@ -22,7 +22,7 @@ def _create(client, seeded, tag, title=None, tribe="t1", year=YEAR):
 
 
 def _jalon(client, squad_id, init_id, quarter=1, title="J", status="on_track", month=None, year=YEAR):
-    return client.post("/api/roadmap-items", json={
+    return client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": squad_id, "year": year, "quarter": quarter, "month": month, "title": title,
         "status": status, "initiative_id": init_id})
 

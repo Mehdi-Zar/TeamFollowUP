@@ -23,7 +23,9 @@ from pydantic import BaseModel, ConfigDict, Field
 Role = Literal["admin", "tribe_leader", "squad_leader", "member"]
 Rag = Literal["green", "amber", "red"]
 RoadmapStatus = Literal["on_track", "at_risk", "blocked", "done"]
-DependencyKind = Literal["text", "squad", "tribe"]
+DependencyKind = Literal["text", "squad", "tribe", "jalon"]
+# What a jalon is (docs/42): a technical prerequisite or a functional deliverable.
+JalonNature = Literal["tech", "func"]
 # Early Access | General Availability | Not a product release | Other (named in
 # release_stage_other). NP and OT are drawn without a tag.
 ReleaseStage = Literal["EA", "GA", "NP", "OT"]
@@ -168,15 +170,27 @@ class TribeOut(ORMModel):
 
 # ---------- Roadmap item (jalon) ----------
 class DependencyIn(BaseModel):
-    """One dependency of a milestone: a squad, a tribe, or free text."""
+    """One dependency of a milestone: a squad, a tribe, another jalon, or free text."""
     kind: DependencyKind
     squad_id: Optional[int] = None
     tribe_id: Optional[int] = None
+    jalon_id: Optional[int] = None
     text: Optional[str] = Field(default=None, max_length=500)
 
 
 class DependencyOut(DependencyIn):
-    label: Optional[str] = None  # the squad or tribe name, or the text
+    label: Optional[str] = None  # the squad, tribe or jalon name, or the text
+    # For a 'jalon' dependency: what the jalon waited on is and where it stands.
+    jalon_title: Optional[str] = None
+    jalon_squad_id: Optional[int] = None
+    jalon_squad: Optional[str] = None
+    jalon_year: Optional[int] = None
+    jalon_quarter: Optional[int] = None
+    jalon_month: Optional[int] = None
+    jalon_status: Optional[str] = None
+    jalon_nature: Optional[str] = None
+    # True when the jalon waited on is planned after this one, at risk or blocked.
+    late: bool = False
 
 
 class RoadmapItemCreate(BaseModel):
@@ -190,6 +204,7 @@ class RoadmapItemCreate(BaseModel):
     initiative_id: int
     release_stage: ReleaseStage = "EA"  # mandatory EA/GA stage
     release_stage_other: Optional[str] = Field(default=None, max_length=80)
+    nature: JalonNature  # mandatory since 5.2 (docs/42)
     description: Optional[str] = None
     success_criteria: Optional[str] = None
     user_benefit: Optional[str] = None
@@ -212,6 +227,7 @@ class RoadmapItemUpdate(BaseModel):
     initiative_id: Optional[int] = None
     release_stage: Optional[ReleaseStage] = None
     release_stage_other: Optional[str] = Field(default=None, max_length=80)
+    nature: Optional[JalonNature] = None
     description: Optional[str] = None
     success_criteria: Optional[str] = None
     user_benefit: Optional[str] = None
@@ -243,6 +259,7 @@ class RoadmapItemOut(ORMModel):
     initiative_title: Optional[str] = None
     release_stage: ReleaseStage
     release_stage_other: Optional[str] = Field(default=None, max_length=80)
+    nature: Optional[JalonNature] = None  # null: written before 5.2, "to qualify"
     description: Optional[str] = None
     success_criteria: Optional[str] = None
     user_benefit: Optional[str] = None
@@ -252,10 +269,30 @@ class RoadmapItemOut(ORMModel):
     dependency_tribe_id: Optional[int] = None
     dependency_label: Optional[str] = None  # resolved display label (squad/tribe name or free text)
     dependency_list: list[DependencyOut] = []  # every dependency, the first one mirrored above
+    # How many jalons wait on this one (docs/42: "Débloque : n jalons").
+    dependents_count: int = 0
     risks: Optional[str] = None
     owner: Optional[str] = None
     status: RoadmapStatus
     display_order: int
+
+
+class JalonRefOut(BaseModel):
+    """A jalon seen from another one (docs/42): to pick as a dependency, or as a
+    jalon waiting on it. Never anything about an OTD."""
+    id: int
+    title: str
+    squad_id: int
+    squad_name: Optional[str] = None
+    tribe_name: Optional[str] = None
+    initiative_tag: Optional[str] = None
+    year: int
+    quarter: int
+    month: Optional[int] = None
+    status: str
+    nature: Optional[str] = None
+    # For a jalon waiting on another: does that one hold for it?
+    late: bool = False
 
 
 # ---------- Initiative (tribe-level) & OTD ----------
@@ -368,7 +405,9 @@ class DependentItemOut(BaseModel):
     quarter: int
     title: str
     status: RoadmapStatus
-    via: DependencyKind  # 'squad' = direct, 'tribe' = via this squad's tribe
+    via: DependencyKind  # 'squad' = direct, 'tribe' = via this squad's tribe, 'jalon' = one of its jalons
+    jalon_title: Optional[str] = None  # via 'jalon': which of this squad's jalons is waited on
+    late: bool = False                 # via 'jalon': that jalon does not hold for it
 
 
 # ---------- Quarter progress ----------
@@ -697,6 +736,8 @@ class SquadCard(BaseModel):
     quarter_breakdowns: dict       # {"1": {total,on_track,at_risk,blocked,done}, ...}
     blocked_count: int             # over the year
     at_risk_count: int             # over the year
+    # docs/42: jalons of the year waiting on a jalon that does not hold.
+    late_dep_count: int = 0
     counts: dict
     members_count: int
     freshness: dict
@@ -707,6 +748,7 @@ class DashboardSummary(BaseModel):
     squads_total: int
     blocked_jalons: int
     at_risk_jalons: int
+    late_dep_jalons: int = 0
     squads_stale: int
     avg_progress: int
 

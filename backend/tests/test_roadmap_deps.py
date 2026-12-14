@@ -8,7 +8,7 @@ YEAR = datetime.now(timezone.utc).year
 
 
 def _mk_item(client, squad_id, **extra):
-    body = {"squad_id": squad_id, "year": YEAR, "quarter": 1, "title": "J",
+    body = {"nature": "func", "squad_id": squad_id, "year": YEAR, "quarter": 1, "title": "J",
             "initiative_id": jalon_initiative(squad_id, YEAR, "Landing Zones"), **extra}
     r = client.post("/api/roadmap-items", json=body)
     assert r.status_code == 201, r.text
@@ -23,9 +23,9 @@ def test_every_milestone_belongs_to_an_initiative(client, seeded):
     assert client.post("/api/roadmap-items", json=base).status_code == 422
     # An initiative of another tribe, or of another year: rejected.
     other_tribe = initiative(seeded["t2"], YEAR, "Ailleurs")
-    assert client.post("/api/roadmap-items", json={**base, "initiative_id": other_tribe}).status_code == 400
+    assert client.post("/api/roadmap-items", json={"nature": "func", **base, "initiative_id": other_tribe}).status_code == 400
     other_year = jalon_initiative(sa, YEAR + 1, "Plus tard")
-    assert client.post("/api/roadmap-items", json={**base, "initiative_id": other_year}).status_code == 400
+    assert client.post("/api/roadmap-items", json={"nature": "func", **base, "initiative_id": other_year}).status_code == 400
     # The squad's tribe and the jalon's year: accepted, with its tag and title.
     mine = jalon_initiative(sa, YEAR, "Managed Services")
     out = _mk_item(client, sa, quarter=2, initiative_id=mine, month=5)
@@ -38,7 +38,7 @@ def test_every_milestone_belongs_to_an_initiative(client, seeded):
 def test_the_month_falls_inside_the_quarter(client, seeded):
     login(client, seeded["admin"])
     sa = seeded["squad_a"]
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sa, "year": YEAR, "quarter": 1, "title": "J", "month": 4,
         "initiative_id": jalon_initiative(sa, YEAR)})
     assert r.status_code == 422
@@ -142,7 +142,7 @@ def test_jalons_are_squad_leader_only(client, seeded):
     """Milestones (jalons) are stewarded by the squad's OWN leader (or admin) -
     the tribe leader is deliberately excluded (assert_leads_squad)."""
     sa = seeded["squad_a"]
-    body = {"squad_id": sa, "year": YEAR, "quarter": 1, "title": "J",
+    body = {"nature": "func", "squad_id": sa, "year": YEAR, "quarter": 1, "title": "J",
             "initiative_id": jalon_initiative(sa, YEAR, "LZ")}
 
     # Squad leader of squad A: allowed.

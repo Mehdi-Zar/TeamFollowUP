@@ -51,6 +51,7 @@ understand, run, operate and extend the product **without further explanation**.
 | 39 | [Licence](39-licence.md) | Éditeur, admins |
 | 40 | [Relance du reporting](40-relance-reporting.md) | Tribe leaders, admins |
 | 41 | [Refonte Initiatives, Jalons, OTD (5.0.0) : modèle, reprise de l'existant](41-refonte-initiatives-jalons-otd.md) | Tribe leaders, admins, engineers |
+| 42 | [Jalons techniques, fonctionnels et dépendances entre jalons (5.2.0)](42-jalons-techniques-et-dependances.md) | Tribe leaders, squads, engineers |
 | - | [Guide des menus (captures, regenerable)](Guide-des-menus.html) | Tout le monde |
 | - | [Architecture Decision Records (ADR)](adr/README.md) | Engineers / Architects |
 

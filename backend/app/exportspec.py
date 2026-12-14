@@ -35,6 +35,8 @@ GRID_COLS, GRID_ROWS = 12, 8
 #   text (max), longtext (max), color (#rrggbb or ""), asset (int id or None)
 
 FILTERS = ["all", "attention", "reported", "stale"]
+# docs/42: which jalons a roadmap or a frise shows (all, functional, technical).
+NATURES = ["any", "func", "tech"]
 SORTS = ["order", "severity", "name", "progress"]
 
 SECTION_TYPES: dict[str, dict] = {
@@ -78,6 +80,7 @@ SECTION_TYPES: dict[str, dict] = {
             "mood": {},
             "timeline": {"params": {
                 "show_done": {"kind": "bool", "default": True},
+                "natures": {"kind": "enum", "options": NATURES, "default": "any"},
                 "show_quarter_progress": {"kind": "bool", "default": True},
                 "show_notes": {"kind": "bool", "default": True}}},
             "status_legend": {},
@@ -103,13 +106,17 @@ SECTION_TYPES: dict[str, dict] = {
             "sort": {"kind": "enum", "options": SORTS, "default": "order"},
             "show_themes": {"kind": "enum", "options": ["auto", "always", "never"], "default": "auto"},
             "show_done": {"kind": "bool", "default": True},
+            "natures": {"kind": "enum", "options": NATURES, "default": "any"},
         },
         "blocks": {"header": {}, "legend": {}},
     },
     # ---- the other documents ------------------------------------------------------
     "dependencies": {
         "data": "dependencies", "repeat": "once",
-        "params": {"hide_done": {"kind": "bool", "default": False}},
+        "params": {"hide_done": {"kind": "bool", "default": False},
+                   # docs/42: one slide per initiative, the jalons waited on and
+                   # those waiting on them, on the quarters.
+                   "show_chains": {"kind": "bool", "default": True}},
         "blocks": {"header": {}},
     },
     "initiatives": {
@@ -117,8 +124,8 @@ SECTION_TYPES: dict[str, dict] = {
         "params": {
             "rows_per_slide": {"kind": "int", "min": 6, "max": 20, "default": 16},
             "hide_past": {"kind": "bool", "default": False},
-            "columns": {"kind": "multi", "default": ["squads", "jalons", "progress"],
-                        "options": ["description", "squads", "jalons", "progress"]},
+            "columns": {"kind": "multi", "default": ["squads", "jalons", "natures", "progress"],
+                        "options": ["description", "squads", "jalons", "natures", "progress"]},
         },
         "blocks": {"header": {}},
     },

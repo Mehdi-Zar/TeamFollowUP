@@ -28,7 +28,7 @@ _RT = {
         "squad_scope": "Squad {name}", "more_squads": "… +{n} autres squads",
         "subject": "Rapport hebdomadaire | {scope} | semaine {w}", "synthesis": "Synthèse",
         "subject_personal": "Rapport | {scope} | semaine {w}",
-        "detail_title": "Détail par squad",        "h_roadmap": "Roadmap & jalons",        "no_jalon": "Aucun jalon", "dep": "Dép.", "roadmap_report": "Roadmap",
+        "detail_title": "Détail par squad",        "h_roadmap": "Roadmap & jalons",        "no_jalon": "Aucun jalon", "dep": "Dép.", "roadmap_report": "Roadmap", "waits": "Attend",
         "roadmap_subject": "Roadmap {year}",
         "stage_ea": "Accès anticipé", "stage_ga": "Disponibilité générale",
         "transverse_report": "Reporting transverse", "h_initiatives": "Initiatives",
@@ -85,7 +85,7 @@ _RT = {
         "squad_scope": "Squad {name}", "more_squads": "… +{n} more squads",
         "subject": "Weekly report | {scope} | week {w}", "synthesis": "Summary",
         "subject_personal": "Report | {scope} | week {w}",
-        "detail_title": "Detail by squad",        "h_roadmap": "Roadmap & milestones",        "no_jalon": "No milestone", "dep": "Dep.", "roadmap_report": "Roadmap",
+        "detail_title": "Detail by squad",        "h_roadmap": "Roadmap & milestones",        "no_jalon": "No milestone", "dep": "Dep.", "roadmap_report": "Roadmap", "waits": "Waits on",
         "roadmap_subject": "Roadmap {year}",
         "stage_ea": "Early Access", "stage_ga": "General Availability",
         "transverse_report": "Transverse report", "h_initiatives": "Initiatives",
@@ -278,9 +278,11 @@ def group_by_initiative(items: list[dict]) -> list[tuple[str, list[dict]]]:
 
 _INIT_T = {
     "fr": {"title": "Initiatives", "h_tag": "Tag", "h_init": "Initiative", "h_squad": "Squads",
-           "h_jalons": "Jalons", "h_progress": "Avancement", "none": "Aucune initiative", "year": "Année"},
+           "h_jalons": "Jalons", "h_progress": "Avancement", "none": "Aucune initiative", "year": "Année",
+           "h_natures": "Fonct. / Tech."},
     "en": {"title": "Initiatives", "h_tag": "Tag", "h_init": "Initiative", "h_squad": "Squads",
-           "h_jalons": "Milestones", "h_progress": "Progress", "none": "No initiative", "year": "Year"},
+           "h_jalons": "Milestones", "h_progress": "Progress", "none": "No initiative", "year": "Year",
+           "h_natures": "Func. / Tech."},
 }
 
 # =============================================================================
@@ -296,14 +298,54 @@ _DEP_T = {
            "c_jalon": "Jalon", "c_squad": "Squad (tribe)", "c_trim": "Trim.",
            "c_owner": "Porteur", "c_status": "Statut",
            "t_tribe": "Tribe", "t_squad": "Squad", "t_text": "Externe",
-           "gcount": "{n} jalon(s)", "cross_only": "hors tribe uniquement"},
+           "gcount": "{n} jalon(s)", "cross_only": "hors tribe uniquement",
+           "t_jalon": "Jalon attendu", "late": "Dépendance non tenue",
+           "late_hint": "prévue plus tard que le jalon qui l'attend, à risque ou bloquée",
+           "chains": "Chaînes de dépendances", "ch_from": "Attendu", "ch_to": "Jalon qui attend",
+           "ch_none": "Aucun jalon n'attend un autre jalon",
+           "ch_legend": "Une ligne par lien : la flèche part du jalon attendu vers le jalon qui l'attend, chacun dans le trimestre de sa date."},
     "en": {"title": "Milestone dependencies", "suite": " (cont.)",
            "total": "{n} dependency(ies)", "none": "No dependency",
            "c_jalon": "Milestone", "c_squad": "Squad (tribe)", "c_trim": "Qtr",
            "c_owner": "Owner", "c_status": "Status",
            "t_tribe": "Tribe", "t_squad": "Squad", "t_text": "External",
-           "gcount": "{n} milestone(s)", "cross_only": "cross-tribe only"},
+           "gcount": "{n} milestone(s)", "cross_only": "cross-tribe only",
+           "t_jalon": "Milestone waited on", "late": "Dependency not holding",
+           "late_hint": "planned after the milestone waiting on it, at risk or blocked",
+           "chains": "Dependency chains", "ch_from": "Waited on", "ch_to": "Waiting milestone",
+           "ch_none": "No milestone waits on another milestone",
+           "ch_legend": "One row per link: the arrow runs from the milestone waited on to the one waiting on it, each in the quarter of its date."},
 }
+
+
+# What a jalon is (docs/42), in every document. None: written before 5.2.
+NATURE_LABEL = {
+    "fr": {"tech": "Technique", "func": "Fonctionnel", None: "À qualifier"},
+    "en": {"tech": "Technical", "func": "Functional", None: "To qualify"},
+}
+
+
+def nature_label(nature, lang: str) -> str:
+    """'Technique', 'Fonctionnel' or 'À qualifier' (and English)."""
+    return NATURE_LABEL.get(lang, NATURE_LABEL["fr"]).get(nature if nature in ("tech", "func") else None)
+
+
+def natures_text(it: dict, lang: str) -> str:
+    """'3 / 2' (functional / technical), plus ', 1 à qualifier' when some are not
+    qualified yet (docs/42)."""
+    txt = f'{it.get("func", 0)} / {it.get("tech", 0)}'
+    n = it.get("unqualified", 0)
+    if n:
+        txt += f', {n} {NATURE_LABEL.get(lang, NATURE_LABEL["fr"])[None].lower()}'
+    return txt
+
+
+def quarter_short(year, quarter, month=None, lang: str = "fr") -> str:
+    """'Q3 27' or, with a month, 'Mars 27': where a jalon falls, short."""
+    yy = str(year)[2:] if year else ""
+    if month:
+        return f"{_MONTHS[lang if lang in _MONTHS else 'fr'][month - 1]} {yy}".strip()
+    return f"Q{quarter} {yy}".strip()
 
 
 # Month labels for the roadmap, used by both the HTML timeline and the deck.

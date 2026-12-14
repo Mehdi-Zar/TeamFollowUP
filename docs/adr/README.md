@@ -34,6 +34,7 @@ Risks, Future Evolution**.
 | [0024](0024-licence-par-tribe.md) | Licence par tribe, vérifiée hors ligne | Superseded by 0025 |
 | [0025](0025-licence-au-nom-de-la-tribe.md) | Une licence par tribe, au nom de la tribe | Accepted |
 | [0026](0026-initiative-tag-jalon-et-otd-confidentiel.md) | Une initiative nommee par un tag, un OTD par jalon, confidentiel | Accepted |
+| [0027](0027-nature-du-jalon-et-dependance-jalon.md) | Un jalon est technique ou fonctionnel, et peut attendre d'autres jalons | Accepted |
 
 ## Dependency map
 

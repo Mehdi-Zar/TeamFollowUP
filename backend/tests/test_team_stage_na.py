@@ -32,7 +32,7 @@ def test_role_list_is_set_by_the_admin_and_published(seeded, client):
 
 
 def _jalon(client, sa, **kw):
-    return client.post("/api/roadmap-items", json={
+    return client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sa, "year": YEAR, "quarter": 2, "title": "Comite securite",
         "initiative_id": jalon_initiative(sa, YEAR, "Securite"), **kw})
 

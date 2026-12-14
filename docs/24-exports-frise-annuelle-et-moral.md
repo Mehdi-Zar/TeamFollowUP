@@ -28,7 +28,11 @@ et distribue.
    sur deux est legerement plus fonce, pour que l'oeil compte les colonnes sans
    avoir a lire les noms.
 3. **Les boites de jalons**, en pointille, rangees dans l'ordre des dates, chacune
-   titree du tag de son initiative et reliee a sa date par un trait.
+   titree du tag de son initiative et reliee a sa date par un trait. Depuis 5.2.0,
+   un engrenage gris precede un jalon technique, et un jalon qui attend un jalon
+   prevu plus tard, a risque ou bloque porte « (dep. en retard) » en rouge ; le
+   reglage « Jalons montres » du Studio peut n'en garder qu'une nature
+   ([42](42-jalons-techniques-et-dependances.md)).
 
 ## 2. Les trois regles qui tiennent la mise en page
 

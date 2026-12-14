@@ -116,9 +116,9 @@ def test_deleting_a_tribe_cleans_up_or_says_what_blocks(client, db, seeded):
 def test_unknown_or_foreign_references_are_refused(client, db, seeded):
     login(client, seeded["admin"])
 
-    item = {"squad_id": seeded["squad_a"], "title": "J", "quarter": 1, "year": 2026,
+    item = {"nature": "func", "squad_id": seeded["squad_a"], "title": "J", "quarter": 1, "year": 2026,
             "initiative_id": jalon_initiative(seeded["squad_a"], 2026)}
-    assert client.post("/api/roadmap-items", json={**item, "dependency_kind": "squad",
+    assert client.post("/api/roadmap-items", json={"nature": "func", **item, "dependency_kind": "squad",
                                                    "dependency_squad_id": 999999}).status_code == 400
     ok = client.post("/api/roadmap-items", json=item)
     assert ok.status_code == 201, ok.text

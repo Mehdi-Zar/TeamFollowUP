@@ -228,6 +228,8 @@ def run(db: Session) -> None:
             jal = RoadmapItem(
                 squad_id=s.id, year=year, quarter=q, title=jt,
                 initiative_id=inits[tag].id, release_stage=stage,
+                # docs/42: a third of the jalons are technical prerequisites.
+                nature="tech" if stage == "NP" or ji % 3 == 0 else "func",
                 month=(q - 1) * 3 + 1 + ji % 3 if ji % 2 == 0 else None,
                 status=status, display_order=ji, owner=owner,
                 description=f"{jt} pour la squad {name}.",
@@ -269,6 +271,20 @@ def run(db: Session) -> None:
         ms = sorted(s.members, key=lambda m: m.display_order)
         if len(ms) >= 3:
             ms[2].manager_id = ms[1].id
+    db.flush()
+
+    # ---- Jalons waiting on jalons (docs/42): each squad's first functional jalon
+    # after Q1 waits on a technical jalon of the squad before it. Some land later
+    # than the jalon waiting on them, which is what the alerts are for.
+    from .models import RoadmapDependency
+    for si, (sq, jalons) in enumerate(squad_refs):
+        prev = squad_refs[si - 1][1] if si else []
+        techs = [j for j in prev if j.nature == "tech"]
+        waiting = next((j for j in jalons if j.nature == "func" and j.quarter >= 2), None)
+        if techs and waiting is not None:
+            target = techs[si % len(techs)]
+            db.add(RoadmapDependency(item_id=waiting.id, position=len(waiting.deps), kind="jalon",
+                                     jalon_id=target.id))
     db.flush()
 
     # ---- OTD: the tribe leader commits on the date of one jalon (docs/41). The

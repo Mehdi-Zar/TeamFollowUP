@@ -156,7 +156,9 @@ def run_seed(db: Session) -> None:
                            initiative_id=_init_of[s.id].id,
                            status=_jmap.get(status, status), display_order=o,
                            owner=owner, user_benefit=benefit, description=desc,
-                           success_criteria=success, dependencies=deps, risks=risks))
+                           success_criteria=success, dependencies=deps, risks=risks,
+                           # docs/42: the first jalon of each squad is its technical base.
+                           nature="tech" if o == 0 else "func"))
 
     def prog(s, vals, comments=(None, None, None, None)):
         """Add the four quarterly progress percentages (the comments are no longer

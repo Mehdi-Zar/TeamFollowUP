@@ -19,7 +19,7 @@ from .exportspec import block_on, bparam, sparam
 from .models import KEY_MESSAGES_MAX as KM_MAX
 from .reportcommon import (_people_line, _sep, fmt_date, fmt_datetime, fmt_money, MOOD_CLOUD, MOOD_CLOUD_BOX, MOOD_CLOUD_EYES,
                            MOOD_CLOUD_STROKE,
-                           STAGE_COLOR, _DEP_T, _INIT_T, _MONTHS, _lang,
+                           STAGE_COLOR, _DEP_T, _INIT_T, _MONTHS, _lang, nature_label, natures_text, quarter_short,
                            _status_label, _status_rag, group_by_initiative,
                            mood_cloud_mouth_points, mood_cloud_outline, mood_label,
                            rt, timeline_groups,
@@ -969,6 +969,10 @@ def report_deck(prs, data: dict) -> dict:
             det = {**det, "quarters": [{**qd, "items": [it for it in qd.get("items") or []
                                                         if it.get("status") != "done"]}
                                        for qd in det.get("quarters") or []]}
+        nat = bparam(sec, "timeline", "natures", "any")
+        if nat != "any":
+            det = {**det, "quarters": [{**qd, "items": keep_natures(qd.get("items") or [], nat)}
+                                       for qd in det.get("quarters") or []]}
         groups = timeline_groups(det)
         qprog = bparam(sec, "timeline", "show_quarter_progress", True)
         notes_on = bparam(sec, "timeline", "show_notes", True)
@@ -1136,7 +1140,9 @@ def report_deck(prs, data: dict) -> dict:
                         h += tlines * title_h + 0.04
                     rows = []
                     for it in g["items"]:
-                        label = it["title"] + (f' ({it["stage"]})' if it.get("stage") else "")
+                        label = ((_GEAR if it.get("nature") == "tech" else "") + it["title"]
+                                 + (f' ({it["stage"]})' if it.get("stage") else "")
+                                 + (_LATE_MARK[_lang(lang)] if _is_late(it) else ""))
                         n = 1 if tight else wrap_lines(label, cpl)
                         rows.append((it, label, n))
                         h += n * line_h + (0.03 if tight else 0.05)
@@ -1301,10 +1307,15 @@ def report_deck(prs, data: dict) -> dict:
                 # titres decales de la largeur d'une pastille.
                 status_tick(g["x"] + g["w"] - 0.07 - TICK, cy + h / 2 - TICK / 2,
                             it["status"])
-                runs = [(_wrap_fit(it["title"], g["cpl"], n, reserve=len(stage) + 3 if stage else 0),
+                marks = _mark_len(it, _lang(lang))
+                runs = [(_wrap_fit(it["title"], g["cpl"], n, reserve=(len(stage) + 3 if stage else 0) + marks),
                          B["ink"], False)]
+                if it.get("nature") == "tech":
+                    runs.insert(0, (_GEAR, rgb(_GEAR_RGB), False))
                 if stage:
                     runs.append((f' ({stage})', B["muted"], False))
+                if _is_late(it):
+                    runs.append((_LATE_MARK[_lang(lang)], rgb(_RAG_BRAND["red"]), False))
                 marker_label(g["x"] + 0.07, cy, g["w"] - 0.19 - TICK, h,
                              runs, g["fs"], anchor=MSO_ANCHOR.TOP)
                 cy += h + (0.03 if g["tight"] else 0.05)
@@ -1740,6 +1751,29 @@ def report_deck(prs, data: dict) -> dict:
 
 # « +N » en fin de carte de roadmap: ce qui n'a pas tenu, dit en toutes lettres.
 _RM_MORE = {"fr": "+{n} autres", "en": "+{n} more"}
+# docs/42: a technical jalon carries a gear before its title; a jalon waiting on
+# a jalon that does not hold says it after its stage, in red. The detail (which
+# jalon, when) is in the dependencies deck: a roadmap cell has no room for it.
+_GEAR = "\u2699 "
+_GEAR_RGB = "667085"
+_LATE_MARK = {"fr": " (dép. en retard)", "en": " (dep. late)"}
+
+
+def _is_late(it: dict) -> bool:
+    return any(w.get("late") for w in it.get("waits") or [])
+
+
+def _mark_len(it: dict, lang: str) -> int:
+    """Characters the nature and lateness marks add to a jalon line."""
+    return (len(_GEAR) if it.get("nature") == "tech" else 0) + (len(_LATE_MARK[lang]) if _is_late(it) else 0)
+
+
+def keep_natures(items: list[dict], natures: str) -> list[dict]:
+    """The jalons a Studio setting "Jalons montrés" lets through (any, func, tech).
+    A jalon still to qualify shows only under "any"."""
+    if natures in ("func", "tech"):
+        return [it for it in items if it.get("nature") == natures]
+    return items
 _RM_MORE_ONE = {"fr": "+1 autre", "en": "+1 more"}
 
 # Roadmap deck palette (mirrors the reference "Global Roadmap" deck).
@@ -1920,7 +1954,7 @@ def roadmap_deck(prs, data: dict) -> dict:
             item_cpl = int((w - 0.14) / (0.0062 * _fs(item_fs))) - 2
             if len(specs) > max_lines and (max_lines + 1) * line_h > h - 0.06:
                 item_cpl -= 11
-            stage_len = len(it["stage"]) + 3 if it.get("stage") else 0
+            stage_len = (len(it["stage"]) + 3 if it.get("stage") else 0) + _mark_len(it, lang)
             if item_lines >= 2:
                 it = {**it, "title": _wrap_fit(it["title"], max(8, item_cpl), item_lines, reserve=stage_len)}
             else:
@@ -1929,6 +1963,9 @@ def roadmap_deck(prs, data: dict) -> dict:
             # montrait aucune et ne disait pas ce qui etait bloque.
             rd = p.add_run(); rd.text = "● "
             rd.font.size = Pt(_fs(item_fs)); rd.font.color.rgb = rgb(_RAG_BRAND[_status_rag(it.get("status"))])
+            if it.get("nature") == "tech":
+                rg = p.add_run(); rg.text = _GEAR
+                rg.font.size = Pt(_fs(item_fs)); rg.font.color.rgb = rgb(_GEAR_RGB)
             r1 = p.add_run(); r1.text = it["title"]
             r1.font.size = Pt(_fs(item_fs)); r1.font.color.rgb = C["card_ink"]
             stage = it.get("stage")
@@ -1940,6 +1977,9 @@ def roadmap_deck(prs, data: dict) -> dict:
                 rs.font.color.rgb = STAGE.get(stage, C["card_ink"])
                 rc = p.add_run(); rc.text = ")"
                 rc.font.size = Pt(_fs(item_fs)); rc.font.color.rgb = C["card_ink"]
+            if _is_late(it):
+                rl = p.add_run(); rl.text = _LATE_MARK[lang]
+                rl.font.size = Pt(_fs(item_fs)); rl.font.color.rgb = rgb(_RAG_BRAND["red"])
         if len(specs) > max_lines:
             # Une carte d'une seule ligne n'a pas la place d'une deuxieme: le
             # compte se met au bout de la ligne, au lieu de deborder sur la bande
@@ -2023,7 +2063,7 @@ def roadmap_deck(prs, data: dict) -> dict:
                 head = ("theme", theme, min(2, wrap_lines(theme, tcpl)) * THEME_LINE + PARA_GAP)
             body = []
             for it in group:
-                stage = len(it["stage"]) + 3 if it.get("stage") else 0
+                stage = (len(it["stage"]) + 3 if it.get("stage") else 0) + _mark_len(it, lang)
                 n = min(ITEM_MAX_LINES, wrap_lines("  " + it["title"] + " " * stage, icpl))
                 body.append(("item", it, n * ITEM_LINE + PARA_GAP))
             out.append((head, body))
@@ -2090,10 +2130,14 @@ def roadmap_deck(prs, data: dict) -> dict:
             stage = it.get("stage")
             # PowerPoint revient a la ligne de lui-meme; seul un titre plus long que
             # ITEM_MAX_LINES lignes est coupe, et avec « … ».
-            title = _cut(it["title"], max(8, icpl * ITEM_MAX_LINES - (len(stage) + 3 if stage else 0)))
+            title = _cut(it["title"], max(8, icpl * ITEM_MAX_LINES - (len(stage) + 3 if stage else 0)
+                                          - _mark_len(it, lang)))
             rd = p.add_run(); rd.text = "● "
             rd.font.size = Pt(_fs(FLOW_ITEM_FS))
             rd.font.color.rgb = rgb(_RAG_BRAND[_status_rag(it.get("status"))])
+            if it.get("nature") == "tech":
+                rg = p.add_run(); rg.text = _GEAR
+                rg.font.size = Pt(_fs(FLOW_ITEM_FS)); rg.font.color.rgb = rgb(_GEAR_RGB)
             r1 = p.add_run(); r1.text = title
             r1.font.size = Pt(_fs(FLOW_ITEM_FS)); r1.font.color.rgb = C["card_ink"]
             if stage:
@@ -2101,6 +2145,9 @@ def roadmap_deck(prs, data: dict) -> dict:
                                          (")", C["card_ink"], False)):
                     rr = p.add_run(); rr.text = txt
                     rr.font.size = Pt(_fs(FLOW_ITEM_FS)); rr.font.bold = bold; rr.font.color.rgb = color
+            if _is_late(it):
+                rl = p.add_run(); rl.text = _LATE_MARK[lang]
+                rl.font.size = Pt(_fs(FLOW_ITEM_FS)); rl.font.color.rgb = rgb(_RAG_BRAND["red"])
 
     def flow_section(sec, lanes, themes):
         """La roadmap en pages: les bandes rangees dans l'ordre, une slide apres
@@ -2187,6 +2234,11 @@ def roadmap_deck(prs, data: dict) -> dict:
             lanes = [{**r, "detail": {**(r.get("detail") or {}), "quarters": [
                 {**qd, "items": [it for it in qd.get("items") or [] if it.get("status") != "done"]}
                 for qd in (r.get("detail") or {}).get("quarters") or []]}} for r in lanes]
+        nat = sparam(sec, "natures", "any")
+        if nat != "any":
+            lanes = [{**r, "detail": {**(r.get("detail") or {}), "quarters": [
+                {**qd, "items": keep_natures(qd.get("items") or [], nat)}
+                for qd in (r.get("detail") or {}).get("quarters") or []]}} for r in lanes]
         return lanes
 
     def roadmap_section(sec):
@@ -2231,9 +2283,9 @@ def render_initiatives_pptx(data: dict, *, lang: str = "fr") -> bytes:
     return pptxtpl.save_deck(prs)
 
 
-INIT_COLS = ("description", "squads", "jalons", "progress")
+INIT_COLS = ("description", "squads", "jalons", "natures", "progress")
 _INIT_FRAC = {"tag": 0.14, "title": 0.30, "description": 0.30, "squads": 0.18,
-              "jalons": 0.08, "progress": 0.10}
+              "jalons": 0.08, "natures": 0.12, "progress": 0.10}
 
 
 def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
@@ -2274,6 +2326,8 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
             return ", ".join(it.get("squads") or []) or "-"
         if k == "jalons":
             return str(it.get("jalons", 0))
+        if k == "natures":
+            return natures_text(it, lang)
         if k == "progress":
             return _pct(it.get("progress", 0), lang)
         return it.get(k) or "-"
@@ -2302,7 +2356,8 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
     def table(s, rows, cols):
         keys, wfrac = layout(cols)
         hmap = {"tag": T["h_tag"], "title": T["h_init"], "description": P["h_desc"],
-                "squads": T["h_squad"], "jalons": T["h_jalons"], "progress": T["h_progress"]}
+                "squads": T["h_squad"], "jalons": T["h_jalons"], "natures": T["h_natures"],
+                "progress": T["h_progress"]}
         nrows = max(2, len(rows) + 1)
         table_w = int(prs.slide_width - margin * 2)
         heights = [row_h(it, keys, wfrac) for it in rows] or [0.32]
@@ -2322,12 +2377,12 @@ def initiatives_deck(prs, data: dict, *, lang: str = "fr") -> dict:
             zebra = B["zebra"] if ri % 2 == 0 else B["white"]
             for ci, k in enumerate(keys):
                 val = _cut(text_of(it, k), 2 * cell_cpl(k, keys, wfrac))
-                align = PP_ALIGN.CENTER if k in ("jalons", "progress") else PP_ALIGN.LEFT
+                align = PP_ALIGN.CENTER if k in ("jalons", "natures", "progress") else PP_ALIGN.LEFT
                 cell(tbl.cell(ri, ci), val, 10, B["ink"], bold=(k == "tag"), align=align, fill=zebra)
 
     def initiatives_section(sec):
         PER = int(sparam(sec, "rows_per_slide", 16) or 16)
-        cols = tuple(sparam(sec, "columns", ["squads", "jalons", "progress"]))
+        cols = tuple(sparam(sec, "columns", ["squads", "jalons", "natures", "progress"]))
         head_on = block_on(sec, "header")
         keys, wfrac = layout(cols)
         # Des pages a la hauteur des lignes (une ligne sur deux lignes de texte
@@ -2396,10 +2451,12 @@ def dependencies_deck(prs, data: dict) -> dict:
     SEV = {"blocked": 0, "at_risk": 1, "on_track": 2, "done": 3}
     all_groups = []
     for g in data["groups"]:
-        its = sorted(g["items"], key=lambda it: (SEV.get(it.get("status"), 2), it.get("year") or 0,
-                                                  it.get("quarter") or 0))
+        its = sorted(g["items"], key=lambda it: (not it.get("late"), SEV.get(it.get("status"), 2),
+                                                  it.get("year") or 0, it.get("quarter") or 0))
         all_groups.append({**g, "items": its})
-    all_groups.sort(key=lambda g: min((SEV.get(it.get("status"), 2) for it in g["items"]), default=3))
+    # A jalon waited on that does not hold comes first (docs/42), then severity.
+    all_groups.sort(key=lambda g: (not g.get("late"),
+                                   min((SEV.get(it.get("status"), 2) for it in g["items"]), default=3)))
 
     gen = data["generated_at"]
     gen_str = fmt_datetime(gen, lang) if isinstance(gen, datetime) else str(gen)
@@ -2454,8 +2511,13 @@ def dependencies_deck(prs, data: dict) -> dict:
 
     def group_header(s, y, g, cont):
         rect(s, margin, y, content_w, GRP_H, rgb("#EEF2FF"))
-        tlbl = {"tribe": T["t_tribe"], "squad": T["t_squad"], "text": T["t_text"]}.get(g["target_type"], "")
-        if g["target_type"] == "squad" and g.get("target_tribe"):
+        tlbl = {"tribe": T["t_tribe"], "squad": T["t_squad"], "text": T["t_text"],
+                "jalon": T["t_jalon"]}.get(g["target_type"], "")
+        if g["target_type"] == "jalon":
+            tlbl = (f'{tlbl}, {nature_label(g.get("target_nature"), lang)}, '
+                    f'{quarter_short(g.get("target_year"), g.get("target_quarter"), g.get("target_month"), lang)}, '
+                    f'{_status_label(g.get("target_status"), lang)}')
+        if g["target_type"] in ("squad", "jalon") and g.get("target_tribe"):
             tlbl = f'{tlbl}, {g["target_tribe"]}'
         txt = f'▶  {g["target_label"]}   ({tlbl})' + (T["suite"] if cont else "")
         textbox(s, colx[0], y, content_w - int(Inches(2.4)), GRP_H, _cut(txt, 110), 12, bold=True, color=B["navy"])
@@ -2470,7 +2532,8 @@ def dependencies_deck(prs, data: dict) -> dict:
     def data_row(s, y, it, zebra):
         if zebra:
             rect(s, margin, y, content_w, ROW_H, rgb("#F8FAFC"))
-        vals = [trunc(it["jalon"], 62),
+        late_txt = f' ({T["late"].lower()})' if it.get("late") else ""
+        vals = [trunc(it["jalon"], 62 - len(late_txt)),
                 trunc(f'{it["squad_name"]} ({it["tribe_name"]})', 34),
                 f'Q{it["quarter"]} {str(it["year"])[2:]}',
                 trunc(it["owner"] or "-", 24),
@@ -2478,7 +2541,11 @@ def dependencies_deck(prs, data: dict) -> dict:
         colors = [B["ink"], B["muted"], B["ink"], B["ink"], rgb(_RAG_BRAND[_status_rag(it["status"])])]
         bolds = [True, False, False, False, True]
         for i, v in enumerate(vals):
-            textbox(s, colx[i], y, colw[i], ROW_H, v, 9, bold=bolds[i], color=colors[i], align=aligns[i])
+            box = textbox(s, colx[i], y, colw[i], ROW_H, v, 9, bold=bolds[i], color=colors[i], align=aligns[i])
+            if i == 0 and late_txt:
+                r = box.text_frame.paragraphs[0].add_run(); r.text = late_txt
+                r.font.size = Pt(_fs(8.5)); r.font.bold = False
+                r.font.color.rgb = rgb(_RAG_BRAND["red"])
         return y + ROW_H
 
     state = {"s": None, "y": 0, "head": True}
@@ -2508,5 +2575,118 @@ def dependencies_deck(prs, data: dict) -> dict:
                     open_slide(True)
                     state["y"] = group_header(state["s"], state["y"], g, True)
                 state["y"] = data_row(state["s"], state["y"], it, idx % 2 == 1)
+        if sparam(sec, "show_chains", True):
+            chains_section(sec)
+
+    # ---- docs/42: the chains, one slide (or more) per initiative ------------------
+    # The quarters of the document's year in columns, one row per link: the jalon
+    # waited on in the column of its date, the jalon waiting on it in the column of
+    # its own, and an arrow from the first to the second. A prerequisite planned in
+    # time points forward (left to right); one planned later points backward, and
+    # a link that does not hold (later, at risk, blocked) is drawn red and thicker.
+    # Two jalons of the same quarter share its column, half each. A jalon of
+    # another year sits in the first or last column and says its year.
+    from pptx.enum.shapes import MSO_CONNECTOR
+    from pptx.oxml.ns import qn as _qn
+    CH_X0 = margin
+    CH_COLW = content_w / 4
+    CH_Q_Y, CH_Q_H = Inches(1.22), Inches(0.32)
+    CH_Y0, CH_ROW_H, CH_GAP = Inches(1.68), Inches(0.54), Inches(0.1)
+    CH_BOTTOM = Inches(6.95)
+    CH_PER = int((CH_BOTTOM - CH_Y0 + CH_GAP) // (CH_ROW_H + CH_GAP))
+    CH_PAD = Inches(0.08)
+
+    def ch_col(j):
+        """Column of a jalon on the year's quarters (an earlier year: Q1, a later: Q4)."""
+        if j["year"] < data["year"]:
+            return 0
+        if j["year"] > data["year"]:
+            return 3
+        return max(0, min(3, (j["quarter"] or 1) - 1))
+
+    def ch_box(s, x, w, y, j):
+        sh = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Emu(int(x)), Emu(int(y)),
+                                Emu(int(w)), Emu(int(CH_ROW_H)))
+        sh.adjustments[0] = 0.12
+        sh.fill.solid(); sh.fill.fore_color.rgb = rgb("#F2F4F7")
+        sh.line.color.rgb = rgb("#D0D5DD"); sh.line.width = Pt(0.75); sh.shadow.inherit = False
+        tf = sh.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf.margin_left = Inches(0.07); tf.margin_right = Inches(0.05); tf.margin_top = Emu(0); tf.margin_bottom = Emu(0)
+        width_in = (w - Inches(0.14)) / 914400.0
+        cpl9 = max(10, int(width_in / (0.0068 * _fs(9))))
+        cpl8 = max(10, int(width_in / (0.0066 * _fs(8))))
+        p = tf.paragraphs[0]; p.alignment = PP_ALIGN.LEFT
+        tech = j.get("nature") == "tech"
+        if tech:
+            rg = p.add_run(); rg.text = _GEAR
+            rg.font.size = Pt(_fs(9)); rg.font.color.rgb = rgb(_GEAR_RGB)
+        r = p.add_run(); r.text = _cut(j["title"], cpl9 - (len(_GEAR) if tech else 0))
+        r.font.size = Pt(_fs(9)); r.font.bold = True; r.font.color.rgb = B["ink"]
+        status = _status_label(j["status"], lang)
+        p2 = tf.add_paragraph(); p2.alignment = PP_ALIGN.LEFT
+        r2 = p2.add_run()
+        r2.text = _cut(f'{j["squad"]}, {quarter_short(j["year"], j["quarter"], j.get("month"), lang)}',
+                       max(6, cpl8 - len(status) - 2)) + ", "
+        r2.font.size = Pt(_fs(8)); r2.font.color.rgb = B["muted"]
+        r3 = p2.add_run(); r3.text = status
+        r3.font.size = Pt(_fs(8)); r3.font.bold = True
+        r3.font.color.rgb = rgb(_RAG_BRAND[_status_rag(j["status"])])
+
+    def ch_arrow(s, x1, x2, y, late):
+        cn = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Emu(int(x1)), Emu(int(y)), Emu(int(x2)), Emu(int(y)))
+        cn.line.color.rgb = rgb(_RAG_BRAND["red"]) if late else rgb("#667085")
+        cn.line.width = Pt(2.25 if late else 1.25)
+        cn.shadow.inherit = False
+        ln = cn.line._get_or_add_ln()
+        tail = ln.makeelement(_qn("a:tailEnd"), {"type": "triangle", "w": "med", "len": "med"})
+        ln.append(tail)
+
+    def chains_section(sec):
+        chains = data.get("chains") or []
+        for c in chains:
+            pages = [c["links"][i:i + CH_PER] for i in range(0, len(c["links"]), CH_PER)]
+            for k, links in enumerate(pages):
+                s = new_slide()
+                if state["head"]:
+                    rect(s, 0, 0, SW, Inches(1.05), B["navy"])
+                    textbox(s, margin, Inches(0.14), Inches(11.5), Inches(0.5),
+                            f'{T["chains"]} | {c["tag"]}' + (T["suite"] if k else ""), 22, bold=True,
+                            color=B["white"], anchor=MSO_ANCHOR.TOP)
+                    textbox(s, margin, Inches(0.64), Inches(11.5), Inches(0.3),
+                            _cut(f'{c["title"]}, {c["tribe_name"]}, {rt(lang, "year")} {data["year"]}', 120), 12,
+                            color=rgb("#C7D2FE"), anchor=MSO_ANCHOR.TOP)
+                for qi in range(4):
+                    x = CH_X0 + qi * CH_COLW
+                    rect(s, x + Inches(0.04), CH_Q_Y, CH_COLW - Inches(0.08), CH_Q_H, B["navy"])
+                    textbox(s, x, CH_Q_Y, CH_COLW, CH_Q_H, f'Q{qi + 1} {data["year"]}', 10, bold=True,
+                            color=B["white"], align=PP_ALIGN.CENTER)
+                    if qi:  # the quarter boundaries: a thin structural line
+                        ln = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Emu(int(x)), Emu(int(CH_Y0)),
+                                                    Emu(int(x)), Emu(int(CH_BOTTOM)))
+                        ln.line.color.rgb = rgb("#E4E7EC"); ln.line.width = Pt(0.75); ln.shadow.inherit = False
+                for ri, l in enumerate(links):
+                    y = CH_Y0 + ri * (CH_ROW_H + CH_GAP)
+                    cf, ct = ch_col(l["from"]), ch_col(l["to"])
+                    if cf == ct:
+                        half = (CH_COLW - 3 * CH_PAD) / 2
+                        fx = CH_X0 + cf * CH_COLW + CH_PAD
+                        tx = fx + half + CH_PAD
+                        fw = tw = half
+                    else:
+                        fw = tw = CH_COLW - 2 * CH_PAD
+                        fx = CH_X0 + cf * CH_COLW + CH_PAD
+                        tx = CH_X0 + ct * CH_COLW + CH_PAD
+                    mid = y + CH_ROW_H / 2
+                    # The arrow first: the boxes it touches are drawn over its ends.
+                    if fx < tx:
+                        ch_arrow(s, fx + fw, tx, mid, l["late"])
+                    else:
+                        ch_arrow(s, fx, tx + tw, mid, l["late"])
+                    ch_box(s, fx, fw, y, l["from"])
+                    ch_box(s, tx, tw, y, l["to"])
+                legend = T["ch_legend"]
+                if any(l["late"] for l in links):
+                    legend += f'  {T["late"]} : {T["late_hint"]}.'
+                textbox(s, margin, Inches(7.05), content_w, Inches(0.3), legend, 9, color=B["muted"])
 
     return {"dependencies": dependencies_section, "parts": {}}

@@ -298,7 +298,11 @@ export default function SquadDetailPage() {
                 <span className="strong small">{d.squad_name}</span>
                 <span className="small muted">, Q{d.quarter}, {d.title}</span>
               </Link>
-              <span className="badge badge-grey">{d.via === "tribe" ? t("dep.via_tribe") : t("dep.via_squad")}</span>
+              {d.via === "jalon" ? (
+                <span className="small" style={{ color: d.late ? "var(--red)" : "var(--muted)" }}>
+                  {t("dep.via_jalon", { title: d.jalon_title ?? "" })}{d.late ? `, ${t("roadmap.late_dep")}` : ""}
+                </span>
+              ) : <span className="badge badge-grey">{d.via === "tribe" ? t("dep.via_tribe") : t("dep.via_squad")}</span>}
             </div>
           ))}
         </Collapsible>

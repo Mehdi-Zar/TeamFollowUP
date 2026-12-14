@@ -39,7 +39,7 @@ def test_a_co_leader_edits_the_squad_like_its_leader(client, db, seeded):
     # Before: the leader of squad B is a stranger to squad A.
     login(client, seeded["sl_b"])
     assert client.put(f"/api/squads/{squad_a}", json={"description": "vu par B"}).status_code == 403
-    assert client.post("/api/roadmap-items", json={
+    assert client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": squad_a, "title": "Jalon", "quarter": 1, "year": 2026,
         "initiative_id": jalon_initiative(squad_a, 2026)}).status_code == 403
 
@@ -49,7 +49,7 @@ def test_a_co_leader_edits_the_squad_like_its_leader(client, db, seeded):
     # After: everything the leader could do.
     login(client, seeded["sl_b"])
     assert client.put(f"/api/squads/{squad_a}", json={"description": "vu par B"}).status_code == 200
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": squad_a, "title": "Jalon", "quarter": 1, "year": 2026,
         "initiative_id": jalon_initiative(squad_a, 2026)})
     assert r.status_code == 201, r.text

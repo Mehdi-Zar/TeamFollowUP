@@ -302,7 +302,7 @@ def test_the_dependencies_export_shows_dependencies_inside_a_tribe(client, seede
     from app.models import RoadmapItem
     year = st.current_year_quarter()[0]
     login(client, seeded["admin"])
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": seeded["squad_a"], "year": year, "quarter": 1,
         "initiative_id": jalon_initiative(seeded["squad_a"], year),
         "title": "Attend le socle de B", "release_stage": "GA", "status": "at_risk",

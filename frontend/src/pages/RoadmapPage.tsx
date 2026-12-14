@@ -11,7 +11,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useI18n } from "../i18n";
 import { useAuth } from "../auth";
-import { RoadmapCellItem, RoadmapMatrix, Tribe } from "../types";
+import { JalonNature, JalonWait, RoadmapCellItem, RoadmapMatrix, Tribe } from "../types";
 import { Chip, Dot, Spinner, ErrorBanner, EmptyState } from "../components/ui";
 import { Rag, RoadmapStatus } from "../types";
 
@@ -20,6 +20,7 @@ const statusRag = (s: RoadmapStatus): Rag =>
 import { useSetPageChrome } from "../components/pageChrome";
 import { ListControls, ListSearch, SortSpec, applyListView, useListView } from "../components/listView";
 import ExportMenu from "../components/ExportMenu";
+import GearIcon from "../components/GearIcon";
 import { useConfig } from "../config";
 
 const QS = [1, 2, 3, 4];
@@ -37,16 +38,37 @@ function groupByTag(items: RoadmapCellItem[]): [string, RoadmapCellItem[]][] {
   return order.map((k) => [k, map.get(k)!]);
 }
 
-/** Milestone line: its status (dot + label for screen readers), the title, and
- *  the EA/GA stage coloured. */
-function JalonLine({ it }: { it: RoadmapCellItem }) {
-  const { roadmap } = useI18n();
+/** "Q3 27" or "Mars 27": where a jalon waited on falls. */
+function when(w: { year: number; quarter: number; month?: number | null }, months: string[]) {
+  const yy = String(w.year).slice(2);
+  return w.month ? `${months[w.month - 1]} ${yy}` : `Q${w.quarter} ${yy}`;
+}
+
+/** Milestone line: its status (dot + label for screen readers), the title, the
+ *  EA/GA stage coloured, the gear of a technical jalon, and what it waits on. */
+function JalonLine({ it, state, onPick, months }: {
+  it: RoadmapCellItem; state: "" | "on" | "dim"; onPick: () => void; months: string[];
+}) {
+  const { roadmap, t } = useI18n();
+  const nat = it.nature === "tech" ? t("jalon.nature_tech") : it.nature === "func" ? t("jalon.nature_func") : t("jalon.nature_none");
+  const waits: JalonWait[] = it.waits ?? [];
   return (
-    <div className="rmv-j" title={[roadmap(it.status), it.dependency].filter(Boolean).join(" | ")}>
-      <Dot status={statusRag(it.status)} />{" "}
-      {it.title}
-      {it.stage && (
-        <> (<span className={it.stage === "EA" ? "rmv-ea" : "rmv-ga"}>{it.stage}</span>)</>
+    <div className={`rmv-j${it.nature === "tech" ? " rmv-tech" : ""}${state ? ` rmv-${state}` : ""}`}
+         title={[roadmap(it.status), nat, it.dependency].filter(Boolean).join(" | ")}>
+      <button type="button" className="rmv-jbtn" onClick={onPick} aria-pressed={state === "on"}>
+        <Dot status={statusRag(it.status)} />{" "}
+        {it.nature === "tech" && <><GearIcon title={nat} />{" "}</>}
+        {it.title}
+        {it.stage && (
+          <> (<span className={it.stage === "EA" ? "rmv-ea" : "rmv-ga"}>{it.stage}</span>)</>
+        )}
+        {!it.nature && <span className="rmv-nat"> ({nat})</span>}
+      </button>
+      {waits.length > 0 && (
+        <span className={`rmv-wait${waits.some((w) => w.late) ? " late" : ""}`}>
+          {t("jalon.waits")} : {waits.map((w) => `${w.title} (${w.squad}, ${when(w, months)})`).join(", ")}
+          {waits.some((w) => w.late) && <>, {t("roadmap.late_dep")}</>}
+        </span>
       )}
     </div>
   );
@@ -55,7 +77,7 @@ function JalonLine({ it }: { it: RoadmapCellItem }) {
 /** On-screen global roadmap: quarters in columns, squads (grouped by tribe) in
  *  rows, milestones in the cells - the in-app counterpart of the roadmap export. */
 export default function RoadmapPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { effectiveRole } = useAuth();
   const isAdmin = effectiveRole === "admin";
   const [data, setData] = useState<RoadmapMatrix | null>(null);
@@ -76,6 +98,16 @@ export default function RoadmapPage() {
   // Les squads retenues. Vide = toutes: c'est l'etat de depart, et l'ecran le dit
   // plutot que de laisser croire qu'aucune n'est choisie.
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  // docs/42: which jalons are shown (all, functional, technical), and the jalon
+  // clicked, whose links light up.
+  const [nature, setNature] = useState<"" | JalonNature>("");
+  const [focus, setFocus] = useState<number | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFocus(null); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => { setFocus(null); }, [year, tribeId]);
 
   // Load (or reload) the matrix; scoped to a tribe when the admin filter is set.
   useEffect(() => {
@@ -151,6 +183,20 @@ export default function RoadmapPage() {
     }))
     .filter((tb) => tb.squads.length > 0);
   const total = kept.length;
+  // The jalons linked to the one clicked: what it waits on, and what waits on it.
+  const linked = new Set<number>();
+  if (focus != null) {
+    linked.add(focus);
+    for (const s of all) for (const qd of s.quarters) for (const it of qd.items) {
+      if (it.id === focus) (it.waits ?? []).forEach((w) => linked.add(w.id));
+      if (it.id != null && (it.waits ?? []).some((w) => w.id === focus)) linked.add(it.id);
+    }
+  }
+  const stateOf = (it: RoadmapCellItem): "" | "on" | "dim" =>
+    focus == null ? "" : it.id != null && linked.has(it.id) ? "on" : "dim";
+  const shown = (it: RoadmapCellItem) => !nature || it.nature === nature;
+  const months = Array.from({ length: 12 }, (_, i) =>
+    new Date(2000, i, 1).toLocaleDateString(lang === "en" ? "en-GB" : "fr-FR", { month: "short" }).replace(".", ""));
 
   return (
     <div className="stack" style={{ gap: 14 }}>
@@ -166,9 +212,20 @@ export default function RoadmapPage() {
         extraTouched={picked.size > 0} onResetExtra={() => setPicked(new Set())}
         left={
           <div className="inline small muted" style={{ gap: 16, flexWrap: "wrap" }}>
-            <span className="strong">{t("dash.legend")} :</span>
+            <span className="strong">{t("dash.legend")}</span>
             <span className="inline"><b className="rmv-ea">EA</b> {t("jalon.stage_ea")}</span>
             <span className="inline"><b className="rmv-ga">GA</b> {t("jalon.stage_ga")}</span>
+            <span className="inline"><span className="rmv-tech"><GearIcon /></span> {t("jalon.nature_tech")}</span>
+            <span className="inline" style={{ gap: 6 }}>
+              <label htmlFor="rmv-nature" className="strong" style={{ margin: 0 }}>{t("roadmap.nature_filter")}</label>
+              <select id="rmv-nature" className="w-auto" value={nature}
+                      onChange={(e) => setNature(e.target.value as "" | JalonNature)}>
+                <option value="">{t("roadmap.nature_all")}</option>
+                <option value="func">{t("jalon.nature_func")}</option>
+                <option value="tech">{t("jalon.nature_tech")}</option>
+              </select>
+            </span>
+            <span>{t("roadmap.links_hint")}</span>
           </div>
         }
         right={<SquadPicker all={all} picked={picked} onChange={setPicked} t={t} />} />
@@ -195,13 +252,16 @@ export default function RoadmapPage() {
                         <div className="rmv-pct">{s.annual_pct}%</div>
                       </th>
                       {QS.map((qn) => {
-                        const items = s.quarters.find((qd) => qd.q === qn)?.items ?? [];
+                        const items = (s.quarters.find((qd) => qd.q === qn)?.items ?? []).filter(shown);
                         return (
                           <td key={qn} className="rmv-cell">
                             {items.length === 0 ? <span className="muted small">-</span> : groupByTag(items).map(([theme, group], gi) => (
                               <div key={gi} className="rmv-group">
                                 {theme && <div className="rmv-theme">{theme}</div>}
-                                {group.map((it, i) => <JalonLine key={i} it={it} />)}
+                                {group.map((it, i) => (
+                                  <JalonLine key={it.id ?? i} it={it} state={stateOf(it)} months={months}
+                                             onPick={() => setFocus((f) => (f === it.id || it.id == null ? null : it.id))} />
+                                ))}
                               </div>
                             ))}
                           </td>

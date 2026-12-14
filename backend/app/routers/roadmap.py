@@ -16,10 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..deps import assert_reports_for_squad, record_audit, require_module, require_writer, update_data
+from ..deps import (assert_can_read_squad, assert_reports_for_squad, get_current_user, record_audit,
+                    require_module, require_writer, update_data)
 from ..changenotify import notify_change
 from ..models import RoadmapItem, Squad, User
-from ..schemas import RoadmapItemCreate, RoadmapItemOut, RoadmapItemUpdate
+from ..schemas import JalonRefOut, RoadmapItemCreate, RoadmapItemOut, RoadmapItemUpdate
 from ..serializers import roadmap_item_out
 
 router = APIRouter(prefix="/api/roadmap-items", tags=["roadmap"],
@@ -108,6 +109,16 @@ def set_dependencies(db: Session, item: RoadmapItem, entries) -> None:
             with db.no_autoflush:
                 if db.get(Tribe, row["tribe_id"]) is None:
                     raise HTTPException(status_code=400, detail="Tribe de dépendance introuvable")
+        elif kind == "jalon" and e.get("jalon_id"):
+            jid = int(e["jalon_id"])
+            if jid == item.id:
+                continue                      # a jalon does not wait on itself
+            with db.no_autoflush:
+                target = db.get(RoadmapItem, jid)
+            if target is None:
+                raise HTTPException(status_code=400, detail="Jalon de dépendance introuvable")
+            key, row = ("jalon", jid), {"kind": "jalon", "jalon_id": jid,
+                                         "label": f"{target.title} ({target.squad.name if target.squad else '?'})"}
         elif kind == "text" and (e.get("text") or "").strip():
             txt = e["text"].strip()[:500]
             key, row = ("text", txt.lower()), {"kind": "text", "text": txt}
@@ -119,13 +130,23 @@ def set_dependencies(db: Session, item: RoadmapItem, entries) -> None:
         clean.append(row)
     if len(clean) > MAX_DEPENDENCIES:
         raise HTTPException(status_code=422, detail="20 dépendances au plus par jalon")
+    from ..jalondeps import creates_cycle
+    with db.no_autoflush:
+        if creates_cycle(db, item.id, [r["jalon_id"] for r in clean if r["kind"] == "jalon"]):
+            raise HTTPException(status_code=422,
+                                detail="Boucle de dépendances : un des jalons choisis attend déjà celui-ci")
     item.deps = [RoadmapDependency(position=i, kind=r["kind"], squad_id=r.get("squad_id"),
-                                   tribe_id=r.get("tribe_id"), text=r.get("text")) for i, r in enumerate(clean)]
+                                   tribe_id=r.get("tribe_id"), jalon_id=r.get("jalon_id"),
+                                   text=r.get("text")) for i, r in enumerate(clean)]
+    # The single dependency_* columns predate the list and know no jalon kind:
+    # a first dependency on a jalon is mirrored there as its label, in text.
     first = clean[0] if clean else None
-    item.dependency_kind = first["kind"] if first else None
+    legacy_kind = (first["kind"] if first["kind"] != "jalon" else "text") if first else None
+    item.dependency_kind = legacy_kind
     item.dependency_squad_id = first.get("squad_id") if first else None
     item.dependency_tribe_id = first.get("tribe_id") if first else None
-    item.dependencies = first.get("text") if first and first["kind"] == "text" else None
+    item.dependencies = (first.get("text") if first["kind"] == "text" else first.get("label")) \
+        if first and legacy_kind == "text" else None
 
 
 def _single_to_list(item: RoadmapItem) -> list[dict]:
@@ -226,8 +247,52 @@ def delete_item(item_id: int, db: Session = Depends(get_db), user: User = Depend
         raise HTTPException(status_code=409,
                             detail="Ce jalon porte un engagement : le tribe leader doit d'abord le retirer")
     sq_id, yr = item.squad_id, item.year
+    # The jalons that waited on this one keep the fact, as text (docs/42).
+    from ..jalondeps import detach_before_delete
+    turned = detach_before_delete(db, item)
     record_audit(db, user.id, "roadmap.delete", entity="roadmap_item", entity_id=item.id,
-                 detail={"squad_id": item.squad_id})
+                 detail={"squad_id": item.squad_id, "dependencies_to_text": turned})
     db.delete(item)
     db.commit()
     notify_change(sq_id, "roadmap", user, yr)
+
+
+def _ref(r, late: bool = False) -> JalonRefOut:
+    sq = r.squad
+    return JalonRefOut(id=r.id, title=r.title, squad_id=r.squad_id,
+                       squad_name=sq.name if sq else None,
+                       tribe_name=sq.tribe.name if sq is not None and sq.tribe is not None else None,
+                       initiative_tag=r.initiative.tag if r.initiative is not None else None,
+                       year=r.year, quarter=r.quarter, month=r.month, status=r.status,
+                       nature=r.nature, late=late)
+
+
+@router.get("/pickable", response_model=list[JalonRefOut])
+def pickable_jalons(year: int, exclude_id: int | None = None, db: Session = Depends(get_db),
+                    user: User = Depends(require_writer)):
+    """GET /api/roadmap-items/pickable?year=: the jalons one can wait on (docs/42).
+
+    Every tribe, the year asked and the years around it (a prerequisite may land
+    the year before; a jalon carried over keeps its links). ``exclude_id`` leaves
+    the jalon being edited out. Writers only: it serves the jalon form."""
+    from sqlalchemy.orm import selectinload
+    rows = db.scalars(select(RoadmapItem).where(
+        RoadmapItem.year.between(year - 1, year + 1),
+    ).options(selectinload(RoadmapItem.squad).selectinload(Squad.tribe),
+              selectinload(RoadmapItem.initiative))).all()
+    out = [_ref(r) for r in rows if r.id != exclude_id]
+    out.sort(key=lambda j: ((j.tribe_name or "").lower(), (j.squad_name or "").lower(),
+                            j.year, j.quarter, j.month or 0, j.title.lower()))
+    return out
+
+
+@router.get("/{item_id}/dependents", response_model=list[JalonRefOut])
+def jalon_dependents(item_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """GET /api/roadmap-items/{item_id}/dependents: the jalons waiting on this
+    one, each with ``late`` when this jalon does not hold for it (docs/42)."""
+    from ..jalondeps import dep_late, dependents_of
+    item = db.get(RoadmapItem, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Jalon introuvable")
+    assert_can_read_squad(user, item.squad)
+    return [_ref(r, late=r.status != "done" and dep_late(r, item)) for r in dependents_of(db, item.id)]

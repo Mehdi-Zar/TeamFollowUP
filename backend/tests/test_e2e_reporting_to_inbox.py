@@ -180,20 +180,20 @@ def _fill_reporting(client, seeded) -> dict:
     platform = jalon_initiative(sa, YEAR, "Plateforme")
     login(client, seeded["sl_a"])
     ids = {}
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sa, "year": YEAR, "quarter": 2, "month": 5, "title": MILESTONE_BLOCKED,
         "initiative_id": security,
         "release_stage": "GA", "status": "blocked", "owner": "Claire Dubois",
         "dependency_kind": "squad", "dependency_squad_id": sb})
     assert r.status_code == 201, r.text
     ids["blocked"] = r.json()["id"]
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sa, "year": YEAR, "quarter": 3, "title": MILESTONE_ON_TRACK, "initiative_id": platform,
         "release_stage": "EA", "status": "on_track", "owner": "Karim Benali",
         "dependency_kind": "tribe", "dependency_tribe_id": t2})
     assert r.status_code == 201, r.text
     ids["on_track"] = r.json()["id"]
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sa, "year": YEAR, "quarter": 4, "title": "Durcissement CIS des images", "initiative_id": security,
         "release_stage": "EA", "status": "at_risk", "dependency_kind": "text", "dependencies": DEP_TEXT_VENDOR})
     assert r.status_code == 201, r.text

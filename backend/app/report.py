@@ -22,7 +22,7 @@ from .serializers import annual_progress, budget_out, dependency_entries, depend
 from .reportcommon import (_people_line, _sep, fmt_date, fmt_datetime, fmt_money, MOOD_EMOJI, STAGE_COLOR, _DEP_T, _INIT_T, _MONTHS, _lang,  # noqa: F401
                            _status_label, _status_rag, group_by_initiative, mood_cloud_svg,
                            mood_label, rt, timeline_groups,
-                           version_suffix)
+                           version_suffix, nature_label, natures_text, quarter_short)
 # Re-exported so `from .report import render_pptx` keeps working; the decks
 # themselves live in reportpptx.
 from .reportpptx import (_pptx_toolkit, render_dependencies_pptx,  # noqa: F401
@@ -199,7 +199,8 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
                      {"id": r.id, "title": r.title, "status": r.status, "owner": r.owner,
                       "stage": stage_tag(r.release_stage), "month": r.month,
                       **_init_of(r),
-                      "dependency": dependency_label(r)}
+                      "dependency": dependency_label(r),
+                      "nature": r.nature, "waits": _waits(r)}
                      for r in mine if r.quarter == q
                  ]}
                 for q in (1, 2, 3, 4)
@@ -624,6 +625,7 @@ _TIMELINE_CSS = """<style>
 .xtl-jal>span{flex:1}
 .xtl-jal>span{min-width:0}
 .xtl-jal em{font-style:normal;font-size:11px;color:var(--grey,#64748B)}
+.xtl-jal em.xtl-dep.late{color:var(--red,#B42318);font-weight:600}
 /* La dependance sur sa propre ligne: a la suite du titre, elle prenait le pas sur
    lui alors que c'est le titre qu'on lit en premier. */
 .xtl-dep{display:block}
@@ -767,13 +769,16 @@ def _timeline_html(det: dict, lang: str, e, year: int) -> str:
                     # La dependance est souvent la seule ligne qui explique un
                     # glissement. Elle reste en HTML, qui n'a pas de bas de page a
                     # tenir, sur sa propre ligne pour ne pas noyer le titre.
-                    dep = (f'<em class="xtl-dep">{e(rt(lang, "dep"))} {e(it["dependency"])}</em>'
+                    late = any(w.get("late") for w in it.get("waits") or [])
+                    dep = (f'<em class="xtl-dep{" late" if late else ""}">{e(rt(lang, "dep"))} {e(it["dependency"])}'
+                           + (f', {e(_DEP_T[_lang(lang)]["late"].lower())}' if late else "") + '</em>'
                            if it.get("dependency") else "")
                     done = " done" if it["status"] == "done" else ""
+                    gear = (_GEAR_HTML + " ") if it.get("nature") == "tech" else ""
                     P.append(f'<div class="xtl-jal rag-{_status_rag(it["status"])}{done}"'
-                             f' title="{e(_status_label(it["status"], lang))}">'
+                             f' title="{e(_status_label(it["status"], lang))}, {e(nature_label(it.get("nature"), lang))}">'
                              f'<i class="xtl-tick"></i>'
-                             f'<span>{e(it["title"])}{stage}{dep}</span></div>')
+                             f'<span>{gear}{e(it["title"])}{stage}{dep}</span></div>')
                 P.append('</div>')
             P.append('</div>')
         P.append('</div>')
@@ -1144,6 +1149,7 @@ def render_roadmap_html(data: dict, *, standalone: bool = True) -> str:
     parts.append('<div class="rm-legend">')
     parts.append(f'<span><b class="rm-ea">EA</b> {e(rt(lang, "stage_ea"))}</span>')
     parts.append(f'<span><b class="rm-ga">GA</b> {e(rt(lang, "stage_ga"))}</span>')
+    parts.append(f'<span class="rm-tech">{_GEAR_HTML} {e(nature_label("tech", lang))}</span>')
     parts.append('</div>')
 
     months = _MONTHS[lang]
@@ -1170,7 +1176,7 @@ def render_roadmap_html(data: dict, *, standalone: bool = True) -> str:
                     if stage:
                         cls = "rm-ea" if stage == "EA" else "rm-ga"
                         st_html = f' (<span class="{cls}">{e(stage)}</span>)'
-                    parts.append(f'<div class="rm-j">{e(it["title"])}{st_html}</div>')
+                    parts.append(_rm_jalon_html(it, st_html, lang))
             parts.append('</div></td>' if items else '</td>')
         parts.append('</tr>')
     parts.append('</tbody></table>')
@@ -1237,6 +1243,12 @@ _CSS = """<style>
 .tc-report .rm-j{font-size:12.5px;padding:1px 0 1px 10px;line-height:1.32;color:#002060}
 .tc-report .rm-legend b.rm-ea,.tc-report .rm-j .rm-ea{color:#FFC000;font-weight:800}
 .tc-report .rm-legend b.rm-ga,.tc-report .rm-j .rm-ga{color:#00B050;font-weight:800}
+.tc-report .late{color:#B42318;font-weight:700;font-size:12px}
+.tc-report h3{font-size:14px;margin:16px 0 6px}
+.tc-report .rm-j.rm-tech{color:#475467}
+.tc-report .rm-j .rm-nat{font-size:11px;color:#667085}
+.tc-report .rm-wait{display:block;font-size:11px;color:#667085;padding-left:10px}
+.tc-report .rm-wait.late{color:#B42318;font-weight:600}
 </style>"""
 
 
@@ -1253,7 +1265,11 @@ def build_initiative_list(db: Session, scope_tribe: int | None, year: int, lang:
         q = q.where(Initiative.tribe_id == scope_tribe)
     items = [{"id": i.id, "tag": i.tag, "title": i.title, "description": i.description or "",
               "squads": sorted({j.squad.name for j in i.jalons}),
-              "jalons": len(i.jalons), "progress": st.rollup_progress(i.jalons)}
+              "jalons": len(i.jalons), "progress": st.rollup_progress(i.jalons),
+              # docs/42: how many of them are functional, technical, still to qualify.
+              "func": sum(1 for j in i.jalons if j.nature == "func"),
+              "tech": sum(1 for j in i.jalons if j.nature == "tech"),
+              "unqualified": sum(1 for j in i.jalons if j.nature not in ("func", "tech"))}
              for i in db.scalars(q).all()]
     scope_name = tribes.get(scope_tribe) if scope_tribe is not None else rt(_lang(lang), "all_tribes")
     return {"year": year, "scope_name": scope_name or "-", "items": items}
@@ -1272,6 +1288,7 @@ def render_initiatives_html(data: dict, *, lang: str = "fr", standalone: bool = 
         parts.append('<table><thead><tr>'
                      f'<th>{e(T["h_tag"])}</th><th>{e(T["h_init"])}</th>'
                      f'<th>{e(T["h_squad"])}</th><th>{e(T["h_jalons"])}</th>'
+                     f'<th>{e(T["h_natures"])}</th>'
                      f'<th>{e(T["h_progress"])}</th></tr></thead><tbody>')
         for it in data["items"]:
             desc = f'<div class="muted small">{e(it["description"])}</div>' if it.get("description") else ""
@@ -1279,6 +1296,7 @@ def render_initiatives_html(data: dict, *, lang: str = "fr", standalone: bool = 
                          f'<td>{e(it["title"])}{desc}</td>'
                          f'<td>{e(", ".join(it["squads"]) or "-")}</td>'
                          f'<td>{it["jalons"]}</td>'
+                         f'<td>{e(natures_text(it, lang))}</td>'
                          f'<td>{it["progress"]} %</td></tr>')
         parts.append('</tbody></table>')
     body = "\n".join(parts)
@@ -1749,6 +1767,21 @@ def plan_test(db: Session, cfg: dict, to: str, key: str | None = None) -> dict:
     return {"ok": ok, "smtp": True, "label": mail["label"], "to": to}
 
 
+def _waits(r) -> list[dict]:
+    """The jalons ``r`` waits on (docs/42), short, with ``late`` when one does not
+    hold. Feeds the roadmap screen, its export and the squad's frise."""
+    from .jalondeps import dep_late
+    out = []
+    for d in getattr(r, "deps", None) or []:
+        j = d.jalon if d.kind == "jalon" else None
+        if j is None:
+            continue
+        out.append({"id": j.id, "title": j.title, "squad": j.squad.name if j.squad is not None else "",
+                    "year": j.year, "quarter": j.quarter, "month": j.month, "status": j.status,
+                    "nature": j.nature, "late": r.status != "done" and dep_late(r, j)})
+    return out
+
+
 def build_dependencies_data(db: Session, scope_tribe: int | None, year: int | None = None,
                             squad_ids: list[int] | None = None, viewer=None,
                             lang: str | None = None, mode: str = "all") -> dict:
@@ -1774,7 +1807,9 @@ def build_dependencies_data(db: Session, scope_tribe: int | None, year: int | No
     q = select(Squad).order_by(Squad.display_order, Squad.id).options(selectinload(Squad.roadmap_items))
     id_filter = set(squad_ids) if squad_ids else None
     groups: dict = {}
+    chains: dict = {}
     total = 0
+    from .jalondeps import dep_late
     for s in db.scalars(q).all():
         if scope_tribe is not None and s.tribe_id != scope_tribe:
             continue
@@ -1803,6 +1838,30 @@ def build_dependencies_data(db: Session, scope_tribe: int | None, year: int | No
                         continue
                     target_tribe = tribes[tgt.tribe_id].name if tgt.tribe_id in tribes else None
                     ttype, target_label, target_key = "squad", tgt.name, ("squad", tgt.id)
+                elif kind == "jalon" and dep.get("jalon_id"):
+                    tj = next((d.jalon for d in r.deps if d.kind == "jalon" and d.jalon_id == dep["jalon_id"]), None)
+                    tsq = all_squads.get(tj.squad_id) if tj is not None else None
+                    if tj is None or tsq is None:
+                        continue
+                    if cross_only and tsq.tribe_id == s.tribe_id:
+                        continue
+                    target_tribe = tribes[tsq.tribe_id].name if tsq.tribe_id in tribes else None
+                    ttype, target_key = "jalon", ("jalon", tj.id)
+                    target_label = f"{tj.title} ({tsq.name})"
+                    late = r.status != "done" and dep_late(r, tj)
+                    # The chains slide (docs/42): one per initiative of the waiting jalon.
+                    ini = r.initiative
+                    ckey = (s.tribe_id, ini.tag if ini is not None else "")
+                    ch = chains.setdefault(ckey, {"tag": ini.tag if ini is not None else "",
+                                                  "title": ini.title if ini is not None else "",
+                                                  "tribe_name": src_tribe, "links": []})
+                    ch["links"].append({
+                        "late": late,
+                        "from": {"title": tj.title, "squad": tsq.name, "year": tj.year, "quarter": tj.quarter,
+                                 "month": tj.month, "status": tj.status, "nature": tj.nature},
+                        "to": {"title": r.title, "squad": s.name, "year": r.year, "quarter": r.quarter,
+                               "month": r.month, "status": r.status, "nature": r.nature},
+                    })
                 elif kind == "text" and (dep["text"] or "").strip():
                     if cross_only:
                         continue  # free-text actors are not a tribe boundary
@@ -1814,27 +1873,95 @@ def build_dependencies_data(db: Session, scope_tribe: int | None, year: int | No
                 if g is None:
                     g = {"target_type": ttype, "target_label": target_label,
                          "target_tribe": target_tribe, "items": []}
+                    if ttype == "jalon":
+                        g.update({"target_quarter": tj.quarter, "target_year": tj.year,
+                                  "target_month": tj.month, "target_status": tj.status,
+                                  "target_nature": tj.nature})
                     groups[target_key] = g
                 g["items"].append({
                     "jalon": r.title, "description": (r.description or "").strip(),
                     "squad_name": s.name, "tribe_name": src_tribe,
                     "quarter": r.quarter, "year": r.year,
                     "owner": r.owner or "", "status": r.status, "stage": stage_tag(r.release_stage) or "",
+                    "nature": r.nature, "late": ttype == "jalon" and late,
                 })
                 total += 1
 
-    type_order = {"tribe": 0, "squad": 1, "text": 2}
+    # The incoherent first (a jalon waited on that does not hold), then by kind.
+    type_order = {"jalon": 0, "tribe": 1, "squad": 2, "text": 3}
+    for g in groups.values():
+        g["late"] = any(it["late"] for it in g["items"])
     group_list = sorted(groups.values(),
-                        key=lambda g: (type_order.get(g["target_type"], 9), (g["target_label"] or "").lower()))
+                        key=lambda g: (not g["late"], type_order.get(g["target_type"], 9),
+                                       (g["target_label"] or "").lower()))
     for g in group_list:
-        g["items"].sort(key=lambda it: (it["quarter"], it["squad_name"].lower(), it["jalon"].lower()))
+        g["items"].sort(key=lambda it: (not it["late"], it["quarter"], it["squad_name"].lower(),
+                                        it["jalon"].lower()))
+    chain_list = sorted(chains.values(), key=lambda c: (not any(l["late"] for l in c["links"]),
+                                                        c["tribe_name"].lower(), c["tag"].lower()))
+    for c in chain_list:
+        c["links"].sort(key=lambda l: (l["from"]["year"], l["from"]["quarter"], l["from"]["title"].lower()))
 
     scope_name = tribes[scope_tribe].name if scope_tribe in tribes else rt(lang, "all_tribes")
     return {
         "app_name": cfg.get("app_name") or "TeamFollowUP",
         "scope_name": scope_name, "lang": lang, "year": year,
         "generated_at": now, "mode": mode, "groups": group_list, "total": total,
+        "chains": chain_list,
     }
+
+
+# docs/42: the gear of a technical jalon, drawn inline (no font needed).
+_GEAR_HTML = ('<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-1px">'
+              '<path fill="#667085" d="M9.4 1l.4 1.9c.5.2 1 .5 1.4.8l1.8-.7 1.4 2.4-1.5 1.3c.1.5.1 1.1 0 1.6l1.5 '
+              '1.3-1.4 2.4-1.8-.7c-.4.3-.9.6-1.4.8L9.4 15H6.6l-.4-1.9c-.5-.2-1-.5-1.4-.8l-1.8.7-1.4-2.4 1.5-1.3a4.7 '
+              '4.7 0 010-1.6L1.6 6.4 3 4l1.8.7c.4-.3.9-.6 1.4-.8L6.6 1h2.8zM8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg>')
+
+
+def _rm_jalon_html(it: dict, st_html: str, lang: str) -> str:
+    """One jalon of the roadmap or frise HTML: the gear of a technical jalon, its
+    title and stage, and the jalons it waits on ("Attend : ..."), in red when one
+    does not hold (docs/42)."""
+    e = html.escape
+    tech = it.get("nature") == "tech"
+    head = (_GEAR_HTML + " ") if tech else ""
+    out = f'<div class="rm-j{" rm-tech" if tech else ""}">{head}{e(it["title"])}{st_html}'
+    waits = it.get("waits") or []
+    if waits:
+        late = any(w.get("late") for w in waits)
+        txt = ", ".join(f'{w["title"]} ({w["squad"]}, {quarter_short(w["year"], w["quarter"], w.get("month"), lang)})'
+                        for w in waits)
+        tail = f', {_DEP_T[_lang(lang)]["late"].lower()}' if late else ""
+        out += f'<span class="rm-wait{" late" if late else ""}">{e(rt(lang, "waits"))} : {e(txt)}{e(tail)}</span>'
+    return out + '</div>'
+
+
+def _chains_html(data: dict, lang: str) -> str:
+    """The chains of the dependencies document (docs/42): per initiative, each
+    jalon waited on, left, and the jalon waiting on it, right, in time order. A
+    link that does not hold is said in words, and in red."""
+    e = html.escape
+    T = _DEP_T[lang]
+    chains = data.get("chains") or []
+    if not chains:
+        return ""
+
+    def cell(j):
+        return (f'<strong>{e(j["title"])}</strong><br><span class="muted small">{e(j["squad"])}, '
+                f'{e(nature_label(j.get("nature"), lang))}, '
+                f'{e(quarter_short(j["year"], j["quarter"], j.get("month"), lang))}, '
+                f'{e(_status_label(j["status"], lang))}</span>')
+    out = [f'<h2>{e(T["chains"])}</h2>']
+    for c in chains:
+        head = e(c["tag"]) + (f' <span class="muted">({e(c["title"])})</span>' if c["title"] and c["title"] != c["tag"] else "")
+        out.append(f'<h3>{head}</h3><table><thead><tr><th>{e(T["ch_from"])}</th><th></th>'
+                   f'<th>{e(T["ch_to"])}</th></tr></thead><tbody>')
+        for l in c["links"]:
+            arrow = (f'<span class="late" title="{e(T["late_hint"])}">&#8594; {e(T["late"])}</span>'
+                     if l["late"] else '<span class="muted">&#8594;</span>')
+            out.append(f'<tr><td>{cell(l["from"])}</td><td>{arrow}</td><td>{cell(l["to"])}</td></tr>')
+        out.append('</tbody></table>')
+    return "".join(out)
 
 
 def render_dependencies_html(data: dict, *, standalone: bool = True) -> str:
@@ -1852,8 +1979,13 @@ def render_dependencies_html(data: dict, *, standalone: bool = True) -> str:
     if data["total"] == 0:
         parts.append(f'<div class="muted small">{e(T["none"])}</div>')
     for g in data["groups"]:
-        tlbl = {"tribe": T["t_tribe"], "squad": T["t_squad"], "text": T["t_text"]}.get(g["target_type"], "")
-        if g["target_type"] == "squad" and g.get("target_tribe"):
+        tlbl = {"tribe": T["t_tribe"], "squad": T["t_squad"], "text": T["t_text"],
+                "jalon": T["t_jalon"]}.get(g["target_type"], "")
+        if g["target_type"] == "jalon":
+            tlbl = (f'{tlbl}, {e(nature_label(g.get("target_nature"), lang))}, '
+                    f'{e(quarter_short(g.get("target_year"), g.get("target_quarter"), g.get("target_month"), lang))}, '
+                    f'{e(_status_label(g.get("target_status"), lang))}')
+        if g["target_type"] in ("squad", "jalon") and g.get("target_tribe"):
             tlbl = f'{tlbl}, {e(g["target_tribe"])}'
         parts.append(f'<h2>▶ {e(g["target_label"])} '
                      f'<span class="muted">({tlbl}, {e(T["gcount"].format(n=len(g["items"])))})</span></h2>')
@@ -1866,8 +1998,11 @@ def render_dependencies_html(data: dict, *, standalone: bool = True) -> str:
                 f'<td>{e(it["squad_name"])} ({e(it["tribe_name"])})</td>'
                 f'<td>Q{it["quarter"]} {str(it["year"])[2:]}</td>'
                 f'<td>{e(it["owner"] or "-")}</td>'
-                f'<td>{e(_status_label(it["status"], lang))}</td></tr>')
+                f'<td>{e(_status_label(it["status"], lang))}'
+                + (f'<br><span class="late" title="{e(T["late_hint"])}">{e(T["late"])}</span>'
+                   if it.get("late") else '') + '</td></tr>')
         parts.append('</tbody></table>')
+    parts.append(_chains_html(data, lang))
     body = "".join(parts)
     if not standalone:
         return f'<div class="tc-report">{_CSS}{body}</div>'

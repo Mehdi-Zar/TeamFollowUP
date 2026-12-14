@@ -255,8 +255,11 @@ def squad_dependents(squad_id: int, year: int | None = Query(default=None),
         year = reference_year(db)
     from ..models import RoadmapDependency
     from ..serializers import dependency_entries
+    # docs/42: a dependency on one of this squad's jalons counts too.
+    own_jalons = select(RoadmapItem.id).where(RoadmapItem.squad_id == squad_id)
     listed = select(RoadmapDependency.item_id).where(
-        (RoadmapDependency.squad_id == squad_id) | (RoadmapDependency.tribe_id == squad.tribe_id))
+        (RoadmapDependency.squad_id == squad_id) | (RoadmapDependency.tribe_id == squad.tribe_id)
+        | ((RoadmapDependency.kind == "jalon") & RoadmapDependency.jalon_id.in_(own_jalons)))
     stmt = select(RoadmapItem).where(
         RoadmapItem.year == year,
         RoadmapItem.squad_id != squad_id,
@@ -270,14 +273,17 @@ def squad_dependents(squad_id: int, year: int | None = Query(default=None),
         entries = dependency_entries(r)
         direct = any(e["kind"] == "squad" and e["squad_id"] == squad_id for e in entries)
         via_tribe = any(e["kind"] == "tribe" and e["tribe_id"] == squad.tribe_id for e in entries)
-        if not (direct or via_tribe):
+        via_jalon = next((e for e in entries if e["kind"] == "jalon" and e.get("jalon_squad_id") == squad_id), None)
+        if not (direct or via_tribe or via_jalon):
             continue
         out.append(DependentItemOut(
             squad_id=r.squad_id,
             squad_name=src.name if src else "-",
             tribe_name=src.tribe.name if src and src.tribe else None,
             year=r.year, quarter=r.quarter, title=r.title, status=r.status,
-            via="squad" if direct else "tribe",
+            via="squad" if direct else "jalon" if via_jalon else "tribe",
+            jalon_title=via_jalon.get("jalon_title") if via_jalon else None,
+            late=bool(via_jalon and via_jalon.get("late")),
         ))
     out.sort(key=lambda d: (d.quarter, d.squad_name, d.title))
     return out
@@ -449,6 +455,8 @@ def delete_squad(squad_id: int, db: Session = Depends(get_db), user: User = Depe
     from ..models import RoadmapDependency
     for dep in db.scalars(select(RoadmapDependency).where(RoadmapDependency.squad_id == squad_id)).all():
         dep.kind, dep.text, dep.squad_id = "text", squad.name, None
+    from ..jalondeps import detach_squads
+    detach_squads(db, [squad_id])
     db.execute(delete(ReportSubscription).where(ReportSubscription.squad_id == squad_id))
     # Members report to one another and the cascade deletes them in no set order.
     db.execute(update(Member).where(Member.squad_id == squad_id).values(manager_id=None))

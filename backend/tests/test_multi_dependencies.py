@@ -12,7 +12,7 @@ YEAR = datetime.now(timezone.utc).year
 
 
 def _item(client, squad_id, deps, **extra):
-    r = client.post("/api/roadmap-items", json={"squad_id": squad_id, "year": YEAR, "quarter": 2, "title": "Bascule",
+    r = client.post("/api/roadmap-items", json={"nature": "func", "squad_id": squad_id, "year": YEAR, "quarter": 2, "title": "Bascule",
                                                 "initiative_id": jalon_initiative(squad_id, YEAR, "LZ"),
                                                 "dependency_list": deps, **extra})
     assert r.status_code == 201, r.text

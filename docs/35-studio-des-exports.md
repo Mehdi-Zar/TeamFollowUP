@@ -37,6 +37,12 @@ la roadmap rangent les jalons par initiative, titrée par son tag
 propose les colonnes description, squads, jalons et avancement ; porteur, squad et
 échéance n'existent plus.
 
+Depuis 5.2.0 ([42](42-jalons-techniques-et-dependances.md)) : la section roadmap et
+le bloc frise ont le réglage **Jalons montrés** (`natures` : tous, fonctionnels,
+techniques), la section dépendances a **Slide des chaînes de dépendances**
+(`show_chains`, cochée par défaut) et le tableau des initiatives la colonne
+**Technique / fonctionnel** (`natures`).
+
 
 - **Studio des exports** (menu de gauche), ouvert par persona : capacité « Studio
   des exports » dans Administration > Personas, cochée par défaut pour

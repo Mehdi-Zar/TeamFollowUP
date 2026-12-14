@@ -24,6 +24,23 @@ export interface RoadmapCellItem {
   initiative_tag?: string | null;
   initiative_title?: string | null;
   dependency?: string | null;
+  id?: number;
+  /** docs/42: 'tech' | 'func', null when written before 5.2 (to qualify). */
+  nature?: JalonNature | null;
+  /** The jalons this one waits on, with late when one does not hold. */
+  waits?: JalonWait[];
+}
+export type JalonNature = "tech" | "func";
+/** A jalon waited on, short (roadmap matrix). */
+export interface JalonWait {
+  id: number; title: string; squad: string; year: number; quarter: number;
+  month?: number | null; status: RoadmapStatus; nature?: JalonNature | null; late: boolean;
+}
+/** A jalon seen from another one: to pick as a dependency, or waiting on it. */
+export interface JalonRef {
+  id: number; title: string; squad_id: number; squad_name?: string | null; tribe_name?: string | null;
+  initiative_tag?: string | null; year: number; quarter: number; month?: number | null;
+  status: RoadmapStatus; nature?: JalonNature | null; late: boolean;
 }
 /** A quarter column of the roadmap matrix: completion % plus its milestones. */
 export interface RoadmapMatrixQuarter { q: number; pct: number; na?: boolean; items: RoadmapCellItem[]; }
@@ -67,7 +84,7 @@ export type QuarterHealth = "on_track" | "at_risk" | "blocked";
 /** KPI trend against target. */
 export type Trend = "on_target" | "under_pressure" | "missed";
 /** How a milestone dependency is expressed: free text, on a squad, or a tribe. */
-export type DependencyKind = "text" | "squad" | "tribe";
+export type DependencyKind = "text" | "squad" | "tribe" | "jalon";
 /** Release stage of a milestone: Early Access or General Availability. */
 /** EA / GA: a product release, drawn as a tag. NP: not a product release (a
  *  security committee, an audit). OT: other, named in release_stage_other. */
@@ -291,6 +308,10 @@ export interface RoadmapItem {
   month?: number | null;
   release_stage: ReleaseStage;
   release_stage_other?: string | null;
+  /** docs/42: mandatory at creation; null on older jalons (to qualify). */
+  nature?: JalonNature | null;
+  /** How many jalons wait on this one. */
+  dependents_count?: number;
   description?: string | null;
   success_criteria?: string | null;
   user_benefit?: string | null;
@@ -313,11 +334,20 @@ export interface RoadmapItem {
 
 /** One dependency of a milestone: a squad, a tribe, or free text. */
 export interface Dependency {
-  kind: "squad" | "tribe" | "text";
+  kind: "squad" | "tribe" | "jalon" | "text";
   squad_id?: number | null;
   tribe_id?: number | null;
+  jalon_id?: number | null;
   text?: string | null;
   label?: string | null;
+  jalon_title?: string | null;
+  jalon_squad?: string | null;
+  jalon_year?: number | null;
+  jalon_quarter?: number | null;
+  jalon_month?: number | null;
+  jalon_status?: RoadmapStatus | null;
+  jalon_nature?: JalonNature | null;
+  late?: boolean;
 }
 
 /** An incoming dependency: a milestone in another squad that relies on this one. */
@@ -330,6 +360,9 @@ export interface DependentItem {
   title: string;
   status: RoadmapStatus;
   via: DependencyKind;
+  /** via 'jalon' (docs/42): which of this squad's jalons is waited on, and whether it holds. */
+  jalon_title?: string | null;
+  late?: boolean;
 }
 
 /** A squad KPI with target/current values and a trend status. */
@@ -495,6 +528,7 @@ export interface SquadCard {
   quarter_breakdowns: Record<string, Breakdown>;
   blocked_count: number;
   at_risk_count: number;
+  late_dep_count?: number;
   counts: Counts;
   members_count: number;
   freshness: Freshness;
@@ -654,6 +688,8 @@ export interface DashboardSummary {
   squads_total: number;
   blocked_jalons: number;
   at_risk_jalons: number;
+  /** docs/42: jalons waiting on a jalon that does not hold. */
+  late_dep_jalons?: number;
   squads_stale: number;
   avg_progress: number;
 }

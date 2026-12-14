@@ -7,7 +7,7 @@ def test_submit_cycle_creates_immutable_snapshot(client, seeded):
     login(client, seeded["sl_a"])
     sid = seeded["squad_a"]
 
-    jal = client.post("/api/roadmap-items", json={
+    jal = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sid, "year": YEAR, "quarter": 2, "month": 5, "title": "Jalon 1", "status": "on_track",
         "initiative_id": jalon_initiative(sid, YEAR, "LZ"),
     })
@@ -38,7 +38,7 @@ def test_snapshot_history_and_compare(client, seeded):
     login(client, seeded["sl_a"])
     sid = seeded["squad_a"]
 
-    jal = client.post("/api/roadmap-items", json={
+    jal = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sid, "year": YEAR, "quarter": 2, "title": "J", "status": "on_track",
         "initiative_id": jalon_initiative(sid, YEAR, "LZ"),
     })
@@ -60,7 +60,7 @@ def test_quarter_progress_is_derived_from_milestones(client, seeded):
     sid = seeded["squad_a"]
     # Progress is auto-derived (share of the quarter's milestones done), not typed.
     for status in ("done", "on_track"):
-        rr = client.post("/api/roadmap-items", json={
+        rr = client.post("/api/roadmap-items", json={"nature": "func", 
             "squad_id": sid, "year": YEAR, "quarter": 2, "title": "J", "status": status,
             "initiative_id": jalon_initiative(sid, YEAR, "X")})
         assert rr.status_code == 201, rr.text

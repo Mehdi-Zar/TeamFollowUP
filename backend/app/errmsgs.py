@@ -156,6 +156,9 @@ EN: dict[str, str] = {
     "Sauvegarde introuvable": "Backup not found",
     "Snapshot introuvable": "Snapshot not found",
     "Squad de dépendance introuvable": "Dependency squad not found",
+    "Jalon de dépendance introuvable": "Dependency milestone not found",
+    "Boucle de dépendances : un des jalons choisis attend déjà celui-ci":
+        "Dependency loop: one of the milestones chosen already waits on this one",
     "Squad introuvable": "Squad not found",
     "Tribe de dépendance introuvable": "Dependency tribe not found",
     "Tribe introuvable": "Tribe not found",

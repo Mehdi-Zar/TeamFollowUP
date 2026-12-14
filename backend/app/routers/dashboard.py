@@ -15,7 +15,7 @@ from ..deps import led_squad_ids
 from ..generalconfig import reference_year
 from ..deps import (get_current_user, get_threshold, require_capability, require_module,
                     visible_tribe_id)
-from ..models import ReportSnapshot, Squad, User
+from ..models import ReportSnapshot, RoadmapDependency, RoadmapItem, Squad, User
 from ..schemas import DashboardOut, DashboardSummary
 from ..serializers import squad_card
 
@@ -39,7 +39,7 @@ def get_dashboard(year: int | None = Query(default=None), tribe_id: int | None =
         year = reference_year(db)
     # Eager-load the relationships squad_card() touches, to avoid N+1 per squad.
     q = select(Squad).order_by(Squad.display_order, Squad.id).options(
-        selectinload(Squad.roadmap_items),
+        selectinload(Squad.roadmap_items).selectinload(RoadmapItem.deps).selectinload(RoadmapDependency.jalon),
         selectinload(Squad.quarter_progress), selectinload(Squad.members),
         selectinload(Squad.snapshots).load_only(ReportSnapshot.id, ReportSnapshot.squad_id, ReportSnapshot.submitted_at),
         selectinload(Squad.leader),
@@ -62,6 +62,7 @@ def get_dashboard(year: int | None = Query(default=None), tribe_id: int | None =
         squads_total=len(cards),
         blocked_jalons=sum(c.blocked_count for c in cards),
         at_risk_jalons=sum(c.at_risk_count for c in cards),
+        late_dep_jalons=sum(c.late_dep_count for c in cards),
         squads_stale=sum(1 for c in cards if c.freshness.get("is_stale")),
         avg_progress=avg,
     )

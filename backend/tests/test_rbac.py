@@ -13,7 +13,7 @@ def test_member_is_read_only(client, seeded):
     login(client, seeded["member"])
     assert client.get("/api/dashboard").status_code == 200
     assert client.get(f"/api/squads/{seeded['squad_a']}").status_code == 200
-    r = client.post("/api/roadmap-items", json={"squad_id": seeded["squad_a"], "year": YEAR, "quarter": 1, "title": "X",
+    r = client.post("/api/roadmap-items", json={"nature": "func", "squad_id": seeded["squad_a"], "year": YEAR, "quarter": 1, "title": "X",
                                                 "initiative_id": jalon_initiative(seeded["squad_a"], YEAR)})
     assert r.status_code == 403
 
@@ -21,10 +21,10 @@ def test_member_is_read_only(client, seeded):
 def test_squad_leader_edits_only_own_roadmap(client, seeded):
     login(client, seeded["sl_a"])
     lz = jalon_initiative(seeded["squad_a"], YEAR, "Landing Zones")   # squads A and B share tribe 1
-    ok = client.post("/api/roadmap-items", json={"squad_id": seeded["squad_a"], "year": YEAR, "quarter": 1, "title": "Mine", "initiative_id": lz})
+    ok = client.post("/api/roadmap-items", json={"nature": "func", "squad_id": seeded["squad_a"], "year": YEAR, "quarter": 1, "title": "Mine", "initiative_id": lz})
     assert ok.status_code == 201, ok.text
     assert ok.json()["initiative_id"] == lz
-    ko = client.post("/api/roadmap-items", json={"squad_id": seeded["squad_b"], "year": YEAR, "quarter": 1, "title": "No", "initiative_id": lz})
+    ko = client.post("/api/roadmap-items", json={"nature": "func", "squad_id": seeded["squad_b"], "year": YEAR, "quarter": 1, "title": "No", "initiative_id": lz})
     assert ko.status_code == 403
 
 

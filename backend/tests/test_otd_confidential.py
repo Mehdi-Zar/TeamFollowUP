@@ -25,7 +25,7 @@ def _as(email: str) -> TestClient:
 
 
 def _jalon(client, squad_id, title="Bascule du socle", quarter=2, month=None):
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": squad_id, "year": YEAR, "quarter": quarter, "month": month, "title": title,
         "initiative_id": jalon_initiative(squad_id, YEAR)})
     assert r.status_code == 201, r.text

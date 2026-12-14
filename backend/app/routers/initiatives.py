@@ -218,7 +218,7 @@ def move_jalons(initiative_id: int, payload: InitiativeMove, db: Session = Depen
 
 _COPIED = ("title", "release_stage", "release_stage_other", "description", "success_criteria",
            "user_benefit", "dependencies", "dependency_kind", "dependency_squad_id",
-           "dependency_tribe_id", "risks", "owner", "squad_id")
+           "dependency_tribe_id", "risks", "owner", "squad_id", "nature")
 
 
 @router.post("/{initiative_id}/carry", response_model=InitiativeOut, status_code=201)
@@ -241,6 +241,7 @@ def carry_initiative(initiative_id: int, payload: InitiativeCarry, db: Session =
     db.add(nxt)
     db.flush()
     copied = []
+    copies: dict[int, RoadmapItem] = {}
     if payload.copy_open_jalons:
         for j in src.jalons:
             if j.status == "done":
@@ -249,9 +250,25 @@ def carry_initiative(initiative_id: int, payload: InitiativeCarry, db: Session =
                             status=j.status,
                             **{k: getattr(j, k) for k in _COPIED})
             c.deps = [RoadmapDependency(position=d.position, kind=d.kind, squad_id=d.squad_id,
-                                        tribe_id=d.tribe_id, text=d.text) for d in j.deps]
+                                        tribe_id=d.tribe_id, jalon_id=d.jalon_id, text=d.text)
+                      for d in j.deps]
             db.add(c)
             copied.append(j.id)
+            copies[j.id] = c
+    if copies:
+        # The link follows the jalon carried over (docs/42): a copy waits on the
+        # copy of what it waited on, and every open jalon that waited on the
+        # original now waits on its continuation.
+        db.flush()
+        for c in copies.values():
+            for d in c.deps:
+                if d.kind == "jalon" and d.jalon_id in copies:
+                    d.jalon_id = copies[d.jalon_id].id
+        waiting = db.scalars(select(RoadmapDependency).where(
+            RoadmapDependency.kind == "jalon", RoadmapDependency.jalon_id.in_(list(copies)))).all()
+        for d in waiting:
+            if d.item is not None and d.item.status != "done" and d.item.id not in copies:
+                d.jalon_id = copies[d.jalon_id].id
     record_audit(db, user.id, "initiative.carry", entity="initiative", entity_id=nxt.id,
                  detail={"from": src.id, "year": year, "copied_jalon_ids": copied})
     db.commit()

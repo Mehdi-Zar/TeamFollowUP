@@ -875,6 +875,19 @@ input[type="checkbox"], input[type="radio"] { flex-shrink: 0; accent-color: var(
 .rmv .rmv-ga { color: #007A3D; font-weight: 800; }
 .rmv-ea { color: #8A6410; font-weight: 800; }
 .rmv-ga { color: #007A3D; font-weight: 800; }
+/* docs/42: a technical jalon reads quieter, with a gear; a clicked jalon lights
+   its links up and dims the rest. No pill, no stripe. */
+.rmv .rmv-jbtn { all: unset; cursor: pointer; display: inline; }
+.rmv .rmv-jbtn:focus-visible { outline: 2px solid #2563EB; outline-offset: 1px; border-radius: 3px; }
+.rmv-tech { color: #475467; }
+.rmv .rmv-j.rmv-tech { color: #475467; }
+.rmv-gear { vertical-align: -1px; color: #667085; }
+.rmv .rmv-nat { font-size: 11px; color: var(--muted); }
+.rmv .rmv-wait { display: block; font-size: 11px; color: var(--muted); padding-left: 12px; }
+.rmv .rmv-wait.late { color: var(--red); font-weight: 600; }
+.rmv .rmv-j.rmv-dim { opacity: .28; }
+.rmv .rmv-j.rmv-on { background: var(--ice-soft); border-radius: 4px; font-weight: 600; }
+:root[data-theme="dark"] .rmv .rmv-j.rmv-tech, :root[data-theme="dark"] .rmv-tech { color: #B0B8C4; }
 
 /* Initiatives reporting table */
 .init-tbl { margin-top: 6px; font-size: 13px; }

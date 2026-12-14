@@ -176,6 +176,7 @@ export default function DashboardPage() {
     avg_progress: planned.length ? Math.round(planned.reduce((n, c) => n + c.annual_progress, 0) / planned.length) : 0,
     blocked_jalons: cards.reduce((n, c) => n + c.blocked_count, 0),
     at_risk_jalons: cards.reduce((n, c) => n + c.at_risk_count, 0),
+    late_dep_jalons: cards.reduce((n, c) => n + (c.late_dep_count ?? 0), 0),
     squads_stale: cards.filter((c) => c.freshness.is_stale).length,
     squads_total: cards.length,
   } : s;
@@ -198,6 +199,7 @@ export default function DashboardPage() {
         <div className="kpi"><div className="v">{band.avg_progress}%</div><div className="l">{t("dash.avg")}</div></div>
         <div className="kpi"><div className={`v ${band.blocked_jalons ? "red" : ""}`}>{band.blocked_jalons}</div><div className="l">{t("dash.blocked")}</div></div>
         <div className="kpi"><div className={`v ${band.at_risk_jalons ? "orange" : ""}`}>{band.at_risk_jalons}</div><div className="l">{t("dash.atrisk")}</div></div>
+        <div className="kpi" title={t("dash.late_dep_hint")}><div className={`v ${band.late_dep_jalons ? "orange" : ""}`}>{band.late_dep_jalons ?? 0}</div><div className="l">{t("dash.late_dep")}</div></div>
         <div className="kpi"><div className={`v ${band.squads_stale ? "orange" : ""}`}>{band.squads_stale}</div><div className="l">{t("dash.kpi.stale")}</div></div>
         <div className="kpi"><div className="v">{band.squads_total}</div><div className="l">{t("dash.kpi.squads")}</div></div>
       </div>

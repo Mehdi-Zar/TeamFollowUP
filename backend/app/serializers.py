@@ -55,10 +55,13 @@ def dependency_entries(r) -> list[dict]:
     if deps:
         out = []
         for d in deps:
+            if d.kind == "jalon":
+                out.append(_jalon_entry(r, d))
+                continue
             label = (d.squad.name if d.squad else None) if d.kind == "squad" else \
                     (d.tribe.name if d.tribe else None) if d.kind == "tribe" else (d.text or None)
             out.append({"kind": d.kind, "squad_id": d.squad_id, "tribe_id": d.tribe_id,
-                        "text": d.text, "label": label})
+                        "jalon_id": None, "text": d.text, "label": label})
         return out
     kind = getattr(r, "dependency_kind", None)
     if kind == "squad" and r.dependency_squad_id:
@@ -73,6 +76,23 @@ def dependency_entries(r) -> list[dict]:
     return []
 
 
+def _jalon_entry(r, d) -> dict:
+    """A dependency on another jalon (docs/42): what it is, where it stands, and
+    whether it holds for ``r`` (``late``)."""
+    from .jalondeps import dep_late
+    j = d.jalon
+    if j is None:  # deleted under our feet: the FK set it to NULL
+        return {"kind": "jalon", "squad_id": None, "tribe_id": None, "jalon_id": None,
+                "text": None, "label": d.text or None, "late": False}
+    sq = j.squad.name if j.squad is not None else None
+    return {"kind": "jalon", "squad_id": None, "tribe_id": None, "jalon_id": j.id, "text": None,
+            "label": f"{j.title} ({sq})" if sq else j.title,
+            "jalon_title": j.title, "jalon_squad_id": j.squad_id, "jalon_squad": sq,
+            "jalon_year": j.year, "jalon_quarter": j.quarter, "jalon_month": j.month,
+            "jalon_status": j.status, "jalon_nature": j.nature,
+            "late": r.status != "done" and dep_late(r, j)}
+
+
 def dependency_label(r) -> str | None:
     """Human label for a milestone's dependencies (squad/tribe names, free text),
     joined when there are several."""
@@ -85,7 +105,13 @@ def roadmap_item_out(r) -> RoadmapItemOut:
     tag and title. Nothing about an OTD: it is confidential (docs/41)."""
     out = RoadmapItemOut.model_validate(r)
     out.dependency_label = dependency_label(r)
-    out.dependency_list = dependency_entries(r)
+    from .schemas import DependencyOut
+    out.dependency_list = [DependencyOut(**d) for d in dependency_entries(r)]
+    from sqlalchemy.orm import object_session
+    from .jalondeps import dependents_counts
+    sess = object_session(r)
+    if sess is not None and getattr(r, "id", None) is not None:
+        out.dependents_count = dependents_counts(sess, [r.id]).get(r.id, 0)
     init = getattr(r, "initiative", None)
     out.initiative_tag = init.tag if init is not None else None
     out.initiative_title = init.title if init is not None else None
@@ -191,6 +217,8 @@ def squad_card(squad: Squad, year: int, threshold: int) -> SquadCard:
     progress = st.year_progress(squad, year)
     blocked = st.blocked_count(squad, year, None)
     at_risk = st.at_risk_count(squad, year, None)
+    from .jalondeps import has_late_dependency
+    late_dep = sum(1 for r in squad.roadmap_items if r.year == year and has_late_dependency(r))
     # Worst-of risk rank: any blocker outranks any at-risk item, else healthy.
     risk = 3 if blocked > 0 else 2 if at_risk > 0 else 1
     return SquadCard(
@@ -209,6 +237,7 @@ def squad_card(squad: Squad, year: int, threshold: int) -> SquadCard:
         quarter_breakdowns={str(q): st.quarter_breakdown(squad, year, q) for q in (1, 2, 3, 4)},
         blocked_count=blocked,
         at_risk_count=at_risk,
+        late_dep_count=late_dep,
         counts=st.counts(squad, year),
         members_count=len(squad.members),
         freshness=st.freshness(squad, threshold),

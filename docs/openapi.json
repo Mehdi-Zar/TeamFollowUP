@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "5.1.0"
+    "version": "5.2.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -1956,6 +1956,116 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/roadmap-items/pickable": {
+      "get": {
+        "tags": [
+          "roadmap"
+        ],
+        "summary": "Pickable Jalons",
+        "description": "GET /api/roadmap-items/pickable?year=: the jalons one can wait on (docs/42).\n\nEvery tribe, the year asked and the years around it (a prerequisite may land\nthe year before; a jalon carried over keeps its links). ``exclude_id`` leaves\nthe jalon being edited out. Writers only: it serves the jalon form.",
+        "operationId": "pickable_jalons_api_roadmap_items_pickable_get",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Year"
+            }
+          },
+          {
+            "name": "exclude_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Exclude Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JalonRefOut"
+                  },
+                  "title": "Response Pickable Jalons Api Roadmap Items Pickable Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/roadmap-items/{item_id}/dependents": {
+      "get": {
+        "tags": [
+          "roadmap"
+        ],
+        "summary": "Jalon Dependents",
+        "description": "GET /api/roadmap-items/{item_id}/dependents: the jalons waiting on this\none, each with ``late`` when this jalon does not hold for it (docs/42).",
+        "operationId": "jalon_dependents_api_roadmap_items__item_id__dependents_get",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JalonRefOut"
+                  },
+                  "title": "Response Jalon Dependents Api Roadmap Items  Item Id  Dependents Get"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -16069,6 +16179,11 @@
             "type": "integer",
             "title": "At Risk Jalons"
           },
+          "late_dep_jalons": {
+            "type": "integer",
+            "title": "Late Dep Jalons",
+            "default": 0
+          },
           "squads_stale": {
             "type": "integer",
             "title": "Squads Stale"
@@ -16121,7 +16236,8 @@
             "enum": [
               "text",
               "squad",
-              "tribe"
+              "tribe",
+              "jalon"
             ],
             "title": "Kind"
           },
@@ -16146,6 +16262,17 @@
               }
             ],
             "title": "Tribe Id"
+          },
+          "jalon_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Id"
           },
           "text": {
             "anyOf": [
@@ -16165,7 +16292,7 @@
           "kind"
         ],
         "title": "DependencyIn",
-        "description": "One dependency of a milestone: a squad, a tribe, or free text."
+        "description": "One dependency of a milestone: a squad, a tribe, another jalon, or free text."
       },
       "DependencyOut": {
         "properties": {
@@ -16174,7 +16301,8 @@
             "enum": [
               "text",
               "squad",
-              "tribe"
+              "tribe",
+              "jalon"
             ],
             "title": "Kind"
           },
@@ -16199,6 +16327,17 @@
               }
             ],
             "title": "Tribe Id"
+          },
+          "jalon_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Id"
           },
           "text": {
             "anyOf": [
@@ -16222,6 +16361,99 @@
               }
             ],
             "title": "Label"
+          },
+          "jalon_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Title"
+          },
+          "jalon_squad_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Squad Id"
+          },
+          "jalon_squad": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Squad"
+          },
+          "jalon_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Year"
+          },
+          "jalon_quarter": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Quarter"
+          },
+          "jalon_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Month"
+          },
+          "jalon_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Status"
+          },
+          "jalon_nature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Nature"
+          },
+          "late": {
+            "type": "boolean",
+            "title": "Late",
+            "default": false
           }
         },
         "type": "object",
@@ -16278,9 +16510,26 @@
             "enum": [
               "text",
               "squad",
-              "tribe"
+              "tribe",
+              "jalon"
             ],
             "title": "Via"
+          },
+          "jalon_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jalon Title"
+          },
+          "late": {
+            "type": "boolean",
+            "title": "Late",
+            "default": false
           }
         },
         "type": "object",
@@ -16827,6 +17076,105 @@
         "type": "object",
         "title": "InitiativeUpdate",
         "description": "Partial edit of an initiative (tribe leader). Saving it marks it reviewed."
+      },
+      "JalonRefOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "squad_id": {
+            "type": "integer",
+            "title": "Squad Id"
+          },
+          "squad_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Squad Name"
+          },
+          "tribe_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tribe Name"
+          },
+          "initiative_tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiative Tag"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "quarter": {
+            "type": "integer",
+            "title": "Quarter"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "nature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nature"
+          },
+          "late": {
+            "type": "boolean",
+            "title": "Late",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "squad_id",
+          "year",
+          "quarter",
+          "status"
+        ],
+        "title": "JalonRefOut",
+        "description": "A jalon seen from another one (docs/42): to pick as a dependency, or as a\njalon waiting on it. Never anything about an OTD."
       },
       "KeyMessageCreate": {
         "properties": {
@@ -18902,6 +19250,14 @@
             ],
             "title": "Release Stage Other"
           },
+          "nature": {
+            "type": "string",
+            "enum": [
+              "tech",
+              "func"
+            ],
+            "title": "Nature"
+          },
           "description": {
             "anyOf": [
               {
@@ -18953,7 +19309,8 @@
                 "enum": [
                   "text",
                   "squad",
-                  "tribe"
+                  "tribe",
+                  "jalon"
                 ]
               },
               {
@@ -19043,7 +19400,8 @@
           "year",
           "quarter",
           "title",
-          "initiative_id"
+          "initiative_id",
+          "nature"
         ],
         "title": "RoadmapItemCreate",
         "description": "Fields to create a jalon. Its initiative is mandatory (same tribe and year);\nthe month is optional and must fall inside the quarter (docs/41)."
@@ -19129,6 +19487,21 @@
             ],
             "title": "Release Stage Other"
           },
+          "nature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tech",
+                  "func"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nature"
+          },
           "description": {
             "anyOf": [
               {
@@ -19180,7 +19553,8 @@
                 "enum": [
                   "text",
                   "squad",
-                  "tribe"
+                  "tribe",
+                  "jalon"
                 ]
               },
               {
@@ -19229,6 +19603,11 @@
             "type": "array",
             "title": "Dependency List",
             "default": []
+          },
+          "dependents_count": {
+            "type": "integer",
+            "title": "Dependents Count",
+            "default": 0
           },
           "risks": {
             "anyOf": [
@@ -19335,6 +19714,21 @@
             ],
             "title": "Release Stage Other"
           },
+          "nature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tech",
+                  "func"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nature"
+          },
           "description": {
             "anyOf": [
               {
@@ -19386,7 +19780,8 @@
                 "enum": [
                   "text",
                   "squad",
-                  "tribe"
+                  "tribe",
+                  "jalon"
                 ]
               },
               {
@@ -19889,6 +20284,11 @@
           "at_risk_count": {
             "type": "integer",
             "title": "At Risk Count"
+          },
+          "late_dep_count": {
+            "type": "integer",
+            "title": "Late Dep Count",
+            "default": 0
           },
           "counts": {
             "additionalProperties": true,

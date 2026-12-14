@@ -19,7 +19,7 @@ def test_a_tribe_leader_named_at_the_head_of_a_squad_fills_it_in(client, seeded,
 
     caps = client.get("/api/auth/me/permissions").json()["capabilities"]
     assert caps["reporting"] is True
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sq, "title": "Jalon", "quarter": 1, "year": YEAR,
         "initiative_id": jalon_initiative(sq, YEAR)})
     assert r.status_code == 201, r.text
@@ -67,7 +67,7 @@ def test_a_contributor_does_the_reporting_and_nothing_else(client, seeded, db):
     assert client.get("/api/auth/me").json()["role"] == "contributor"
     assert client.get("/api/auth/me/permissions").json()["capabilities"]["reporting"] is True
     # The reporting: milestones, key messages, mood, submission.
-    assert client.post("/api/roadmap-items", json={
+    assert client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sq, "title": "Jalon", "quarter": 1, "year": YEAR,
         "initiative_id": jalon_initiative(sq, YEAR)}).status_code == 201
     assert client.post(f"/api/squads/{sq}/key-messages?year={YEAR}",
@@ -79,7 +79,7 @@ def test_a_contributor_does_the_reporting_and_nothing_else(client, seeded, db):
     assert client.put(f"/api/squads/{sq}", json={"contributor_user_ids": []}).status_code == 403
     assert client.post("/api/members", json={"squad_id": sq, "full_name": "X"}).status_code == 403
     # Nor another squad's reporting.
-    assert client.post("/api/roadmap-items", json={
+    assert client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": seeded["squad_b"], "title": "J", "quarter": 1, "year": YEAR,
         "initiative_id": jalon_initiative(seeded["squad_b"], YEAR)}).status_code == 403
 
@@ -155,7 +155,7 @@ def test_a_tribe_leader_leading_a_squad_of_another_tribe_only_leads_it(client, s
     # Leading: the reporting, its history, its document.
     assert client.get(f"/api/squads/{sq}/snapshots/pending?year={YEAR}").status_code == 200
     assert client.get(f"/api/reports/dashboard.html?squad_id={sq}").status_code == 200
-    r = client.post("/api/roadmap-items", json={
+    r = client.post("/api/roadmap-items", json={"nature": "func", 
         "squad_id": sq, "title": "J", "quarter": 1, "year": YEAR,
         "initiative_id": jalon_initiative(sq, YEAR)})
     assert r.status_code == 201, r.text
@@ -170,9 +170,9 @@ def test_the_write_guard_turns_bad_input_into_a_clear_422(client, seeded):
     login(client, seeded["sl_a"])
     base = {"squad_id": seeded["squad_a"], "quarter": 1, "year": YEAR,
             "initiative_id": jalon_initiative(seeded["squad_a"], YEAR)}
-    r = client.post("/api/roadmap-items", json={**base, "title": "x" * 600})
+    r = client.post("/api/roadmap-items", json={"nature": "func", **base, "title": "x" * 600})
     assert r.status_code == 422 and "titre" in r.json()["detail"]
-    r = client.post("/api/roadmap-items", json={**base, "title": "   "})
+    r = client.post("/api/roadmap-items", json={"nature": "func", **base, "title": "   "})
     assert r.status_code == 422
     # A jalon's year is its initiative's: the implausible year is caught there.
     login(client, seeded["tribe"])
