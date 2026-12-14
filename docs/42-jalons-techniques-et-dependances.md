@@ -71,6 +71,22 @@ partout où la nature apparaît (liste de saisie, roadmap, légende, filtres, ex
     qui propose les squads et les tribus et, en dernière ligne, « Ajouter « … »
     comme dépendance externe ».
 - « Débloque » : les jalons qui attendent celui-ci, en lecture seule.
+- **Initiative.** Un bouton « + Nouvelle initiative » à droite du libellé ouvre la
+  création dans une seconde fenêtre, par-dessus celle du jalon ; la nouvelle
+  initiative est choisie dès sa création. Échap ne ferme que la fenêtre du dessus.
+- **Dépendances hors jalons.** Deux boutons en tête de l'étape, « + Squad ou tribu »
+  et « + Dépendance externe », ouvrent chacun une petite fenêtre.
+- **Un nouveau jalon se crée dans l'ordre.** « Suivant » mène d'étape en étape, et
+  « Créer le jalon » n'apparaît qu'à la dernière. Un jalon existant s'enregistre
+  depuis n'importe quelle étape.
+- **Dupliquer.** Dans la fenêtre d'un jalon existant, « Dupliquer » ouvre l'assistant
+  d'un nouveau jalon prérempli (nature, titre suivi de « (copie) », initiative, stade,
+  owner, textes, dépendances), statut « Pas démarré ». Rien n'est créé avant
+  « Créer le jalon ». Le bouton attend que les changements en cours soient
+  enregistrés ou annulés.
+- **Statut « Pas démarré »** (`not_started`), gris, en plus de Dans les temps, À risque,
+  Bloqué et Livré. C'est le statut d'un nouveau jalon dans la saisie. Il ne compte pas
+  comme livré, n'alerte pas, et s'affiche en gris (anneau vide sur la frise).
 
 ### Roadmap
 

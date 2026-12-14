@@ -1,6 +1,6 @@
 """Server-side computation: per-quarter squad health, progress, freshness.
 
-Statuses (jalons): on_track | at_risk | blocked | done.
+Statuses (jalons): not_started | on_track | at_risk | blocked | done.
 There is no single all-time status for a whole squad - health is scoped to a
 quarter (the current quarter by default), which is far less ambiguous.
 """
@@ -155,6 +155,8 @@ def rollup_status(jalons) -> str:
         return "at_risk"
     if all(s == "done" for s in statuses):
         return "done"
+    if all(s == "not_started" for s in statuses):
+        return "not_started"
     return "on_track"
 
 

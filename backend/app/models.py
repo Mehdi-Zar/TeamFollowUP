@@ -395,7 +395,7 @@ class RoadmapItem(Base):
     dependency_tribe_id: Mapped[int | None] = mapped_column(ForeignKey("tribes.id", ondelete="SET NULL", name="fk_roadmap_dep_tribe"), nullable=True)
     risks: Mapped[str | None] = mapped_column(Text, nullable=True)
     owner: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="on_track")  # on_track|at_risk|blocked|done
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="on_track")  # not_started|on_track|at_risk|blocked|done
     # When the milestone was last marked done (set by a listener on ``status``):
     # an OTD finished after its date is "delivered late", not "delivered".
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -16,7 +16,7 @@ import { useSetPageChrome } from "../components/pageChrome";
 import { ListSearch, SortSpec, applyListView, useListView } from "../components/listView";
 
 const STATUS_COLOR: Record<RoadmapStatus, string> = {
-  on_track: "var(--green)", at_risk: "var(--orange)", blocked: "var(--red)", done: "var(--muted)",
+  not_started: "#94A3B8", on_track: "var(--green)", at_risk: "var(--orange)", blocked: "var(--red)", done: "var(--muted)",
 };
 
 export default function InitiativesPage() {

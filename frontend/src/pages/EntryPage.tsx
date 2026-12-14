@@ -17,6 +17,7 @@
  * remplit. Les etapes sont construites a partir des services actifs, chacune
  * derriere son drapeau de module comme avant.
  */
+import { createPortal } from "react-dom";
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorText, reportSaveError } from "../api";
@@ -464,9 +465,32 @@ function SubmitRecap({ squad, year, pending, formatDate, flags, error, onConfirm
   );
 }
 
+/** A new milestone made from an existing one ("Dupliquer"): same nature,
+ *  initiative, stage, owner, texts and dependencies, the title marked as a
+ *  copy, the status back to "not started". Nothing is created until the wizard's
+ *  last step. */
+function copyJalon(j: Partial<RoadmapItem>, copyWord: string): Partial<RoadmapItem> {
+  const deps = (j.dependency_list ?? []).map((d) => ({
+    kind: d.kind, squad_id: d.squad_id ?? null, tribe_id: d.tribe_id ?? null, jalon_id: d.jalon_id ?? null,
+    text: d.text ?? null, jalon_title: d.jalon_title, jalon_squad: d.jalon_squad, jalon_year: d.jalon_year,
+    jalon_quarter: d.jalon_quarter, jalon_month: d.jalon_month, jalon_status: d.jalon_status, jalon_nature: d.jalon_nature,
+  }));
+  return {
+    squad_id: j.squad_id, year: j.year, quarter: j.quarter, month: j.month ?? null,
+    title: `${j.title ?? ""} ${copyWord}`.trim().slice(0, 500), nature: j.nature ?? undefined,
+    initiative_id: j.initiative_id, initiative_tag: j.initiative_tag,
+    release_stage: j.release_stage, release_stage_other: j.release_stage_other,
+    description: j.description ?? "", success_criteria: j.success_criteria ?? "", user_benefit: j.user_benefit ?? "",
+    risks: j.risks ?? "", owner: j.owner ?? "", status: "not_started",
+    dependencies: j.dependencies ?? "", dependency_kind: j.dependency_kind ?? null,
+    dependency_squad_id: j.dependency_squad_id ?? null, dependency_tribe_id: j.dependency_tribe_id ?? null,
+    dependency_list: deps as Dependency[],
+  };
+}
+
 /** Blank milestone pre-set to the given quarter, seeding the "new jalon" form. */
 function emptyJalon(year: number, quarter: number): Partial<RoadmapItem> {
-  return { year, quarter, month: null, title: "", release_stage: "EA", description: "", success_criteria: "", user_benefit: "", dependencies: "", dependency_kind: null, dependency_squad_id: null, dependency_tribe_id: null, risks: "", owner: "", status: "on_track" };
+  return { year, quarter, month: null, title: "", release_stage: "EA", description: "", success_criteria: "", user_benefit: "", dependencies: "", dependency_kind: null, dependency_squad_id: null, dependency_tribe_id: null, risks: "", owner: "", status: "not_started" };
 }
 
 /**
@@ -478,7 +502,7 @@ function emptyJalon(year: number, quarter: number): Partial<RoadmapItem> {
  * endroit pour tous les formats et toutes les portees.
  */
 /** Severity order of a milestone status, the most worrying first. */
-const STATUS_RANK: Record<string, number> = { blocked: 0, at_risk: 1, on_track: 2, done: 3 };
+const STATUS_RANK: Record<string, number> = { blocked: 0, at_risk: 1, on_track: 2, not_started: 3, done: 4 };
 
 /** The filters of the milestones step, besides the search. */
 type JalonFilters = { status: string; initiative: string; stage: string; owner: string; nature: string };
@@ -586,7 +610,7 @@ function RoadmapEditor({ squad, year, onChange, readonly, naOn, naReadonly, t, r
               <input id="jalon-search" type="search" value={view.query} placeholder={t("jalon.search_ph")}
                      className={view.query ? "tb-on" : ""} onChange={(e) => view.setQuery(e.target.value)} />
             </div>
-            {sel("status", t("jalon.status"), ["blocked", "at_risk", "on_track", "done"].map((s) => [s, roadmap(s)]))}
+            {sel("status", t("jalon.status"), ["blocked", "at_risk", "on_track", "not_started", "done"].map((s) => [s, roadmap(s)]))}
             {inits.length > 1 && sel("initiative", t("jalon.initiative"), inits.map(([id, tag]) => [String(id), tag]))}
             {sel("stage", t("jalon.stage"), [["EA", "EA"], ["GA", "GA"], ["NP", t("jalon.stage_np")], ["OT", t("jalon.stage_ot")]])}
             {sel("nature", t("jalon.nature"), [["func", t("jalon.nature_func")], ["tech", t("jalon.nature_tech")], ["-", t("jalon.nature_none")]])}
@@ -638,7 +662,9 @@ function RoadmapEditor({ squad, year, onChange, readonly, naOn, naReadonly, t, r
         ))}
       </div>
       {editing && (
-        <JalonModal jalon={editing} members={squad.members} onSave={save} error={err}
+        <JalonModal key={editing.id ?? `new-${editing.title ?? ""}-${editing.quarter}`}
+                    jalon={editing} members={squad.members} onSave={save} error={err}
+                    onDuplicate={editing.id ? () => { setErr(null); setEditing(copyJalon(editing, t("jalon.copy_suffix"))); } : undefined}
                     onDelete={editing.id ? async () => { await remove(editing as RoadmapItem); setEditing(null); } : undefined}
                     onCancel={() => { setEditing(null); setErr(null); }} t={t} roadmap={roadmap} squads={squads} tribes={tribes}
                     currentSquadId={squad.id} tribeId={squad.tribe_id} />
@@ -731,7 +757,7 @@ function QuarterEditor({ squad, year, quarter, readonly, naOn, naReadonly, t, ro
               {!readonly ? (
                 <select className="small" aria-label={`${t("jalon.status")} ${r.title}`} value={r.status}
                         onChange={(e) => onStatus(r, e.target.value)}>
-                  {["on_track", "at_risk", "blocked", "done"].map((st) => <option key={st} value={st}>{roadmap(st)}</option>)}
+                  {["not_started", "on_track", "at_risk", "blocked", "done"].map((st) => <option key={st} value={st}>{roadmap(st)}</option>)}
                 </select>
               ) : <span className="small">{roadmap(r.status)}</span>}
             </div>
@@ -779,7 +805,7 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
     if (!list) return;
     const cur = list.find((i) => i.id === value);
     if (cur) { lastTag.current = cur.tag; setLost(false); return; }
-    if (value == null) { if (list.length === 0) setCreating(true); return; }
+    if (value == null) return;
     // Not in this year's list: the same tag this year, else a choice to make.
     const same = lastTag.current
       ? list.find((i) => i.tag.localeCompare(lastTag.current!, undefined, { sensitivity: "base" }) === 0) : undefined;
@@ -800,60 +826,68 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
     finally { setBusy(false); }
   }
 
-  const NEW = "__new__";
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <label htmlFor="jalon-initiative">{t("jalon.initiative")} *</label>
+      <div className="between" style={{ alignItems: "flex-end", gap: 8 }}>
+        <label htmlFor="jalon-initiative" style={{ margin: 0 }}>{t("jalon.initiative")} *</label>
+        <button type="button" className="btn-secondary btn-sm" onClick={() => { setCreating(true); setErr(null); }}>
+          + {t("jalon.init_new_btn")}
+        </button>
+      </div>
       {list === null ? <div className="small muted">{t("common.loading")}</div> : (
-        <select id="jalon-initiative" value={creating ? NEW : value ?? ""}
+        <select id="jalon-initiative" value={value ?? ""}
                 onChange={(e) => {
                   const v = e.target.value;
-                  if (v === NEW) { setCreating(true); setErr(null); return; }
-                  setCreating(false);
                   onChange(v ? Number(v) : null);
                 }}>
           <option value="">{t("jalon.initiative_pick")}</option>
           {list.map((i) => <option key={i.id} value={i.id}>{`${i.tag}${t("common.colon")}${i.title}`}</option>)}
-          <option value={NEW}>{t("jalon.initiative_new")}</option>
         </select>
       )}
       {loadErr && <div className="small" style={{ color: "var(--red)" }}>{loadErr}</div>}
       {lost && !creating && value == null && (
         <div className="small" style={{ color: "var(--orange)" }}>{t("jalon.initiative_other_year", { year })}</div>
       )}
-      {!creating && <div className="small muted">{t("jalon.initiative_hint")}</div>}
-      {creating && (
-        <div className="banner stack" style={{ gap: 8, background: "var(--ice-soft)" }}>
-          <div className="small strong">{t("jalon.init_new_title", { year })}</div>
-          {list?.length === 0 && <div className="small muted">{t("jalon.initiative_none_year", { year })}</div>}
-          <div className="row" style={{ gap: 10 }}>
-            <div style={{ width: 160 }}>
-              <label htmlFor="init-new-tag">{t("jalon.init_tag")} *</label>
-              <input id="init-new-tag" autoFocus maxLength={40} placeholder={t("jalon.init_tag_ph")} value={draft.tag}
-                     onChange={(e) => setDraft({ ...draft, tag: e.target.value })} />
+      {list?.length === 0 && !loadErr && (
+        <div className="small muted">{t("jalon.initiative_none_year", { year })}</div>
+      )}
+      {(list?.length ?? 0) > 0 && <div className="small muted">{t("jalon.initiative_hint")}</div>}
+      {/* A window of its own, over the milestone's (docs/42): the milestone's
+          window keeps what was typed, and gets the new initiative once made. */}
+      {creating && createPortal(
+        <Modal title={t("jalon.init_new_title", { year })} width={560} dirty={!!(draft.tag || draft.title || draft.description)}
+               onClose={() => { setCreating(false); setErr(null); }}
+               footer={
+                 <div className="inline" style={{ gap: 8, justifyContent: "flex-end", width: "100%" }}>
+                   <button type="button" className="btn-secondary btn-sm" disabled={busy}
+                           onClick={() => { setCreating(false); setErr(null); }}>{t("action.cancel")}</button>
+                   <button type="button" className="btn-sm" disabled={busy || !draft.tag.trim() || !draft.title.trim()}
+                           onClick={create}>{busy ? t("common.saving") : t("jalon.init_create")}</button>
+                 </div>
+               }>
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="row" style={{ gap: 10 }}>
+              <div style={{ width: 160 }}>
+                <label htmlFor="init-new-tag">{t("jalon.init_tag")} *</label>
+                <input id="init-new-tag" autoFocus maxLength={40} placeholder={t("jalon.init_tag_ph")} value={draft.tag}
+                       onChange={(e) => setDraft({ ...draft, tag: e.target.value })} />
+              </div>
+              <div className="col">
+                <label htmlFor="init-new-title">{t("jalon.init_title")} *</label>
+                <input id="init-new-title" maxLength={300} placeholder={t("jalon.init_title_ph")} value={draft.title}
+                       onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+              </div>
             </div>
-            <div className="col">
-              <label htmlFor="init-new-title">{t("jalon.init_title")} *</label>
-              <input id="init-new-title" maxLength={300} placeholder={t("jalon.init_title_ph")} value={draft.title}
-                     onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+            <div className="small muted">{t("jalon.init_tag_hint")}</div>
+            <div>
+              <label htmlFor="init-new-desc">{t("jalon.init_desc")}</label>
+              <textarea id="init-new-desc" rows={3} value={draft.description}
+                        onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
             </div>
+            {err && <ErrorBanner message={err} />}
           </div>
-          <div className="small muted">{t("jalon.init_tag_hint")}</div>
-          <div>
-            <label htmlFor="init-new-desc">{t("jalon.init_desc")}</label>
-            <textarea id="init-new-desc" rows={2} value={draft.description}
-                      onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
-          </div>
-          {err && <div className="small" style={{ color: "var(--red)" }}>{err}</div>}
-          <div className="inline" style={{ gap: 8, justifyContent: "flex-end" }}>
-            {(list?.length ?? 0) > 0 && (
-              <button type="button" className="btn-ghost btn-sm" disabled={busy}
-                      onClick={() => { setCreating(false); setErr(null); }}>{t("action.cancel")}</button>
-            )}
-            <button type="button" className="btn-sm" disabled={busy || !draft.tag.trim() || !draft.title.trim()}
-                    onClick={create}>{busy ? t("common.saving") : t("jalon.init_create")}</button>
-          </div>
-        </div>
+        </Modal>,
+        document.body,
       )}
     </div>
   );
@@ -865,7 +899,7 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
  * quarter, owner suggestions from squad members, and dependencies that can be
  * free text, other squads or tribes. Title and initiative are required to save.
  */
-function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, roadmap, squads, tribes, currentSquadId, tribeId }: any) {
+function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, error, t, roadmap, squads, tribes, currentSquadId, tribeId }: any) {
   const { lang } = useI18n();
   const [f, setF] = useState<Partial<RoadmapItem>>(jalon);
   const [saving, setSaving] = useState(false);
@@ -906,7 +940,14 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
   // essentials, or on the nature while it is still to qualify.
   const ownTribeName = (allSquads ?? []).find((s) => s.id === currentSquadId)?.tribe_name ?? null;
   const STEPS = ["nature", "essential", "deps", "details"] as const;
-  const [at, setAt] = useState(f.nature ? 1 : 0);
+  const [at, setAtRaw] = useState(f.nature ? 1 : 0);
+  // A new milestone is walked through in order, Next by Next: a step opens once
+  // the ones before it are done, and "Create" waits for the last one. One that
+  // exists opens on any step and saves from any of them.
+  const isNew = !f.id;
+  // A copy ("Dupliquer") arrives complete: every step is open at once.
+  const [reached, setReached] = useState(f.nature ? (f.title?.trim() && f.initiative_id ? 3 : 1) : 0);
+  const setAt = (i: number) => { setAtRaw(i); setReached((r) => Math.max(r, i)); };
   const current = STEPS[at];
   const deps = f.dependency_list ?? [];
   const nDeps = f.dependency_list ? deps.length
@@ -917,6 +958,11 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
   if (!f.title?.trim()) missing.push(t("jalon.title"));
   if (!f.initiative_id) missing.push(t("jalon.initiative"));
   if (f.release_stage === "OT" && !f.release_stage_other?.trim()) missing.push(t("jalon.stage"));
+  // What the current step still needs before Next.
+  const stepMissing = at === 0 ? (f.nature ? [] : [t("jalon.nature")])
+    : at === 1 ? missing.filter((m) => m !== t("jalon.nature")) : [];
+  const lastStep = at === STEPS.length - 1;
+  const shownMissing = isNew ? stepMissing : missing;
   const todo = t("jalon.step_todo");
   const meta: Record<typeof STEPS[number], { text: string; done: boolean }> = {
     nature: { text: f.nature ? t(`jalon.nature_${f.nature}`) : todo, done: !!f.nature },
@@ -948,25 +994,32 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
                 <button className="btn-ghost btn-sm" onClick={() => setConfirmDel(false)}>{t("action.cancel")}</button>
               </span>
             )}
-            {!confirmDel && missing.length > 0 && (
-              <span className="small muted">{t("jalon.step_missing", { list: missing.join(", ") })}</span>
+            {onDuplicate && !confirmDel && (
+              <button className="btn-ghost btn-sm" disabled={dirty} onClick={onDuplicate}
+                      title={dirty ? t("jalon.duplicate_save_first") : t("jalon.duplicate_hint")}>{t("jalon.duplicate")}</button>
+            )}
+            {!confirmDel && shownMissing.length > 0 && (
+              <span className="small muted">{t("jalon.step_missing", { list: shownMissing.join(", ") })}</span>
             )}
           </span>
           <span className="inline" style={{ gap: 8 }}>
             <button className="btn-secondary btn-sm" onClick={onCancel}>{t("action.cancel")}</button>
             <button className="btn-secondary btn-sm" disabled={at === 0} onClick={() => setAt(at - 1)}>‹ {t("common.prev")}</button>
-            {at < STEPS.length - 1 && (
-              <button className="btn-secondary btn-sm" disabled={at === 0 && !f.nature} onClick={() => setAt(at + 1)}>{t("common.next")} ›</button>
+            {!lastStep && (
+              <button className={`${isNew ? "" : "btn-secondary "}btn-sm`} disabled={stepMissing.length > 0}
+                      onClick={() => setAt(at + 1)}>{t("common.next")} ›</button>
             )}
             {/* One save at a time: a double click used to create the milestone twice. */}
-            <button className="btn-sm" onClick={save} disabled={saving || missing.length > 0}>
-              {saving ? t("common.saving") : f.id ? t("action.save") : t("jalon.create")}
-            </button>
+            {(!isNew || lastStep) && (
+              <button className="btn-sm" onClick={save} disabled={saving || missing.length > 0}>
+                {saving ? t("common.saving") : f.id ? t("action.save") : t("jalon.create")}
+              </button>
+            )}
           </span>
         </div>
       }
     >
-      <StepLayout ariaLabel={title} at={at} onGo={(i) => { if (i === 0 || f.nature) setAt(i); }}
+      <StepLayout ariaLabel={title} at={at} onGo={(i) => { if (isNew ? i <= reached : (i === 0 || f.nature)) setAt(i); }}
                   desc={current === "nature" ? undefined : t(`jalon.stepd_${current}`)}
                   steps={STEPS.map((k) => ({ key: k, title: t(`jalon.step_${k}`), meta: meta[k].text, done: meta[k].done }))}>
         {error && <div style={{ marginBottom: 10 }}><ErrorBanner message={error} /></div>}
@@ -1026,7 +1079,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
               <div className="col">
                 <label htmlFor="jalon-status">{t("jalon.status")}</label>
                 <select id="jalon-status" value={f.status} onChange={(e) => set("status", e.target.value)}>
-                  {["on_track", "at_risk", "blocked", "done"].map((s) => (
+                  {["not_started", "on_track", "at_risk", "blocked", "done"].map((s) => (
                     <option key={s} value={s}>{roadmap(s)}</option>
                   ))}
                 </select>
@@ -1125,11 +1178,10 @@ function JalonUnblocks({ jalon, f, t, lang }: { jalon: Partial<RoadmapItem>; f: 
  * each. Below, every jalon one can wait on in a table with a box to tick, so
  * nobody has to know a title: filters by tribe (one's own first), squad,
  * initiative (the jalon's own by default) and nature (technical by default for
- * a functional jalon), plus a search across them all. Last, one line adds a
- * squad, a tribe or something outside the app. The list is what the server
+ * a functional jalon), plus a search across them all. Two buttons on top add
+ * a squad or a tribe, or something outside the app, each in a small window. The list is what the server
  * keeps (dependency_list).
  */
-type DepOption = { key: string; dep: Dependency; title: string; section: "squad" | "tribe" | "text" };
 
 function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, tribeId }: {
   f: Partial<RoadmapItem>; setF: (fn: (p: Partial<RoadmapItem>) => Partial<RoadmapItem>) => void;
@@ -1202,31 +1254,22 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, 
   const filtered = fTribe !== ALL || fSquad !== ALL || initFilter !== ALL || fNat !== ALL || !!needle;
   const clear = () => { setFTribe(ALL); setFSquad(ALL); setFInit(ALL); setFNat(ALL); setQ(""); };
 
-  // The other kinds of dependency: a squad, a tribe, something outside the app.
-  const [oq, setOq] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const oneedle = oq.trim().toLowerCase();
-  const others: DepOption[] = [];
-  if (oneedle) {
-    depSquads.filter((sq) => sq.label.toLowerCase().includes(oneedle) && !has({ kind: "squad", squad_id: sq.id })).slice(0, 5)
-      .forEach((sq) => others.push({ key: `s${sq.id}`, section: "squad", dep: { kind: "squad", squad_id: sq.id }, title: sq.label }));
-    tribes.filter((tr) => tr.name.toLowerCase().includes(oneedle) && !has({ kind: "tribe", tribe_id: tr.id })).slice(0, 5)
-      .forEach((tr) => others.push({ key: `t${tr.id}`, section: "tribe", dep: { kind: "tribe", tribe_id: tr.id }, title: tr.name }));
-    const txt = oq.trim().slice(0, 500);
-    if (!has({ kind: "text", text: txt }))
-      others.push({ key: "x", section: "text", dep: { kind: "text", text: txt }, title: t("jalon.dep_add_external", { text: txt }) });
+  // The other kinds of dependency, each from its button on top: a squad or a
+  // tribe (one list), or something outside the app (a name typed).
+  const [adding, setAdding] = useState<null | "org" | "ext">(null);
+  const [orgPick, setOrgPick] = useState("");
+  const [extText, setExtText] = useState("");
+  const closeAdd = () => { setAdding(null); setOrgPick(""); setExtText(""); };
+  function addOrg() {
+    if (orgPick.startsWith("t:")) { const d: Dependency = { kind: "tribe", tribe_id: Number(orgPick.slice(2)) }; if (!has(d)) setList([...deps, d]); }
+    if (orgPick.startsWith("s:")) { const d: Dependency = { kind: "squad", squad_id: Number(orgPick.slice(2)) }; if (!has(d)) setList([...deps, d]); }
+    closeAdd();
   }
-  const pick = (o?: DepOption) => { if (!o) return; if (!has(o.dep)) setList([...deps, o.dep]); setOq(""); setActive(0); };
-  function onKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(others.length - 1, a + 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === "Enter") { e.preventDefault(); pick(others[active]); }
-    else if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+  function addExt() {
+    const v = extText.trim().slice(0, 500);
+    if (v && !has({ kind: "text", text: v })) setList([...deps, { kind: "text", text: v }]);
+    closeAdd();
   }
-  const sectionTitle: Record<DepOption["section"], string> = {
-    squad: t("jalon.dep_sec_squads"), tribe: t("jalon.dep_sec_tribes"), text: t("jalon.dep_sec_external"),
-  };
 
   // One chosen dependency, said in full.
   function Row({ d, i }: { d: Dependency; i: number }) {
@@ -1270,11 +1313,16 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, 
       </select>
     </div>
   );
-  let lastSection = "";
   return (
     <div className="stack" style={{ gap: 14 }}>
       <div>
-        <div className="dep-label">{t("jalon.deps_chosen", { n: deps.length })}</div>
+        <div className="between" style={{ alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <div className="dep-label" style={{ margin: 0 }}>{t("jalon.deps_chosen", { n: deps.length })}</div>
+          <span className="inline" style={{ gap: 6 }}>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setAdding("org")}>+ {t("jalon.dep_add_org")}</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setAdding("ext")}>+ {t("jalon.dep_add_ext")}</button>
+          </span>
+        </div>
         {deps.length > 0
           ? <ul className="dep-rows">{deps.map((d, i) => <Row key={`${d.kind}-${d.squad_id ?? d.tribe_id ?? d.jalon_id ?? d.text}`} d={d} i={i} />)}</ul>
           : <div className="small muted">{t("jalon.dep_none_hint")}</div>}
@@ -1340,33 +1388,39 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, 
         </div>
       </div>
 
-      <div>
-        <label htmlFor="jalon-dep-other" className="dep-label">{t("jalon.dep_other_label")}</label>
-        <div className="dep-combo">
-          <input id="jalon-dep-other" role="combobox" aria-expanded={open && others.length > 0} aria-controls="jalon-dep-list"
-                 aria-autocomplete="list" autoComplete="off" value={oq} maxLength={500}
-                 placeholder={t("jalon.dep_other_ph")}
-                 onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-                 onChange={(e) => { setOq(e.target.value); setOpen(true); setActive(0); }} onKeyDown={onKey} />
-          {open && others.length > 0 && (
-            <ul id="jalon-dep-list" role="listbox" className="dep-pop">
-              {others.map((o, i) => {
-                const head = o.section !== lastSection ? sectionTitle[o.section] : null;
-                lastSection = o.section;
-                return (
-                  <Fragment key={o.key}>
-                    {head && <li className="dep-pop-head" role="presentation">{head}</li>}
-                    <li role="option" aria-selected={i === active} className={`dep-pop-opt${i === active ? " active" : ""}`}
-                        onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}>
-                      <span className="dep-pop-title">{o.title}</span>
-                    </li>
-                  </Fragment>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </div>
+      {adding === "org" && createPortal(
+        <Modal title={t("jalon.dep_add_org_title")} width={480} onClose={closeAdd}
+               footer={<div className="inline" style={{ gap: 8, justifyContent: "flex-end", width: "100%" }}>
+                 <button type="button" className="btn-secondary btn-sm" onClick={closeAdd}>{t("action.cancel")}</button>
+                 <button type="button" className="btn-sm" disabled={!orgPick} onClick={addOrg}>{t("jalon.dep_add_btn")}</button>
+               </div>}>
+          <label htmlFor="dep-org">{t("jalon.dep_org_label")}</label>
+          <select id="dep-org" autoFocus value={orgPick} onChange={(e) => setOrgPick(e.target.value)}>
+            <option value="">{t("jalon.dep_org_pick")}</option>
+            <optgroup label={t("jalon.dep_sec_squads")}>
+              {depSquads.filter((sq) => !has({ kind: "squad", squad_id: sq.id })).map((sq) => (
+                <option key={sq.id} value={`s:${sq.id}`}>{sq.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label={t("jalon.dep_sec_tribes")}>
+              {tribes.filter((tr) => !has({ kind: "tribe", tribe_id: tr.id })).map((tr) => (
+                <option key={tr.id} value={`t:${tr.id}`}>{tr.name}</option>
+              ))}
+            </optgroup>
+          </select>
+          <div className="small muted" style={{ marginTop: 6 }}>{t("jalon.dep_org_hint")}</div>
+        </Modal>, document.body)}
+      {adding === "ext" && createPortal(
+        <Modal title={t("jalon.dep_add_ext_title")} width={480} onClose={closeAdd} dirty={!!extText.trim()}
+               footer={<div className="inline" style={{ gap: 8, justifyContent: "flex-end", width: "100%" }}>
+                 <button type="button" className="btn-secondary btn-sm" onClick={closeAdd}>{t("action.cancel")}</button>
+                 <button type="button" className="btn-sm" disabled={!extText.trim()} onClick={addExt}>{t("jalon.dep_add_btn")}</button>
+               </div>}>
+          <label htmlFor="dep-ext">{t("jalon.dep_ext_label")}</label>
+          <input id="dep-ext" autoFocus maxLength={500} value={extText} placeholder={t("jalon.dep_ext_ph")}
+                 onChange={(e) => setExtText(e.target.value)}
+                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExt(); } }} />
+        </Modal>, document.body)}
     </div>
   );
 }

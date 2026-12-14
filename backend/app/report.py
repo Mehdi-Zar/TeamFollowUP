@@ -712,6 +712,7 @@ def _timeline_html(det: dict, lang: str, e, year: int) -> str:
          f'<div><h2 style="margin:0">{e(rt(lang, "h_timeline", year=year))}</h2>'
          f'<div class="small muted">{e(rt(lang, "tl_hint"))}</div></div>'
          f'<div class="xtl-legend">'
+         f'<span><i style="background:{RAG_COLOR["grey"]}"></i>{e(_status_label("not_started", lang))}</span>'
          f'<span><i style="background:{RAG_COLOR["green"]}"></i>{e(_status_label("on_track", lang))}</span>'
          f'<span><i style="background:{RAG_COLOR["amber"]}"></i>{e(_status_label("at_risk", lang))}</span>'
          f'<span><i style="background:{RAG_COLOR["red"]}"></i>{e(_status_label("blocked", lang))}</span>'
@@ -865,9 +866,9 @@ def _render_squad_page(data: dict, standalone: bool, e, lang: str, changes: dict
 
 def _ms_lbl(status: str, lang: str) -> str:
     """Localized milestone-status label for the changelog (passes unknowns through)."""
-    return rt(lang, {"on_track": "ms_on_track", "at_risk": "ms_at_risk",
+    return rt(lang, {"not_started": "ms_not_started", "on_track": "ms_on_track", "at_risk": "ms_at_risk",
                      "blocked": "ms_blocked", "done": "ms_done"}.get(status, "h_status")) \
-        if status in ("on_track", "at_risk", "blocked", "done") else status
+        if status in ("not_started", "on_track", "at_risk", "blocked", "done") else status
 
 
 def report_signature(data: dict) -> dict:

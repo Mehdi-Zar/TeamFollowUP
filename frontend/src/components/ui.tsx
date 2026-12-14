@@ -116,15 +116,22 @@ export function StageBadge({ stage, other }: { stage?: string | null; other?: st
 
 /** Small coloured RAG status dot. Pass `decorative` when an adjacent text label
  *  already names the status, so screen readers don't announce it twice. */
-export function Dot({ status, decorative }: { status: Rag; decorative?: boolean }) {
-  const { rag } = useI18n();
+export function Dot({ status, decorative }: { status: Rag | "grey"; decorative?: boolean }) {
+  const { rag, roadmap } = useI18n();
   // Status conveyed by colour needs a text alternative (colour-blind + SR), unless
   // an adjacent text label already says it (decorative → hidden from the a11y tree).
   if (decorative) return <span className={`dot ${dotClass(status)}`} aria-hidden />;
-  return <span className={`dot ${dotClass(status)}`} role="img" aria-label={rag(status)} title={rag(status)} />;
+  const label = status === "grey" ? roadmap("not_started") : rag(status);
+  return <span className={`dot ${dotClass(status)}`} role="img" aria-label={label} title={label} />;
 }
 
 /** Centered modal dialog with an overlay. */
+/** The windows open, innermost last: only the one on top answers Escape and
+ *  keeps Tab inside it, so a window opened from another one (a new initiative
+ *  from a milestone) does not close or trap its parent. */
+const modalStack: number[] = [];
+let modalSeq = 0;
+
 export function Modal({ title, onClose, children, footer, width = 560, dirty = false }: {
   title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number;
   /** Something was typed: a click beside the window or Escape no longer closes it
@@ -134,6 +141,11 @@ export function Modal({ title, onClose, children, footer, width = 560, dirty = f
   const { t } = useI18n();
   const cardRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const [stackId] = useState(() => ++modalSeq);
+  useEffect(() => {
+    modalStack.push(stackId);
+    return () => { const i = modalStack.indexOf(stackId); if (i >= 0) modalStack.splice(i, 1); };
+  }, [stackId]);
   // Focus moves into the dialog once, when it opens (onto the window, unless a
   // field inside already took it with autoFocus), and goes back to what opened
   // it when it closes (the keyboard user stays where they were). The opener is
@@ -148,6 +160,7 @@ export function Modal({ title, onClose, children, footer, width = 560, dirty = f
   // Escape closes (unless edited); Tab stays inside the window.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== stackId) return;
       if (e.key === "Escape" && !dirty) onClose();
       if (e.key === "Tab" && cardRef.current) {
         const f = cardRef.current.querySelectorAll<HTMLElement>(
@@ -160,7 +173,7 @@ export function Modal({ title, onClose, children, footer, width = 560, dirty = f
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, dirty]);
+  }, [onClose, dirty, stackId]);
   // A click beside the window closes it only when the press also started there: a
   // text selection dragged out of a field and released on the overlay is not one.
   const pressedOnOverlay = useRef(false);

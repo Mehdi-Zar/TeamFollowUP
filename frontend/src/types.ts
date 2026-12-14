@@ -78,7 +78,7 @@ export interface Permissions {
 /** Red/Amber/Green health used by the traffic-light UI. */
 export type Rag = "green" | "amber" | "red";
 /** Lifecycle status of a roadmap milestone (jalon). */
-export type RoadmapStatus = "on_track" | "at_risk" | "blocked" | "done";
+export type RoadmapStatus = "not_started" | "on_track" | "at_risk" | "blocked" | "done";
 /** Aggregated health of a squad within a quarter (no "done" state). */
 export type QuarterHealth = "on_track" | "at_risk" | "blocked";
 /** KPI trend against target. */

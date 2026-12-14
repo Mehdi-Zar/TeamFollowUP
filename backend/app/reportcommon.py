@@ -69,7 +69,7 @@ _RT = {
         "chg_new_squad": "nouvelle squad « {name} »", "chg_squad_removed": "squad « {name} » retirée",
         "sum_moved": "{n} squads ont bougé", "sum_moved_one": "{n} squad a bougé", "sum_delivered": "{n} jalons livrés", "sum_delivered_one": "{n} jalon livré",
         "sum_blocked": "{n} nouveaux bloqueurs", "sum_blocked_one": "{n} nouveau bloqueur", "sum_stale": "{n} squads périmées", "sum_stale_one": "{n} squad périmée",
-        "ms_on_track": "En cours", "ms_at_risk": "À risque", "ms_blocked": "Bloqué", "ms_done": "Livré",
+        "ms_not_started": "Pas démarré", "ms_on_track": "En cours", "ms_at_risk": "À risque", "ms_blocked": "Bloqué", "ms_done": "Livré",
         "rag_green": "vert", "rag_amber": "orange", "rag_red": "rouge",
     },
     "en": {
@@ -126,7 +126,7 @@ _RT = {
         "chg_new_squad": "new squad “{name}”", "chg_squad_removed": "squad “{name}” removed",
         "sum_moved": "{n} squads moved", "sum_moved_one": "{n} squad moved", "sum_delivered": "{n} milestones delivered", "sum_delivered_one": "{n} milestone delivered",
         "sum_blocked": "{n} new blockers", "sum_blocked_one": "{n} new blocker", "sum_stale": "{n} squads went stale", "sum_stale_one": "{n} squad went stale",
-        "ms_on_track": "On track", "ms_at_risk": "At risk", "ms_blocked": "Blocked", "ms_done": "Done",
+        "ms_not_started": "Not started", "ms_on_track": "On track", "ms_at_risk": "At risk", "ms_blocked": "Blocked", "ms_done": "Done",
         "rag_green": "green", "rag_amber": "amber", "rag_red": "red",
     },
 }
@@ -235,14 +235,14 @@ def _lang(lang: str | None) -> str:
 STAGE_COLOR = {"EA": "#FFC000", "GA": "#00B050"}
 
 
-_STATUS_RAG = {"blocked": "red", "at_risk": "amber", "on_track": "green",
+_STATUS_RAG = {"blocked": "red", "at_risk": "amber", "on_track": "green", "not_started": "grey",
                "done": "green", "red": "red", "amber": "amber", "green": "green"}
 
 
 _STATUS_LABELS = {
-    "fr": {"blocked": "Bloqué", "at_risk": "À risque", "on_track": "En cours",
+    "fr": {"blocked": "Bloqué", "at_risk": "À risque", "on_track": "En cours", "not_started": "Pas démarré",
            "done": "Terminé", "red": "Rouge", "amber": "Orange", "green": "Vert"},
-    "en": {"blocked": "Blocked", "at_risk": "At risk", "on_track": "On track",
+    "en": {"blocked": "Blocked", "at_risk": "At risk", "on_track": "On track", "not_started": "Not started",
            "done": "Done", "red": "Red", "amber": "Amber", "green": "Green"},
 }
 

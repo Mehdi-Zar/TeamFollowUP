@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.3.0 (2026-12-14)
+
+- **Statut « Pas démarré ».** Un cinquième statut de jalon, gris, pour ce qui n'a pas
+  encore commencé. C'est le statut d'un nouveau jalon dans la saisie ; il ne compte
+  pas comme livré, n'alerte pas, et s'affiche en gris dans la roadmap et les exports
+  (anneau vide sur la frise). Les jalons existants gardent leur statut.
+- **Dupliquer un jalon.** Dans la fenêtre d'un jalon, « Dupliquer » ouvre l'assistant
+  d'un nouveau jalon prérempli (nature, titre « (copie) », initiative, stade, owner,
+  textes, dépendances), statut « Pas démarré ». Rien n'est créé avant « Créer le jalon ».
+- **Assistant du jalon.** Un nouveau jalon se crée étape par étape : « Suivant » mène
+  de l'une à l'autre, « Créer le jalon » n'apparaît qu'à la dernière.
+- **Boutons en tête.** « + Nouvelle initiative » à côté du choix de l'initiative ouvre
+  sa propre fenêtre par-dessus celle du jalon. « + Squad ou tribu » et
+  « + Dépendance externe » en tête de l'étape Dépendances. Échap ne ferme plus que la
+  fenêtre du dessus quand deux fenêtres sont ouvertes.
+
 ## 5.2.1 (2026-12-14)
 
 - **Dépendances d'un jalon : un tableau à cocher.** Plus besoin de connaître le titre

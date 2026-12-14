@@ -144,3 +144,16 @@ def test_roadmap_export_keeps_one_nature(client, seeded):
     assert "Socle export" in tech and "Portail export" not in tech
     assert client.get(base + "&natures=autre").status_code == 422
     assert client.get(f"/api/reports/roadmap.pptx?year={YEAR}&natures=tech").status_code == 200
+
+
+def test_a_jalon_can_be_not_started(client, seeded):
+    """'Pas démarré' (5.3): a status of its own, grey in the exports, not done."""
+    login(client, seeded["admin"])
+    out = _jalon(client, seeded["squad_a"], "Pas commence", nature="func", status="not_started")
+    assert out["status"] == "not_started"
+    html = client.get(f"/api/reports/roadmap.html?year={YEAR}&squad_ids={seeded['squad_a']}").text
+    assert "Pas commence" in html
+    assert client.get(f"/api/reports/roadmap.pptx?year={YEAR}").status_code == 200
+    assert client.get(f"/api/squads/{seeded['squad_a']}/roadmap.pptx?year={YEAR}").status_code == 200
+    from app.reportcommon import _status_label, _status_rag
+    assert _status_label("not_started", "fr") == "Pas démarré" and _status_rag("not_started") == "grey"

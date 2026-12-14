@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # --- Shared enumerations (constrain fields to a fixed, validated value set) ---
 Role = Literal["admin", "tribe_leader", "squad_leader", "member"]
 Rag = Literal["green", "amber", "red"]
-RoadmapStatus = Literal["on_track", "at_risk", "blocked", "done"]
+RoadmapStatus = Literal["not_started", "on_track", "at_risk", "blocked", "done"]
 DependencyKind = Literal["text", "squad", "tribe", "jalon"]
 # What a jalon is (docs/42): a technical prerequisite or a functional deliverable.
 JalonNature = Literal["tech", "func"]

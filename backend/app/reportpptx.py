@@ -731,7 +731,7 @@ def report_deck(prs, data: dict) -> dict:
         ring.shadow.inherit = False
         if status != "done":
             ring.fill.background()
-            if status:                 # en cours, a risque, bloque
+            if status and status != "not_started":   # en cours, a risque, bloque (pas demarre : anneau vide)
                 d = TICK * 0.40
                 dot = s.shapes.add_shape(MSO_SHAPE.OVAL,
                                          Inches(x + (TICK - d) / 2),
@@ -1540,7 +1540,8 @@ def report_deck(prs, data: dict) -> dict:
         et le cadre rouge d'un engagement en retard, sur la ligne du titre de la
         frise: des carres de couleur n'expliquaient ni la coche, ni le point, ni le
         cadre plein."""
-        tick_legs = [("done", _status_label("done", lang)), ("on_track", _status_label("on_track", lang)),
+        tick_legs = [("done", _status_label("done", lang)), ("not_started", _status_label("not_started", lang)),
+                     ("on_track", _status_label("on_track", lang)),
                      ("at_risk", _status_label("at_risk", lang)), ("blocked", _status_label("blocked", lang))]
         late_leg = _pt(lang, "late_frame")
         TL_CW = 0.088 * _fs(9) / 10

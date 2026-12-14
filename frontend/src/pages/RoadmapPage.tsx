@@ -15,8 +15,8 @@ import { JalonNature, JalonWait, RoadmapCellItem, RoadmapMatrix, Tribe } from ".
 import { Chip, Dot, Spinner, ErrorBanner, EmptyState } from "../components/ui";
 import { Rag, RoadmapStatus } from "../types";
 
-const statusRag = (s: RoadmapStatus): Rag =>
-  s === "blocked" ? "red" : s === "at_risk" ? "amber" : "green";
+const statusRag = (s: RoadmapStatus): Rag | "grey" =>
+  s === "blocked" ? "red" : s === "at_risk" ? "amber" : s === "not_started" ? "grey" : "green";
 import { useSetPageChrome } from "../components/pageChrome";
 import { ListControls, ListSearch, SortSpec, applyListView, useListView } from "../components/listView";
 import ExportMenu from "../components/ExportMenu";

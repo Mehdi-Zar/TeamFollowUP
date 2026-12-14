@@ -9,10 +9,12 @@ import { QuarterHealth, Rag, RoadmapStatus, Trend } from "./types";
 
 // Pure, language-independent helpers. Localized labels live in i18n.tsx.
 
-/** Map a roadmap milestone status to RAG: blocked=red, at_risk=amber, else green. */
-export function roadmapRag(status: RoadmapStatus): Rag {
+/** Map a roadmap milestone status to its dot colour: blocked=red, at_risk=amber,
+ *  not_started=grey (neutral: nothing begun is not painted green), else green. */
+export function roadmapRag(status: RoadmapStatus): Rag | "grey" {
   if (status === "blocked") return "red";
   if (status === "at_risk") return "amber";
+  if (status === "not_started") return "grey";
   return "green"; // on_track | done
 }
 
@@ -41,6 +43,6 @@ export function badgeClass(status: Rag): string {
 }
 
 /** RAG -> status-dot CSS class. */
-export function dotClass(status: Rag): string {
-  return status === "red" ? "dot-red" : status === "amber" ? "dot-orange" : "dot-green";
+export function dotClass(status: Rag | "grey"): string {
+  return status === "red" ? "dot-red" : status === "amber" ? "dot-orange" : status === "grey" ? "dot-grey" : "dot-green";
 }

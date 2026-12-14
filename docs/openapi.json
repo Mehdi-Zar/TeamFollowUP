@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "5.2.1"
+    "version": "5.3.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -16528,6 +16528,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "not_started",
               "on_track",
               "at_risk",
               "blocked",
@@ -16869,6 +16870,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "not_started",
               "on_track",
               "at_risk",
               "blocked",
@@ -19396,6 +19398,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "not_started",
               "on_track",
               "at_risk",
               "blocked",
@@ -19664,6 +19667,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "not_started",
               "on_track",
               "at_risk",
               "blocked",
@@ -19910,6 +19914,7 @@
               {
                 "type": "string",
                 "enum": [
+                  "not_started",
                   "on_track",
                   "at_risk",
                   "blocked",
