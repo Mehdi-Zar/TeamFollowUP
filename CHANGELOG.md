@@ -5,13 +5,16 @@
 Jalons techniques, jalons fonctionnels et dépendances entre jalons (docs/42, ADR 0027).
 Migration `0060_jalon_nature_dep`.
 
-- **Un jalon est technique ou fonctionnel.** La nature se choisit à la création, sans
+- **Un jalon est technique ou fonctionnel.** La fenêtre d'un jalon se remplit en quatre
+  étapes (Nature, L'essentiel, Dépendances, Détails), comme celle de Customer Success ;
+  la première présente deux cartes Fonctionnel / Technique. Pas de
   valeur par défaut, et l'API la rend obligatoire. Les jalons existants s'affichent
   « À qualifier » : la saisie les compte et un clic les filtre, la fenêtre d'un jalon
   demande la nature avant d'enregistrer. Un filtre « Nature » s'ajoute à la liste.
 - **Un jalon peut attendre d'autres jalons.** Nouveau type de dépendance « Jalon »,
   plusieurs par jalon, de toute tribu, de l'année du jalon ou de celles d'à côté, choisi
-  dans une liste cherchable. Une boucle est refusée. Si le jalon attendu est prévu plus
+  dans un seul champ « Ce jalon attend », toujours ouvert, qui cherche aussi les squads
+  et les tribus et ajoute un nom externe en dernière ligne. Une boucle est refusée. Si le jalon attendu est prévu plus
   tard, à risque ou bloqué, la fenêtre le dit, sans bloquer et sans toucher au statut.
 - **Débloque.** La fenêtre d'un jalon liste ceux qui l'attendent, et prévient quand un
   décalage ou un statut à risque les touche. La page de la squad les compte parmi ce que
@@ -19,6 +22,8 @@ Migration `0060_jalon_nature_dep`.
 - **Roadmap.** Filtre Tous / Fonctionnel / Technique, engrenage devant les jalons
   techniques, ligne « Attend : … » sous un jalon qui en attend d'autres, en rouge quand
   l'un ne tient pas. Un clic sur un jalon allume ce qu'il attend et ce qu'il débloque.
+- **Export de la roadmap.** La fenêtre d'export propose « Jalons montrés » (tous,
+  fonctionnels, techniques), paramètre `natures` des routes `/api/reports/roadmap.*`.
 - **Tableau de bord.** Une tuile compte les jalons dont une dépendance ne tient pas.
 - **Exports.** Roadmap, frise, initiatives (colonne « Fonct. / Tech. ») et dépendances
   portent la nature et les liens. Le deck des dépendances groupe aussi par jalon attendu,

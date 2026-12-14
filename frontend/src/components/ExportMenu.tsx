@@ -297,6 +297,8 @@ function SquadExportPicker({ base, title, htmlLabel, pptxLabel, sinceDays, year,
   const [tribes, setTribes] = useState<Tribe[]>([]);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [jpgBusy, setJpgBusy] = useState(false);
+  // docs/42: which jalons the roadmap shows (all, functional, technical).
+  const [natures, setNatures] = useState<"any" | "func" | "tech">("any");
 
   useEffect(() => {
     Promise.all([
@@ -331,6 +333,7 @@ function SquadExportPicker({ base, title, htmlLabel, pptxLabel, sinceDays, year,
   const url = (fmt: "html" | "pptx") =>
     `/api/reports/${base}.${fmt}?since_days=${sinceDays}&lang=${lang}${year ? `&year=${year}` : ""}` +
     (asOf ? `&as_of=${asOf}` : "") +
+    (base === "roadmap" && natures !== "any" ? `&natures=${natures}` : "") +
     selIds.map((id) => `&squad_ids=${id}`).join("");
 
   return (
@@ -357,6 +360,17 @@ function SquadExportPicker({ base, title, htmlLabel, pptxLabel, sinceDays, year,
         </div>
       }
     >
+      {base === "roadmap" && (
+        <div className="inline" style={{ gap: 8, marginBottom: 12, alignItems: "center" }}>
+          <label htmlFor="rm-export-natures" style={{ margin: 0 }}>{t("roadmap.nature_filter")}</label>
+          <select id="rm-export-natures" value={natures} style={{ width: "auto" }}
+                  onChange={(e) => setNatures(e.target.value as "any" | "func" | "tech")}>
+            <option value="any">{t("roadmap.nature_all")}</option>
+            <option value="func">{t("jalon.nature_func")}</option>
+            <option value="tech">{t("jalon.nature_tech")}</option>
+          </select>
+        </div>
+      )}
       <div className="between" style={{ marginBottom: 12 }}>
         <div className="small muted">{t("export.roadmap_pick")}</div>
         <button className="btn-ghost btn-sm" onClick={() => setMany(squads.map((s) => s.id), !allOn)}>

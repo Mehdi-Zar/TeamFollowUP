@@ -28,6 +28,7 @@ import { Dot, Spinner, ErrorBanner, EmptyState, Modal, SectionCard as Card, Stag
 import TeamMood, { moodAge, WEEKLY_STALE_DAYS } from "../components/TeamMood";
 import KeyMessagesPanel from "../components/KeyMessagesPanel";
 import PickOrType from "../components/PickOrType";
+import { StepLayout } from "../components/StepLayout";
 import GearIcon from "../components/GearIcon";
 import { usePeople } from "../components/usePeople";
 import { canEditSquad, contributesTo, leadsSquad } from "../perms";
@@ -900,66 +901,138 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
       )}
     </div>
   );
+  // docs/42: the window walks through four steps, as the Customer Success one
+  // does. A new milestone starts on its nature; one that exists opens on the
+  // essentials, or on the nature while it is still to qualify.
+  const ownTribeName = (allSquads ?? []).find((s) => s.id === currentSquadId)?.tribe_name ?? null;
+  const STEPS = ["nature", "essential", "deps", "details"] as const;
+  const [at, setAt] = useState(f.nature ? 1 : 0);
+  const current = STEPS[at];
+  const deps = f.dependency_list ?? [];
+  const nDeps = f.dependency_list ? deps.length
+    : (f.dependency_kind || f.dependencies?.trim() ? 1 : 0);
+  const details = ["description", "success_criteria", "user_benefit", "risks"].filter((k) => ((f as any)[k] ?? "").trim());
+  const missing: string[] = [];
+  if (!f.nature) missing.push(t("jalon.nature"));
+  if (!f.title?.trim()) missing.push(t("jalon.title"));
+  if (!f.initiative_id) missing.push(t("jalon.initiative"));
+  if (f.release_stage === "OT" && !f.release_stage_other?.trim()) missing.push(t("jalon.stage"));
+  const todo = t("jalon.step_todo");
+  const meta: Record<typeof STEPS[number], { text: string; done: boolean }> = {
+    nature: { text: f.nature ? t(`jalon.nature_${f.nature}`) : todo, done: !!f.nature },
+    essential: { text: f.title?.trim() && f.initiative_id ? `${whenLabel({ year: f.year ?? jalon.year, quarter: f.quarter ?? 1, month: f.month }, lang)}, ${roadmap(f.status ?? "on_track")}` : todo,
+                 done: !!(f.title?.trim() && f.initiative_id) },
+    deps: { text: nDeps ? t("jalon.step_deps_n", { n: nDeps }) : t("jalon.step_none"), done: nDeps > 0 },
+    details: { text: details.length ? t("jalon.step_details_n", { n: details.length }) : t("jalon.step_optional"), done: details.length > 0 },
+  };
+  async function save() { setSaving(true); try { await onSave(f); } finally { setSaving(false); } }
+  const title = f.id ? t("jalon.edit") : f.nature ? t(f.nature === "tech" ? "jalon.new_tech" : "jalon.new_func") : t("jalon.new");
   return (
-    <Modal title={f.id ? t("jalon.edit") : t("jalon.new")} onClose={onCancel} dirty={dirty} width={560}>
-        <div className="stack" style={{ gap: 10 }}>
-          {/* The quarter and the year can change: a milestone that slips from Q4 to
-              next year's Q1 moves, it is not recreated (and keeps its links). */}
-          <div className="row" style={{ gap: 12 }}>
-            <div style={{ width: 140 }}>
-              <label htmlFor="jalon-quarter">{t("jalon.quarter")}</label>
-              <select id="jalon-quarter" value={f.quarter ?? 1} onChange={(e) => setQuarter(Number(e.target.value))}>
-                {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Q{q}</option>)}
-              </select>
+    <Modal width={920} onClose={onCancel} dirty={dirty}
+      title={
+        <span className="sq-title">
+          <span>{f.title?.trim() || title}</span>
+          {f.title?.trim() && <span className="sq-title-sub">{title}</span>}
+        </span>
+      }
+      footer={
+        <div className="between" style={{ width: "100%", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span className="inline" style={{ gap: 12 }}>
+            {onDelete && !confirmDel && (
+              <button className="btn-ghost btn-sm" style={{ color: "var(--red)" }} onClick={() => setConfirmDel(true)}>{t("jalon.delete")}</button>
+            )}
+            {onDelete && confirmDel && (
+              <span className="inline" style={{ gap: 6 }}>
+                <span className="small">{t("jalon.delete_confirm")}</span>
+                <button className="btn-danger btn-sm" onClick={onDelete}>{t("action.delete")}</button>
+                <button className="btn-ghost btn-sm" onClick={() => setConfirmDel(false)}>{t("action.cancel")}</button>
+              </span>
+            )}
+            {!confirmDel && missing.length > 0 && (
+              <span className="small muted">{t("jalon.step_missing", { list: missing.join(", ") })}</span>
+            )}
+          </span>
+          <span className="inline" style={{ gap: 8 }}>
+            <button className="btn-secondary btn-sm" onClick={onCancel}>{t("action.cancel")}</button>
+            <button className="btn-secondary btn-sm" disabled={at === 0} onClick={() => setAt(at - 1)}>‹ {t("common.prev")}</button>
+            {at < STEPS.length - 1 && (
+              <button className="btn-secondary btn-sm" disabled={at === 0 && !f.nature} onClick={() => setAt(at + 1)}>{t("common.next")} ›</button>
+            )}
+            {/* One save at a time: a double click used to create the milestone twice. */}
+            <button className="btn-sm" onClick={save} disabled={saving || missing.length > 0}>
+              {saving ? t("common.saving") : f.id ? t("action.save") : t("jalon.create")}
+            </button>
+          </span>
+        </div>
+      }
+    >
+      <StepLayout ariaLabel={title} at={at} onGo={(i) => { if (i === 0 || f.nature) setAt(i); }}
+                  desc={t(`jalon.stepd_${current}`)}
+                  steps={STEPS.map((k) => ({ key: k, title: t(`jalon.step_${k}`), meta: meta[k].text, done: meta[k].done }))}>
+        {error && <div style={{ marginBottom: 10 }}><ErrorBanner message={error} /></div>}
+
+        {current === "nature" && (
+          <NatureChoice value={f.nature ?? null} t={t}
+                        onPick={(n) => { set("nature", n); if (!f.id || !f.nature) setAt(1); }} />
+        )}
+
+        {current === "essential" && (
+          <div className="stack" style={{ gap: 12 }}>
+            {field(t("jalon.title") + " *", "title")}
+            <InitiativePicker tribeId={tribeId} year={f.year ?? jalon.year} value={f.initiative_id}
+                              onChange={(id) => set("initiative_id", id)} t={t} />
+            {/* The quarter and the year can change: a milestone that slips from Q4 to
+                next year's Q1 moves, it is not recreated (and keeps its links). */}
+            <div className="row" style={{ gap: 12 }}>
+              <div className="col">
+                <label htmlFor="jalon-quarter">{t("jalon.quarter")}</label>
+                <select id="jalon-quarter" value={f.quarter ?? 1} onChange={(e) => setQuarter(Number(e.target.value))}>
+                  {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Q{q}</option>)}
+                </select>
+              </div>
+              <div className="col">
+                <label htmlFor="jalon-year">{t("entry.header_year")}</label>
+                <select id="jalon-year" value={f.year ?? jalon.year} onChange={(e) => set("year", Number(e.target.value))}>
+                  {[(jalon.year ?? 0), (jalon.year ?? 0) + 1].map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </div>
+              {/* Optional, and only the three months of the chosen quarter. */}
+              <div className="col">
+                <label htmlFor="jalon-month">{t("jalon.month")}</label>
+                <select id="jalon-month" value={f.month ?? ""} onChange={(e) => set("month", e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">{t("jalon.month_none")}</option>
+                  {monthsOf(f.quarter ?? 1).map((m) => <option key={m} value={m}>{monthLabel(m, lang)}</option>)}
+                </select>
+              </div>
             </div>
-            <div style={{ width: 140 }}>
-              <label htmlFor="jalon-year">{t("entry.header_year")}</label>
-              <select id="jalon-year" value={f.year ?? jalon.year} onChange={(e) => set("year", Number(e.target.value))}>
-                {[(jalon.year ?? 0), (jalon.year ?? 0) + 1].map((y) => <option key={y} value={y}>{y}</option>)}
-              </select>
+            <div className="row" style={{ gap: 12 }}>
+              <div className="col">
+                <label htmlFor="jalon-stage">{t("jalon.stage")} *</label>
+                <select id="jalon-stage" value={f.release_stage ?? "EA"} onChange={(e) => set("release_stage", e.target.value)}>
+                  <option value="EA">EA ({t("jalon.stage_ea")})</option>
+                  <option value="GA">GA ({t("jalon.stage_ga")})</option>
+                  <option value="NP">{t("jalon.stage_np")}</option>
+                  <option value="OT">{t("jalon.stage_ot")}</option>
+                </select>
+                {f.release_stage === "OT" && (
+                  <input style={{ marginTop: 6 }} maxLength={80} required placeholder={t("jalon.stage_other_ph")}
+                         aria-label={t("jalon.stage_other_ph")} value={f.release_stage_other ?? ""}
+                         onChange={(e) => set("release_stage_other", e.target.value)} />
+                )}
+                {(f.release_stage === "NP" || f.release_stage === "OT") && (
+                  <div className="small muted" style={{ marginTop: 4 }}>{t("jalon.stage_no_tag")}</div>
+                )}
+              </div>
+              <div className="col">
+                <label htmlFor="jalon-status">{t("jalon.status")}</label>
+                <select id="jalon-status" value={f.status} onChange={(e) => set("status", e.target.value)}>
+                  {["on_track", "at_risk", "blocked", "done"].map((s) => (
+                    <option key={s} value={s}>{roadmap(s)}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-            {/* Optional, and only the three months of the chosen quarter. */}
-            <div style={{ width: 160 }}>
-              <label htmlFor="jalon-month">{t("jalon.month")}</label>
-              <select id="jalon-month" value={f.month ?? ""} onChange={(e) => set("month", e.target.value ? Number(e.target.value) : null)}>
-                <option value="">{t("jalon.month_none")}</option>
-                {monthsOf(f.quarter ?? 1).map((m) => <option key={m} value={m}>{monthLabel(m, lang)}</option>)}
-              </select>
-            </div>
-          </div>
-          {field(t("jalon.title") + " *", "title")}
-          <NaturePicker value={f.nature ?? null} onChange={(n) => set("nature", n)} t={t} />
-          <InitiativePicker tribeId={tribeId} year={f.year ?? jalon.year} value={f.initiative_id}
-                            onChange={(id) => set("initiative_id", id)} t={t} />
-          <div className="row">
-            <div className="col">
-              <label>{t("jalon.status")}</label>
-              <select value={f.status} onChange={(e) => set("status", e.target.value)}>
-                {["on_track", "at_risk", "blocked", "done"].map((s) => (
-                  <option key={s} value={s}>{roadmap(s)}</option>
-                ))}
-              </select>
-            </div>
-            <div className="col">
-              <label>{t("jalon.stage")} *</label>
-              <select value={f.release_stage ?? "EA"} onChange={(e) => set("release_stage", e.target.value)}>
-                <option value="EA">EA ({t("jalon.stage_ea")})</option>
-                <option value="GA">GA ({t("jalon.stage_ga")})</option>
-                <option value="NP">{t("jalon.stage_np")}</option>
-                <option value="OT">{t("jalon.stage_ot")}</option>
-              </select>
-              {f.release_stage === "OT" && (
-                <input style={{ marginTop: 6 }} maxLength={80} required placeholder={t("jalon.stage_other_ph")}
-                       aria-label={t("jalon.stage_other_ph")} value={f.release_stage_other ?? ""}
-                       onChange={(e) => set("release_stage_other", e.target.value)} />
-              )}
-              {(f.release_stage === "NP" || f.release_stage === "OT") && (
-                <div className="small muted" style={{ marginTop: 4 }}>{t("jalon.stage_no_tag")}</div>
-              )}
-            </div>
-          </div>
-          <div className="row">
-            <div className="col">
+            <div>
               <label htmlFor="jalon-owner">{t("jalon.owner")}</label>
               {/* The squad's members, else a name typed freely (someone outside the team). */}
               <PickOrType id="jalon-owner" maxLength={255} textPlaceholder={t("jalon.owner_ph")}
@@ -972,37 +1045,25 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
                 onPick={(v) => set("owner", v ?? "")} onText={(txt) => set("owner", txt)} />
             </div>
           </div>
-          {field(t("jalon.desc"), "description", true)}
-          {field(t("jalon.success"), "success_criteria", true)}
-          {field(t("jalon.benefit"), "user_benefit", true)}
-          <JalonDependencies f={f} setF={setF} depSquads={depSquads} tribes={tribes} t={t} lang={lang} />
-          {f.id && <JalonUnblocks jalon={jalon} f={f} t={t} lang={lang} />}
-          {field(t("jalon.risks"), "risks", true)}
-        </div>
-        {error && <div style={{ marginTop: 10 }}><ErrorBanner message={error} /></div>}
-        <div className="between" style={{ gap: 8, marginTop: 14, alignItems: "center" }}>
-          <span>
-            {onDelete && !confirmDel && (
-              <button className="btn-ghost btn-sm" style={{ color: "var(--red)" }} onClick={() => setConfirmDel(true)}>{t("jalon.delete")}</button>
-            )}
-            {onDelete && confirmDel && (
-              <span className="inline" style={{ gap: 6 }}>
-                <span className="small">{t("jalon.delete_confirm")}</span>
-                <button className="btn-danger btn-sm" onClick={onDelete}>{t("action.delete")}</button>
-                <button className="btn-ghost btn-sm" onClick={() => setConfirmDel(false)}>{t("action.cancel")}</button>
-              </span>
-            )}
-          </span>
-          <span className="inline" style={{ gap: 8 }}>
-            <button className="btn-secondary" onClick={onCancel}>{t("action.cancel")}</button>
-            {/* One save at a time: a double click used to create the milestone twice. */}
-            <button onClick={async () => { setSaving(true); try { await onSave(f); } finally { setSaving(false); } }}
-                    disabled={saving || !f.title?.trim() || !f.initiative_id || !f.nature}
-                    title={!f.nature ? t("jalon.nature_required") : undefined}>
-              {saving ? t("common.saving") : t("action.save")}
-            </button>
-          </span>
-        </div>
+        )}
+
+        {current === "deps" && (
+          <div className="stack" style={{ gap: 16 }}>
+            <JalonDependencies f={f} setF={setF} depSquads={depSquads} tribes={tribes} t={t} lang={lang}
+                               ownTribeName={ownTribeName} />
+            {f.id && <JalonUnblocks jalon={jalon} f={f} t={t} lang={lang} />}
+          </div>
+        )}
+
+        {current === "details" && (
+          <div className="stack" style={{ gap: 12 }}>
+            {field(t("jalon.desc"), "description", true)}
+            {field(t("jalon.success"), "success_criteria", true)}
+            {field(t("jalon.benefit"), "user_benefit", true)}
+            {field(t("jalon.risks"), "risks", true)}
+          </div>
+        )}
+      </StepLayout>
     </Modal>
   );
 }
@@ -1023,27 +1084,6 @@ function depLate(waiting: { year?: number | null; quarter?: number | null; month
   if (waiting.status === "done" || target.status === "done") return false;
   if (target.status === "at_risk" || target.status === "blocked") return true;
   return endOf(target) > endOf(waiting);
-}
-
-/** Technical or functional (docs/42): chosen at creation, no default; an older
- *  jalon reads "to qualify" until one is picked. */
-function NaturePicker({ value, onChange, t }: { value: string | null; onChange: (n: "tech" | "func") => void; t: any }) {
-  return (
-    <div>
-      <label id="jalon-nature-lbl">{t("jalon.nature")} *</label>
-      <div className="seg" role="group" aria-labelledby="jalon-nature-lbl">
-        {(["func", "tech"] as const).map((n) => (
-          <button key={n} type="button" className={value === n ? "active" : ""} aria-pressed={value === n}
-                  title={t(`jalon.nature_${n}_hint`)} onClick={() => onChange(n)}>
-            {n === "tech" && <><GearIcon />{" "}</>}{t(`jalon.nature_${n}`)}
-          </button>
-        ))}
-      </div>
-      <div className="small muted" style={{ marginTop: 4 }}>
-        {value ? t(`jalon.nature_${value}_hint`) : t("jalon.nature_required")}
-      </div>
-    </div>
-  );
 }
 
 /** What waits on this jalon (docs/42, "Débloque"), read only. When the change
@@ -1081,20 +1121,28 @@ function JalonUnblocks({ jalon, f, t, lang }: { jalon: Partial<RoadmapItem>; f: 
 }
 
 /**
- * The dependencies of a milestone, as a list: as many tribes, squads and free
- * texts (a vendor, a team outside the app) as it waits on. Each one is a chip
- * that can be removed; a list adds a tribe or a squad, a field adds a text.
- * The list is what the server keeps (dependency_list); the first entry is also
- * the milestone's single dependency for the older screens.
+ * What a milestone waits on (docs/42): one search field, always open, for
+ * everything. Typing looks among the jalons first (those not done yet, then
+ * technical ones first for a
+ * functional jalon, then those of the squad's tribe, then those planned before
+ * this one), then the squads and the tribes; the last line adds what was typed
+ * as an external dependency (a vendor, a team outside the app). With nothing
+ * typed, the field suggests the likeliest jalons. Each dependency chosen is a
+ * line that says what it is, where it stands, and whether it holds. The list is
+ * what the server keeps (dependency_list).
  */
-function JalonDependencies({ f, setF, depSquads, tribes, t, lang }: {
+type DepOption = { key: string; dep: Dependency; title: string; meta?: string; tech?: boolean; section: "jalon" | "squad" | "tribe" | "text" };
+
+function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName }: {
   f: Partial<RoadmapItem>; setF: (fn: (p: Partial<RoadmapItem>) => Partial<RoadmapItem>) => void;
-  depSquads: { id: number; label: string }[]; tribes: Tribe[]; t: any; lang: string;
+  depSquads: { id: number; label: string }[]; tribes: Tribe[]; t: any; lang: string; ownTribeName?: string | null;
 }) {
-  const [text, setText] = useState("");
-  // docs/42: the jalons one can wait on, every tribe, around the jalon's year.
+  const { roadmap } = useI18n();
+  // The jalons one can wait on, every tribe, around the jalon's year.
   const [pickable, setPickable] = useState<JalonRef[] | null>(null);
-  const [jq, setJq] = useState("");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const year = f.year;
   useEffect(() => {
     if (!year) return;
@@ -1107,104 +1155,145 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang }: {
     f.dependency_kind === "squad" && f.dependency_squad_id ? [{ kind: "squad", squad_id: f.dependency_squad_id }]
     : f.dependency_kind === "tribe" && f.dependency_tribe_id ? [{ kind: "tribe", tribe_id: f.dependency_tribe_id }]
     : f.dependencies?.trim() ? [{ kind: "text", text: f.dependencies.trim() }] : []);
-  const label = (d: Dependency) => d.kind === "squad" ? (depSquads.find((s) => s.id === d.squad_id)?.label ?? d.label ?? "?")
-    : d.kind === "tribe" ? (tribes.find((x) => x.id === d.tribe_id)?.name ?? d.label ?? "?")
-    : d.kind === "jalon" ? (() => { const j = jalonOf(d.jalon_id);
-        return j ? `${j.title} (${j.squad_name ?? "?"}, ${whenLabel(j, lang)})` : (d.label ?? "?"); })()
-    : (d.text ?? "");
-  const has = (d: Dependency) => deps.some((x) => x.kind === d.kind && x.squad_id === d.squad_id && x.tribe_id === d.tribe_id
-    && (x.jalon_id ?? null) === (d.jalon_id ?? null)
+  const has = (d: Dependency) => deps.some((x) => x.kind === d.kind && (x.squad_id ?? null) === (d.squad_id ?? null)
+    && (x.tribe_id ?? null) === (d.tribe_id ?? null) && (x.jalon_id ?? null) === (d.jalon_id ?? null)
     && (x.text ?? "").toLowerCase() === (d.text ?? "").toLowerCase());
-  // The jalons waited on that do not hold, computed on what is typed now (the
-  // quarter may have just changed): a signal, never a refusal.
-  const late = deps.filter((d) => d.kind === "jalon").map((d) => {
-    const j = jalonOf(d.jalon_id);
-    const target = j ? { year: j.year, quarter: j.quarter, month: j.month, status: j.status }
-      : d.jalon_year ? { year: d.jalon_year, quarter: d.jalon_quarter ?? 4, month: d.jalon_month, status: d.jalon_status ?? "on_track" } : null;
-    return target && depLate(f, target) ? { d, target, title: j?.title ?? d.jalon_title ?? "?", squad: j?.squad_name ?? d.jalon_squad ?? "?" } : null;
-  }).filter(Boolean) as { d: Dependency; target: any; title: string; squad: string }[];
-  const q = jq.trim().toLowerCase();
-  const matches = (pickable ?? []).filter((j) => !has({ kind: "jalon", jalon_id: j.id })
-    && (!q || `${j.title} ${j.squad_name ?? ""} ${j.tribe_name ?? ""} ${j.initiative_tag ?? ""}`.toLowerCase().includes(q)));
-  const byTribe = new Map<string, JalonRef[]>();
-  for (const j of matches.slice(0, 200)) {
-    const k = j.tribe_name ?? "";
-    if (!byTribe.has(k)) byTribe.set(k, []);
-    byTribe.get(k)!.push(j);
-  }
   const setList = (list: Dependency[]) => setF((p) => ({ ...p, dependency_list: list }));
-  const add = (d: Dependency) => { if (!has(d)) setList([...deps, d]); };
-  function addText() {
-    const v = text.trim();
-    if (!v) return;
-    add({ kind: "text", text: v });
-    setText("");
+
+  // The options, best first.
+  const needle = q.trim().toLowerCase();
+  const myEnd = endOf(f);
+  const rank = (j: JalonRef) => [
+    j.status === "done" ? 1 : 0,
+    f.nature === "func" ? (j.nature === "tech" ? 0 : 1) : 0,
+    j.tribe_name && j.tribe_name === ownTribeName ? 0 : 1,
+    endOf(j) <= myEnd ? 0 : 1,
+    endOf(j),
+  ];
+  const cmp = (a: JalonRef, b: JalonRef) => {
+    const ra = rank(a), rb = rank(b);
+    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    return a.title.localeCompare(b.title);
+  };
+  const jalons = (pickable ?? [])
+    .filter((j) => !has({ kind: "jalon", jalon_id: j.id }))
+    .filter((j) => !needle || `${j.title} ${j.squad_name ?? ""} ${j.tribe_name ?? ""} ${j.initiative_tag ?? ""}`.toLowerCase().includes(needle))
+    .sort(cmp).slice(0, needle ? 30 : 8);
+  const options: DepOption[] = jalons.map((j) => ({
+    key: `j${j.id}`, section: "jalon", dep: { kind: "jalon", jalon_id: j.id }, title: j.title, tech: j.nature === "tech",
+    meta: `${j.squad_name ?? "?"}${j.tribe_name && j.tribe_name !== ownTribeName ? ` (${j.tribe_name})` : ""}, ${whenLabel(j, lang)}, ${roadmap(j.status)}`,
+  }));
+  if (needle) {
+    depSquads.filter((sq) => sq.label.toLowerCase().includes(needle) && !has({ kind: "squad", squad_id: sq.id })).slice(0, 5)
+      .forEach((sq) => options.push({ key: `s${sq.id}`, section: "squad", dep: { kind: "squad", squad_id: sq.id }, title: sq.label }));
+    tribes.filter((tr) => tr.name.toLowerCase().includes(needle) && !has({ kind: "tribe", tribe_id: tr.id })).slice(0, 5)
+      .forEach((tr) => options.push({ key: `t${tr.id}`, section: "tribe", dep: { kind: "tribe", tribe_id: tr.id }, title: tr.name }));
+    const txt = q.trim().slice(0, 500);
+    if (!has({ kind: "text", text: txt }))
+      options.push({ key: "x", section: "text", dep: { kind: "text", text: txt }, title: t("jalon.dep_add_external", { text: txt }) });
   }
+  const pick = (o?: DepOption) => {
+    if (!o) return;
+    if (!has(o.dep)) setList([...deps, o.dep]);
+    setQ(""); setActive(0);
+  };
+  function onKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(options.length - 1, a + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); if (open) pick(options[active]); }
+    else if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+  }
+  const sectionTitle: Record<DepOption["section"], string> = {
+    jalon: needle ? t("jalon.dep_sec_jalons") : t("jalon.dep_suggest"),
+    squad: t("jalon.dep_sec_squads"), tribe: t("jalon.dep_sec_tribes"), text: t("jalon.dep_sec_external"),
+  };
+
+  // One chosen dependency, said in full.
+  function Row({ d, i }: { d: Dependency; i: number }) {
+    let kind = d.kind === "text" ? t("jalon.dep_kind_text") : t(`jalon.dep_${d.kind}`);
+    let title = d.kind === "squad" ? (depSquads.find((s) => s.id === d.squad_id)?.label ?? d.label ?? "?")
+      : d.kind === "tribe" ? (tribes.find((x) => x.id === d.tribe_id)?.name ?? d.label ?? "?")
+      : d.kind === "text" ? (d.text ?? "") : (d.jalon_title ?? d.label ?? "?");
+    let meta = "", tech = false, late = false;
+    if (d.kind === "jalon") {
+      const j = jalonOf(d.jalon_id);
+      const target = j ? { year: j.year, quarter: j.quarter, month: j.month, status: j.status }
+        : d.jalon_year ? { year: d.jalon_year, quarter: d.jalon_quarter ?? 4, month: d.jalon_month, status: d.jalon_status ?? "on_track" } : null;
+      if (j) title = j.title;
+      tech = (j?.nature ?? d.jalon_nature) === "tech";
+      kind = tech ? t("jalon.nature_tech") : t("jalon.dep_jalon");
+      if (target) {
+        meta = `${j?.squad_name ?? d.jalon_squad ?? "?"}, ${whenLabel(target, lang)}, ${roadmap(target.status ?? "on_track")}`;
+        late = depLate(f, target);
+      }
+    }
+    return (
+      <li className="dep-row">
+        <span className="dep-row-kind">{tech && <><GearIcon />{" "}</>}{kind}</span>
+        <span className="dep-row-main">
+          <span className="dep-row-title">{title}</span>
+          {meta && <span className="dep-row-meta">{meta}</span>}
+          {late && <span className="dep-row-late">{t("jalon.dep_late_short")}</span>}
+        </span>
+        <button type="button" className="btn-ghost btn-sm" aria-label={t("jalon.dep_remove", { name: title })}
+                onClick={() => setList(deps.filter((_, k) => k !== i))}>{t("jalon.dep_remove_short")}</button>
+      </li>
+    );
+  }
+
+  let lastSection = "";
   return (
     <div>
-      <label htmlFor="jalon-dep-add">{t("jalon.deps")}</label>
-      {deps.length > 0 ? (
-        <div className="dep-chips">
-          {deps.map((d, i) => (
-            <span key={`${d.kind}-${d.squad_id ?? d.tribe_id ?? d.jalon_id ?? d.text}`} className={`dep-chip dep-${d.kind}`}>
-              <span className="dep-kind">{d.kind === "text" ? t("jalon.dep_other") : t(`jalon.dep_${d.kind}`)}</span>
-              {d.kind === "jalon" && (jalonOf(d.jalon_id)?.nature ?? d.jalon_nature) === "tech" && <><GearIcon title={t("jalon.nature_tech")} />{" "}</>}
-              {label(d)}
-              <button type="button" aria-label={t("jalon.dep_remove", { name: label(d) })}
-                      onClick={() => setList(deps.filter((_, k) => k !== i))}>✕</button>
-            </span>
-          ))}
-        </div>
-      ) : <div className="small muted" style={{ marginBottom: 6 }}>{t("jalon.dep_none")}</div>}
-      {late.length > 0 && (
-        <div className="banner banner-amber small" role="status" style={{ marginBottom: 6 }}>
-          {late.map((x) => (
-            <div key={x.d.jalon_id ?? x.title}>{t("jalon.dep_late", { title: x.title, squad: x.squad, when: whenLabel(x.target, lang) })}</div>
-          ))}
-        </div>
+      <label htmlFor="jalon-dep-search">{t("jalon.deps_waits")}</label>
+      {deps.length > 0 && (
+        <ul className="dep-rows">
+          {deps.map((d, i) => <Row key={`${d.kind}-${d.squad_id ?? d.tribe_id ?? d.jalon_id ?? d.text}`} d={d} i={i} />)}
+        </ul>
       )}
-      <div className="dep-add" style={{ marginBottom: 6 }}>
-        <input value={jq} placeholder={t("jalon.dep_jalon_search")} aria-label={t("jalon.dep_jalon_search")}
-               onChange={(e) => setJq(e.target.value)} style={{ flex: 1 }} />
-        <select aria-label={t("jalon.dep_add_jalon")} value="" disabled={!pickable}
-                onChange={(e) => { const id = Number(e.target.value); if (id) { add({ kind: "jalon", jalon_id: id }); setJq(""); } }}>
-          <option value="">{t("jalon.dep_add_jalon")} ({matches.length})</option>
-          {[...byTribe.entries()].map(([tribe, list]) => (
-            <optgroup key={tribe} label={tribe || "-"}>
-              {list.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.nature === "tech" ? `[${t("jalon.nature_tech")}] ` : ""}{j.title} ({j.squad_name}, {whenLabel(j, lang)})
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+      <div className="dep-combo">
+        <input id="jalon-dep-search" role="combobox" aria-expanded={open} aria-controls="jalon-dep-list"
+               aria-autocomplete="list" autoComplete="off" value={q} maxLength={500}
+               placeholder={t("jalon.dep_search_ph")}
+               onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+               onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }} onKeyDown={onKey} />
+        {open && (
+          <ul id="jalon-dep-list" role="listbox" className="dep-pop">
+            {pickable === null && <li className="dep-pop-note">{t("common.loading")}</li>}
+            {pickable !== null && options.length === 0 && <li className="dep-pop-note">{needle ? t("jalon.dep_no_match") : t("jalon.dep_type_hint")}</li>}
+            {options.map((o, i) => {
+              const head = o.section !== lastSection ? sectionTitle[o.section] : null;
+              lastSection = o.section;
+              return (
+                <Fragment key={o.key}>
+                  {head && <li className="dep-pop-head" role="presentation">{head}</li>}
+                  <li role="option" aria-selected={i === active} className={`dep-pop-opt${i === active ? " active" : ""}`}
+                      onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}>
+                    <span className="dep-pop-title">{o.tech && <><GearIcon title={t("jalon.nature_tech")} />{" "}</>}{o.title}</span>
+                    {o.meta && <span className="dep-pop-meta">{o.meta}</span>}
+                  </li>
+                </Fragment>
+              );
+            })}
+          </ul>
+        )}
       </div>
-      <div className="dep-add">
-        <select id="jalon-dep-add" value="" onChange={(e) => {
-          const v = e.target.value;
-          if (v.startsWith("t:")) add({ kind: "tribe", tribe_id: Number(v.slice(2)) });
-          else if (v.startsWith("s:")) add({ kind: "squad", squad_id: Number(v.slice(2)) });
-        }}>
-          <option value="">{t("jalon.dep_add")}</option>
-          <optgroup label={t("jalon.dep_tribe")}>
-            {tribes.filter((tr) => !has({ kind: "tribe", tribe_id: tr.id })).map((tr) => (
-              <option key={tr.id} value={`t:${tr.id}`}>{tr.name}</option>
-            ))}
-          </optgroup>
-          <optgroup label={t("jalon.dep_squad")}>
-            {depSquads.filter((s) => !has({ kind: "squad", squad_id: s.id })).map((s) => (
-              <option key={s.id} value={`s:${s.id}`}>{s.label}</option>
-            ))}
-          </optgroup>
-        </select>
-        <span className="inline" style={{ gap: 6, flex: 1 }}>
-          <input value={text} maxLength={500} placeholder={t("jalon.dep_text_ph")} aria-label={t("jalon.dep_text_ph")}
-                 onChange={(e) => setText(e.target.value)}
-                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addText(); } }} />
-          <button type="button" className="btn-secondary btn-sm" disabled={!text.trim()} onClick={addText}>{t("jalon.dep_add_text")}</button>
-        </span>
-      </div>
+      {deps.length === 0 && <div className="small muted" style={{ marginTop: 4 }}>{t("jalon.dep_none_hint")}</div>}
+    </div>
+  );
+}
+
+/** First step of a milestone (docs/42): what kind of milestone it is. */
+function NatureChoice({ value, onPick, t }: { value: "tech" | "func" | null; onPick: (n: "tech" | "func") => void; t: any }) {
+  return (
+    <div className="nature-cards" role="radiogroup" aria-label={t("jalon.nature")}>
+      {(["func", "tech"] as const).map((n) => (
+        <button key={n} type="button" role="radio" aria-checked={value === n}
+                className={`nature-card${value === n ? " on" : ""}`} onClick={() => onPick(n)}>
+          <span className="nature-card-title">{n === "tech" && <><GearIcon />{" "}</>}{t(`jalon.nature_${n}`)}</span>
+          <span className="nature-card-desc">{t(`jalon.nature_${n}_desc`)}</span>
+          <span className="nature-card-ex">{t(`jalon.nature_${n}_ex`)}</span>
+        </button>
+      ))}
     </div>
   );
 }

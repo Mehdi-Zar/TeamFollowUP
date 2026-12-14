@@ -31,12 +31,31 @@ visible par l'utilisateur**. Jusqu'en 5.1 :
 
 ### Saisie (fenêtre d'un jalon)
 
-- **Nature** en tête du formulaire, deux boutons Technique / Fonctionnel, sans
-  valeur par défaut pour un jalon nouveau ou à qualifier.
-- **Dépendances** : la liste existante gagne un groupe « Jalon ». Le choix se fait
-  dans une liste cherchable (titre, squad, trimestre).
-- Sous la liste, une alerte si une dépendance tombe après le jalon ou n'est pas
-  dans les temps.
+- **Une fenêtre en quatre étapes**, comme celle d'un projet Customer Success :
+  les étapes à gauche, chacune avec ce qu'elle contient déjà, Précédent / Suivant
+  en bas.
+  1. **Nature** : deux cartes, Fonctionnel (une valeur visible par l'utilisateur ou
+     le client) et Technique (un prérequis dont d'autres jalons ont besoin), chacune
+     avec un exemple. Un clic passe à l'étape suivante.
+  2. **L'essentiel** : titre, initiative, trimestre, année, mois, stade, statut,
+     owner.
+  3. **Dépendances** : « Ce jalon attend » et « Débloque ».
+  4. **Détails**, facultatifs : description, critères de succès, bénéfice
+     utilisateur, risques.
+
+  « Créer le jalon » (ou « Enregistrer ») reste en bas à chaque étape, actif dès que
+  la nature, le titre et l'initiative sont remplis ; à défaut, le pied de la fenêtre
+  dit ce qui manque. Un jalon existant s'ouvre sur l'essentiel, ou sur la nature tant
+  qu'il est à qualifier.
+- **« Ce jalon attend » : un seul champ, toujours ouvert.** On y cherche tout :
+  les jalons d'abord (ceux qui ne sont pas livrés ; pour un jalon fonctionnel, les techniques en premier, puis ceux
+  de la tribu, puis ceux prévus avant), puis les squads et les tribus, et en dernière
+  ligne « Ajouter « … » comme dépendance externe » pour un fournisseur ou une équipe
+  hors de l'outil. Sans rien taper, le champ propose les jalons les plus probables.
+  Clavier : flèches, Entrée, Échap.
+- Chaque dépendance choisie est une ligne qui dit ce qu'elle est (Technique, Jalon,
+  Squad, Tribu, Externe), où elle en est (squad, trimestre, statut) et, en rouge,
+  qu'elle ne tient pas quand c'est le cas. Un bouton « Retirer » par ligne.
 - « Débloque » : les jalons qui attendent celui-ci, en lecture seule.
 
 ### Roadmap
@@ -52,7 +71,7 @@ visible par l'utilisateur**. Jusqu'en 5.1 :
 
 | Export | Ce qui change |
 |---|---|
-| Roadmap tribu (HTML, PPTX) | Un engrenage devant chaque jalon technique. En HTML, la ligne « Attend : titre (squad, T3) » sous le jalon, en rouge quand la dépendance ne tient pas. En PPTX, où une cellule n'a pas la place d'une ligne de plus, la mention rouge « (dép. en retard) » après le jalon : le détail est dans le deck des dépendances. Réglage « Jalons montrés » dans le Studio. |
+| Roadmap tribu (HTML, PPTX) | Un engrenage devant chaque jalon technique. En HTML, la ligne « Attend : titre (squad, T3) » sous le jalon, en rouge quand la dépendance ne tient pas. En PPTX, où une cellule n'a pas la place d'une ligne de plus, la mention rouge « (dép. en retard) » après le jalon : le détail est dans le deck des dépendances. Choix « Jalons montrés » (tous, fonctionnels, techniques) dans la fenêtre d'export de la roadmap, et réglage du même nom dans le Studio. |
 | Frise d'une squad (HTML, JPG, PPTX) | Même engrenage et même mention rouge. La ligne « Dép. » du HTML nomme le jalon attendu. Réglage « Jalons montrés » sur le bloc frise. |
 | Deck initiatives (HTML, PPTX) | Colonne « Fonct. / Tech. » : « 3 / 2 », suivie de « , 1 à qualifier » s'il en reste. Colonne réglable dans le Studio comme les autres. |
 | Deck dépendances (HTML, PPTX) | Nouveau groupe **par jalon attendu** (titre, squad, trimestre, statut), les incohérences en tête. Une slide **Chaînes** par initiative : les jalons techniques à gauche, les jalons fonctionnels à droite, sur l'axe des trimestres, le lien en rouge quand la date ou le statut ne tient pas. |

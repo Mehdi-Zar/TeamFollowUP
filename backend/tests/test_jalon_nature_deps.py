@@ -127,3 +127,20 @@ def test_dependencies_document_groups_by_jalon_waited_on(client, db, seeded):
     # incoherent groups come first
     assert data["groups"][0]["target_type"] == "jalon"
     assert data["chains"] and data["chains"][0]["links"][0]["late"] is True
+
+
+def test_roadmap_export_keeps_one_nature(client, seeded):
+    """The quick roadmap export (docs/42) can show only functional or only
+    technical jalons; a jalon still to qualify shows only with "any"."""
+    login(client, seeded["admin"])
+    _jalon(client, seeded["squad_a"], "Socle export", nature="tech")
+    _jalon(client, seeded["squad_a"], "Portail export", nature="func")
+    base = f"/api/reports/roadmap.html?year={YEAR}&squad_ids={seeded['squad_a']}"
+    every = client.get(base).text
+    assert "Socle export" in every and "Portail export" in every
+    func = client.get(base + "&natures=func").text
+    assert "Portail export" in func and "Socle export" not in func
+    tech = client.get(base + "&natures=tech").text
+    assert "Socle export" in tech and "Portail export" not in tech
+    assert client.get(base + "&natures=autre").status_code == 422
+    assert client.get(f"/api/reports/roadmap.pptx?year={YEAR}&natures=tech").status_code == 200

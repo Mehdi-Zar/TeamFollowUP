@@ -3,6 +3,8 @@
 The automatic weekly send lives in app.report.send_due_weekly_reports, driven by
 the in-process scheduler in main.py.
 """
+from typing import Literal
+
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import or_, select
@@ -85,6 +87,18 @@ def _data(request: Request, db: Session, user: User, tribe_id: int | None, year:
             data = freeze_report_data(db, data, as_of)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+    return data
+
+
+def _keep_natures(data: dict, natures: str) -> dict:
+    """docs/42: the roadmap export restricted to one nature of jalon (func or
+    tech). A jalon still to qualify shows only with "any"."""
+    if natures not in ("func", "tech"):
+        return data
+    for blk in data.get("tribes") or []:
+        for row in blk.get("squads") or []:
+            for qd in (row.get("detail") or {}).get("quarters") or []:
+                qd["items"] = [it for it in qd.get("items") or [] if it.get("nature") == natures]
     return data
 
 
@@ -198,9 +212,10 @@ def roadmap_html(request: Request, tribe_id: int | None = Query(default=None), y
                  squad_ids: list[int] | None = Query(default=None),
                  lang: str | None = Query(default=None),
                  as_of: str | None = Query(default=None),
+                 natures: Literal["any", "func", "tech"] = Query(default="any"),
                  db: Session = Depends(get_db), user: User = Depends(_roadmap_caller)):
     """Roadmap web page scoped to the caller (optionally restricted to chosen squads)."""
-    data = _data(request, db, user, tribe_id, year, since_days, squad_id, lang, squad_ids, as_of)
+    data = _keep_natures(_data(request, db, user, tribe_id, year, since_days, squad_id, lang, squad_ids, as_of), natures)
     return HTMLResponse(render_roadmap_html(data, standalone=True))
 
 
@@ -210,10 +225,11 @@ def roadmap_pptx(request: Request, tribe_id: int | None = Query(default=None), y
                  squad_ids: list[int] | None = Query(default=None),
                  lang: str | None = Query(default=None),
                  as_of: str | None = Query(default=None),
+                 natures: Literal["any", "func", "tech"] = Query(default="any"),
                 template_id: int | None = Query(default=None),
                  db: Session = Depends(get_db), user: User = Depends(_roadmap_caller)):
     """Roadmap deck scoped to the caller (optionally restricted to chosen squads)."""
-    data = _data(request, db, user, tribe_id, year, since_days, squad_id, lang, squad_ids, as_of)
+    data = _keep_natures(_data(request, db, user, tribe_id, year, since_days, squad_id, lang, squad_ids, as_of), natures)
     try:
         payload, filename = _deck(db, user, "roadmap", data, f"roadmap_{data['year']}.pptx",
                                   template_id=template_id)

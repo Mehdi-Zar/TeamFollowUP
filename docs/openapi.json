@@ -6228,6 +6228,21 @@
               ],
               "title": "As Of"
             }
+          },
+          {
+            "name": "natures",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "func",
+                "tech"
+              ],
+              "type": "string",
+              "default": "any",
+              "title": "Natures"
+            }
           }
         ],
         "responses": {
@@ -6372,6 +6387,21 @@
                 }
               ],
               "title": "As Of"
+            }
+          },
+          {
+            "name": "natures",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "func",
+                "tech"
+              ],
+              "type": "string",
+              "default": "any",
+              "title": "Natures"
             }
           },
           {
