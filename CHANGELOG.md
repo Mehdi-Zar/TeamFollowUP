@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.2.1 (2026-12-14)
+
+- **Dépendances d'un jalon : un tableau à cocher.** Plus besoin de connaître le titre
+  d'un jalon pour l'attendre. L'étape Dépendances montre en haut ce que le jalon attend,
+  au milieu tous les jalons choisissables dans un tableau (titre et initiative, squad,
+  trimestre, statut), filtrable par tribu (la sienne par défaut), squad, initiative
+  (celle du jalon si elle a des jalons à proposer) et nature, avec une recherche
+  globale, et en bas une ligne pour une squad, une tribu ou un acteur hors de l'outil.
+
 ## 5.2.0 (2026-12-14)
 
 Jalons techniques, jalons fonctionnels et dépendances entre jalons (docs/42, ADR 0027).

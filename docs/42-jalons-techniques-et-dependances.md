@@ -57,15 +57,19 @@ partout où la nature apparaît (liste de saisie, roadmap, légende, filtres, ex
   la nature, le titre et l'initiative sont remplis ; à défaut, le pied de la fenêtre
   dit ce qui manque. Un jalon existant s'ouvre sur l'essentiel, ou sur la nature tant
   qu'il est à qualifier.
-- **« Ce jalon attend » : un seul champ, toujours ouvert.** On y cherche tout :
-  les jalons d'abord (ceux qui ne sont pas livrés ; pour un jalon fonctionnel, les techniques en premier, puis ceux
-  de la tribu, puis ceux prévus avant), puis les squads et les tribus, et en dernière
-  ligne « Ajouter « … » comme dépendance externe » pour un fournisseur ou une équipe
-  hors de l'outil. Sans rien taper, le champ propose les jalons les plus probables.
-  Clavier : flèches, Entrée, Échap.
-- Chaque dépendance choisie est une ligne qui dit ce qu'elle est (Technique, Jalon,
-  Squad, Tribu, Externe), où elle en est (squad, trimestre, statut) et, en rouge,
-  qu'elle ne tient pas quand c'est le cas. Un bouton « Retirer » par ligne.
+- **Étape Dépendances, en trois blocs.**
+  - En haut, **« Ce jalon attend (n) »** : une ligne par dépendance, qui dit ce
+    qu'elle est (Technique, Jalon, Squad, Tribu, Externe), où elle en est (squad,
+    trimestre, statut) et, en rouge, qu'elle ne tient pas. Un bouton « Retirer ».
+  - Au milieu, **le tableau des jalons choisissables**, avec une case à cocher par
+    ligne (titre et initiative, squad, trimestre, statut), pour qui ne connaît pas
+    le titre exact. Au-dessus, une recherche sur tout et quatre filtres : Tribu (la
+    sienne par défaut), Squad, Initiative (celle du jalon par défaut, si elle a des
+    jalons à proposer) et Nature. Le tri met les jalons livrés en dernier et, pour
+    un jalon fonctionnel, les techniques en tête. Défilement vertical seulement.
+  - En bas, **« Ou une squad, une tribu, un acteur hors de l'outil »** : un champ
+    qui propose les squads et les tribus et, en dernière ligne, « Ajouter « … »
+    comme dépendance externe ».
 - « Débloque » : les jalons qui attendent celui-ci, en lecture seule.
 
 ### Roadmap

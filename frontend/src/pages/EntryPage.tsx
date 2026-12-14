@@ -1050,7 +1050,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
         {current === "deps" && (
           <div className="stack" style={{ gap: 16 }}>
             <JalonDependencies f={f} setF={setF} depSquads={depSquads} tribes={tribes} t={t} lang={lang}
-                               ownTribeName={ownTribeName} />
+                               ownTribeName={ownTribeName} tribeId={tribeId} />
             {f.id && <JalonUnblocks jalon={jalon} f={f} t={t} lang={lang} />}
           </div>
         )}
@@ -1121,34 +1121,51 @@ function JalonUnblocks({ jalon, f, t, lang }: { jalon: Partial<RoadmapItem>; f: 
 }
 
 /**
- * What a milestone waits on (docs/42): one search field, always open, for
- * everything. Typing looks among the jalons first (those not done yet, then
- * technical ones first for a
- * functional jalon, then those of the squad's tribe, then those planned before
- * this one), then the squads and the tribes; the last line adds what was typed
- * as an external dependency (a vendor, a team outside the app). With nothing
- * typed, the field suggests the likeliest jalons. Each dependency chosen is a
- * line that says what it is, where it stands, and whether it holds. The list is
- * what the server keeps (dependency_list).
+ * What a milestone waits on (docs/42). Above, the dependencies chosen, one line
+ * each. Below, every jalon one can wait on in a table with a box to tick, so
+ * nobody has to know a title: filters by tribe (one's own first), squad,
+ * initiative (the jalon's own by default) and nature (technical by default for
+ * a functional jalon), plus a search across them all. Last, one line adds a
+ * squad, a tribe or something outside the app. The list is what the server
+ * keeps (dependency_list).
  */
-type DepOption = { key: string; dep: Dependency; title: string; meta?: string; tech?: boolean; section: "jalon" | "squad" | "tribe" | "text" };
+type DepOption = { key: string; dep: Dependency; title: string; section: "squad" | "tribe" | "text" };
 
-function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName }: {
+function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, tribeId }: {
   f: Partial<RoadmapItem>; setF: (fn: (p: Partial<RoadmapItem>) => Partial<RoadmapItem>) => void;
-  depSquads: { id: number; label: string }[]; tribes: Tribe[]; t: any; lang: string; ownTribeName?: string | null;
+  depSquads: { id: number; label: string }[]; tribes: Tribe[]; t: any; lang: string;
+  ownTribeName?: string | null; tribeId?: number | null;
 }) {
   const { roadmap } = useI18n();
   // The jalons one can wait on, every tribe, around the jalon's year.
   const [pickable, setPickable] = useState<JalonRef[] | null>(null);
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
   const year = f.year;
   useEffect(() => {
     if (!year) return;
     api.get<JalonRef[]>(`/api/roadmap-items/pickable?year=${year}${f.id ? `&exclude_id=${f.id}` : ""}`)
       .then(setPickable).catch(() => setPickable([]));
   }, [year, f.id]);
+  // The jalon's own initiative tag, to filter on it by default.
+  const [ownTag, setOwnTag] = useState<string | null | undefined>(f.initiative_tag ?? undefined);
+  useEffect(() => {
+    if (!year || !tribeId || !f.initiative_id) { setOwnTag(null); return; }
+    api.get<{ id: number; tag: string }[]>(`/api/initiatives?year=${year}&tribe_id=${tribeId}`)
+      .then((r) => setOwnTag(r.find((i) => i.id === f.initiative_id)?.tag ?? null)).catch(() => setOwnTag(null));
+  }, [year, tribeId, f.initiative_id]);
+
+  const ALL = "";
+  const [q, setQ] = useState("");
+  const [fTribe, setFTribe] = useState<string>(ownTribeName ?? ALL);
+  const [fSquad, setFSquad] = useState<string>(ALL);
+  const [fInit, setFInit] = useState<string | null>(null);   // null: not set yet, follows the jalon's own
+  const [fNat, setFNat] = useState<string>(ALL);
+  useEffect(() => { if (ownTribeName && fTribe === ALL && fSquad === ALL) setFTribe(ownTribeName); }, [ownTribeName]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The jalon's own initiative by default, but only when it holds something to
+  // pick: an empty table is no start.
+  const ownTagUseful = !!ownTag && (pickable ?? []).some((j) => j.initiative_tag === ownTag
+    && (fTribe === ALL || j.tribe_name === fTribe));
+  const initFilter = fInit ?? (ownTagUseful ? ownTag! : ALL);
+
   const jalonOf = (id?: number | null) => pickable?.find((j) => j.id === id);
   // A milestone written before the list carries its one dependency in the single fields.
   const deps: Dependency[] = f.dependency_list ?? (
@@ -1159,52 +1176,55 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName }
     && (x.tribe_id ?? null) === (d.tribe_id ?? null) && (x.jalon_id ?? null) === (d.jalon_id ?? null)
     && (x.text ?? "").toLowerCase() === (d.text ?? "").toLowerCase());
   const setList = (list: Dependency[]) => setF((p) => ({ ...p, dependency_list: list }));
+  const toggleJalon = (id: number) => {
+    const d: Dependency = { kind: "jalon", jalon_id: id };
+    setList(has(d) ? deps.filter((x) => !(x.kind === "jalon" && x.jalon_id === id)) : [...deps, d]);
+  };
 
-  // The options, best first.
+  // The filters' choices, each narrowed by the ones before it.
+  const all = pickable ?? [];
+  const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b));
+  const tribeOpts = uniq(all.map((j) => j.tribe_name));
+  const inTribe = all.filter((j) => fTribe === ALL || j.tribe_name === fTribe);
+  const squadOpts = uniq(inTribe.map((j) => j.squad_name));
+  const initOpts = uniq(inTribe.map((j) => j.initiative_tag));
   const needle = q.trim().toLowerCase();
   const myEnd = endOf(f);
-  const rank = (j: JalonRef) => [
-    j.status === "done" ? 1 : 0,
-    f.nature === "func" ? (j.nature === "tech" ? 0 : 1) : 0,
-    j.tribe_name && j.tribe_name === ownTribeName ? 0 : 1,
-    endOf(j) <= myEnd ? 0 : 1,
-    endOf(j),
-  ];
-  const cmp = (a: JalonRef, b: JalonRef) => {
-    const ra = rank(a), rb = rank(b);
-    for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
-    return a.title.localeCompare(b.title);
-  };
-  const jalons = (pickable ?? [])
-    .filter((j) => !has({ kind: "jalon", jalon_id: j.id }))
+  const rows = all
+    .filter((j) => fTribe === ALL || j.tribe_name === fTribe)
+    .filter((j) => fSquad === ALL || j.squad_name === fSquad)
+    .filter((j) => initFilter === ALL || j.initiative_tag === initFilter)
+    .filter((j) => fNat === ALL || j.nature === fNat)
     .filter((j) => !needle || `${j.title} ${j.squad_name ?? ""} ${j.tribe_name ?? ""} ${j.initiative_tag ?? ""}`.toLowerCase().includes(needle))
-    .sort(cmp).slice(0, needle ? 30 : 8);
-  const options: DepOption[] = jalons.map((j) => ({
-    key: `j${j.id}`, section: "jalon", dep: { kind: "jalon", jalon_id: j.id }, title: j.title, tech: j.nature === "tech",
-    meta: `${j.squad_name ?? "?"}${j.tribe_name && j.tribe_name !== ownTribeName ? ` (${j.tribe_name})` : ""}, ${whenLabel(j, lang)}, ${roadmap(j.status)}`,
-  }));
-  if (needle) {
-    depSquads.filter((sq) => sq.label.toLowerCase().includes(needle) && !has({ kind: "squad", squad_id: sq.id })).slice(0, 5)
-      .forEach((sq) => options.push({ key: `s${sq.id}`, section: "squad", dep: { kind: "squad", squad_id: sq.id }, title: sq.label }));
-    tribes.filter((tr) => tr.name.toLowerCase().includes(needle) && !has({ kind: "tribe", tribe_id: tr.id })).slice(0, 5)
-      .forEach((tr) => options.push({ key: `t${tr.id}`, section: "tribe", dep: { kind: "tribe", tribe_id: tr.id }, title: tr.name }));
-    const txt = q.trim().slice(0, 500);
+    .sort((a, b) => (Number(a.status === "done") - Number(b.status === "done"))
+      || (f.nature === "func" ? Number(a.nature !== "tech") - Number(b.nature !== "tech") : 0)
+      || (Number(endOf(a) > myEnd) - Number(endOf(b) > myEnd)) || (endOf(a) - endOf(b)) || a.title.localeCompare(b.title));
+  const filtered = fTribe !== ALL || fSquad !== ALL || initFilter !== ALL || fNat !== ALL || !!needle;
+  const clear = () => { setFTribe(ALL); setFSquad(ALL); setFInit(ALL); setFNat(ALL); setQ(""); };
+
+  // The other kinds of dependency: a squad, a tribe, something outside the app.
+  const [oq, setOq] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const oneedle = oq.trim().toLowerCase();
+  const others: DepOption[] = [];
+  if (oneedle) {
+    depSquads.filter((sq) => sq.label.toLowerCase().includes(oneedle) && !has({ kind: "squad", squad_id: sq.id })).slice(0, 5)
+      .forEach((sq) => others.push({ key: `s${sq.id}`, section: "squad", dep: { kind: "squad", squad_id: sq.id }, title: sq.label }));
+    tribes.filter((tr) => tr.name.toLowerCase().includes(oneedle) && !has({ kind: "tribe", tribe_id: tr.id })).slice(0, 5)
+      .forEach((tr) => others.push({ key: `t${tr.id}`, section: "tribe", dep: { kind: "tribe", tribe_id: tr.id }, title: tr.name }));
+    const txt = oq.trim().slice(0, 500);
     if (!has({ kind: "text", text: txt }))
-      options.push({ key: "x", section: "text", dep: { kind: "text", text: txt }, title: t("jalon.dep_add_external", { text: txt }) });
+      others.push({ key: "x", section: "text", dep: { kind: "text", text: txt }, title: t("jalon.dep_add_external", { text: txt }) });
   }
-  const pick = (o?: DepOption) => {
-    if (!o) return;
-    if (!has(o.dep)) setList([...deps, o.dep]);
-    setQ(""); setActive(0);
-  };
+  const pick = (o?: DepOption) => { if (!o) return; if (!has(o.dep)) setList([...deps, o.dep]); setOq(""); setActive(0); };
   function onKey(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(options.length - 1, a + 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(others.length - 1, a + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-    else if (e.key === "Enter") { e.preventDefault(); if (open) pick(options[active]); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(others[active]); }
     else if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
   }
   const sectionTitle: Record<DepOption["section"], string> = {
-    jalon: needle ? t("jalon.dep_sec_jalons") : t("jalon.dep_suggest"),
     squad: t("jalon.dep_sec_squads"), tribe: t("jalon.dep_sec_tribes"), text: t("jalon.dep_sec_external"),
   };
 
@@ -1241,43 +1261,112 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName }
     );
   }
 
+  const sel = (id: string, label: string, value: string, onChange: (v: string) => void, opts: [string, string][]) => (
+    <div className="dep-filter">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value={ALL}>{t("jalon.dep_f_all")}</option>
+        {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </div>
+  );
   let lastSection = "";
   return (
-    <div>
-      <label htmlFor="jalon-dep-search">{t("jalon.deps_waits")}</label>
-      {deps.length > 0 && (
-        <ul className="dep-rows">
-          {deps.map((d, i) => <Row key={`${d.kind}-${d.squad_id ?? d.tribe_id ?? d.jalon_id ?? d.text}`} d={d} i={i} />)}
-        </ul>
-      )}
-      <div className="dep-combo">
-        <input id="jalon-dep-search" role="combobox" aria-expanded={open} aria-controls="jalon-dep-list"
-               aria-autocomplete="list" autoComplete="off" value={q} maxLength={500}
-               placeholder={t("jalon.dep_search_ph")}
-               onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-               onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }} onKeyDown={onKey} />
-        {open && (
-          <ul id="jalon-dep-list" role="listbox" className="dep-pop">
-            {pickable === null && <li className="dep-pop-note">{t("common.loading")}</li>}
-            {pickable !== null && options.length === 0 && <li className="dep-pop-note">{needle ? t("jalon.dep_no_match") : t("jalon.dep_type_hint")}</li>}
-            {options.map((o, i) => {
-              const head = o.section !== lastSection ? sectionTitle[o.section] : null;
-              lastSection = o.section;
-              return (
-                <Fragment key={o.key}>
-                  {head && <li className="dep-pop-head" role="presentation">{head}</li>}
-                  <li role="option" aria-selected={i === active} className={`dep-pop-opt${i === active ? " active" : ""}`}
-                      onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}>
-                    <span className="dep-pop-title">{o.tech && <><GearIcon title={t("jalon.nature_tech_tip", { def: t("jalon.nature_tech_hint") })} />{" "}</>}{o.title}</span>
-                    {o.meta && <span className="dep-pop-meta">{o.meta}</span>}
-                  </li>
-                </Fragment>
-              );
-            })}
-          </ul>
-        )}
+    <div className="stack" style={{ gap: 14 }}>
+      <div>
+        <div className="dep-label">{t("jalon.deps_chosen", { n: deps.length })}</div>
+        {deps.length > 0
+          ? <ul className="dep-rows">{deps.map((d, i) => <Row key={`${d.kind}-${d.squad_id ?? d.tribe_id ?? d.jalon_id ?? d.text}`} d={d} i={i} />)}</ul>
+          : <div className="small muted">{t("jalon.dep_none_hint")}</div>}
       </div>
-      {deps.length === 0 && <div className="small muted" style={{ marginTop: 4 }}>{t("jalon.dep_none_hint")}</div>}
+
+      <div>
+        <div className="dep-label">{t("jalon.dep_pick_jalons")}</div>
+        <div className="dep-filters">
+          <div className="dep-filter dep-filter-q">
+            <label htmlFor="dep-q">{t("jalon.dep_f_search")}</label>
+            <input id="dep-q" value={q} placeholder={t("jalon.dep_table_search_ph")} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          {sel("dep-f-tribe", t("jalon.dep_f_tribe"), fTribe, (v) => { setFTribe(v); setFSquad(ALL); setFInit(ALL); }, tribeOpts.map((x) => [x, x]))}
+          {sel("dep-f-squad", t("jalon.dep_f_squad"), fSquad, setFSquad, squadOpts.map((x) => [x, x]))}
+          {sel("dep-f-init", t("jalon.dep_f_init"), initFilter, setFInit, initOpts.map((x) => [x, x]))}
+          {sel("dep-f-nat", t("jalon.nature"), fNat, setFNat, [["tech", t("jalon.nature_tech")], ["func", t("jalon.nature_func")]])}
+        </div>
+        <div className="between small muted" style={{ margin: "6px 0" }}>
+          <span>{pickable === null ? t("common.loading") : t("jalon.dep_table_count", { n: rows.length })}</span>
+          {filtered && <button type="button" className="btn-ghost btn-sm" onClick={clear}>{t("jalon.dep_clear_filters")}</button>}
+        </div>
+        <div className="dep-table-wrap">
+          <table className="dep-table">
+            <thead>
+              <tr>
+                <th style={{ width: 34 }} aria-label={t("jalon.dep_pick_col")}></th>
+                <th>{t("jalon.title")}</th>
+                <th style={{ width: "24%" }}>{t("jalon.dep_f_squad")}</th>
+                <th style={{ width: 86 }}>{t("jalon.dep_when")}</th>
+                <th style={{ width: 96 }}>{t("jalon.status")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((j) => {
+                const on = has({ kind: "jalon", jalon_id: j.id });
+                const late = on && depLate(f, j);
+                return (
+                  <tr key={j.id} className={on ? "on" : ""} onClick={() => toggleJalon(j.id)}>
+                    <td><input type="checkbox" checked={on} onChange={() => toggleJalon(j.id)} onClick={(e) => e.stopPropagation()}
+                               aria-label={j.title} /></td>
+                    <td>
+                      <span className="dep-t-title">
+                        {j.nature === "tech" && <><GearIcon title={t("jalon.nature_tech_tip", { def: t("jalon.nature_tech_hint") })} />{" "}</>}
+                        {j.title}
+                      </span>
+                      {j.initiative_tag && <span className="dep-t-sub">{j.initiative_tag}</span>}
+                      {late && <span className="dep-row-late">{t("jalon.dep_late_short")}</span>}
+                    </td>
+                    <td>{j.squad_name}{j.tribe_name && j.tribe_name !== ownTribeName && <span className="dep-t-sub">{j.tribe_name}</span>}</td>
+                    <td>{whenLabel(j, lang)}</td>
+                    <td>{roadmap(j.status)}</td>
+                  </tr>
+                );
+              })}
+              {pickable !== null && rows.length === 0 && (
+                <tr><td colSpan={5} className="small muted" style={{ padding: 12 }}>
+                  {t("jalon.dep_table_empty")}{" "}
+                  {filtered && <button type="button" className="btn-ghost btn-sm" onClick={clear}>{t("jalon.dep_clear_filters")}</button>}
+                </td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="jalon-dep-other" className="dep-label">{t("jalon.dep_other_label")}</label>
+        <div className="dep-combo">
+          <input id="jalon-dep-other" role="combobox" aria-expanded={open && others.length > 0} aria-controls="jalon-dep-list"
+                 aria-autocomplete="list" autoComplete="off" value={oq} maxLength={500}
+                 placeholder={t("jalon.dep_other_ph")}
+                 onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+                 onChange={(e) => { setOq(e.target.value); setOpen(true); setActive(0); }} onKeyDown={onKey} />
+          {open && others.length > 0 && (
+            <ul id="jalon-dep-list" role="listbox" className="dep-pop">
+              {others.map((o, i) => {
+                const head = o.section !== lastSection ? sectionTitle[o.section] : null;
+                lastSection = o.section;
+                return (
+                  <Fragment key={o.key}>
+                    {head && <li className="dep-pop-head" role="presentation">{head}</li>}
+                    <li role="option" aria-selected={i === active} className={`dep-pop-opt${i === active ? " active" : ""}`}
+                        onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setActive(i)}>
+                      <span className="dep-pop-title">{o.title}</span>
+                    </li>
+                  </Fragment>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
