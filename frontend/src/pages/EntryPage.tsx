@@ -967,7 +967,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, error, t, road
       }
     >
       <StepLayout ariaLabel={title} at={at} onGo={(i) => { if (i === 0 || f.nature) setAt(i); }}
-                  desc={t(`jalon.stepd_${current}`)}
+                  desc={current === "nature" ? undefined : t(`jalon.stepd_${current}`)}
                   steps={STEPS.map((k) => ({ key: k, title: t(`jalon.step_${k}`), meta: meta[k].text, done: meta[k].done }))}>
         {error && <div style={{ marginBottom: 10 }}><ErrorBanner message={error} /></div>}
 

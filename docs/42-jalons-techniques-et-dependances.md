@@ -37,8 +37,6 @@ partout où la nature apparaît (liste de saisie, roadmap, légende, filtres, ex
 - **Technique** : prérequis invisible pour le client, dont d'autres jalons dépendent
   (socle, montée de version, migration, réseau, sécurité).
 
-Pour trancher : le client s'en rend-il compte le jour de la livraison ?
-
 ## 3. Les écrans
 
 ### Saisie (fenêtre d'un jalon)
