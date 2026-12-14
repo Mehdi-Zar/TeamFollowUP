@@ -129,3 +129,23 @@ def test_a_line_added_by_email_beforehand_is_reused_not_doubled(client, seeded, 
     lines = db.query(Member).filter(Member.squad_id == seeded["squad_a"],
                                     Member.email == "early@test").all()
     assert len(lines) == 1 and lines[0].user_id == u.id and lines[0].full_name == "Early Bird"
+
+
+def test_a_contributor_is_named_contributor_of_their_squad(client, seeded, db):
+    """Validated as contributor, the person is named contributor of the squad
+    chosen: the role alone opened no reporting, so they landed contributor of
+    nothing. Without a squad the validation is refused."""
+    from app.models import Squad
+    u = _pending(db)
+    login(client, seeded["admin"])
+    no_squad = client.post(f"/api/access-requests/{u.id}/approve",
+                           json={"role": "contributor", "tribe_id": seeded["t1"]})
+    assert no_squad.status_code == 400
+    ok = client.post(f"/api/access-requests/{u.id}/approve",
+                     json={"role": "contributor", "tribe_id": seeded["t1"], "squad_id": seeded["squad_a"]})
+    assert ok.status_code == 200 and ok.json()["role"] == "contributor"
+    db.expire_all()
+    assert u.id in [x.id for x in db.get(Squad, seeded["squad_a"]).contributors]
+    # And they can open that squad's reporting.
+    login(client, "newbie@test")
+    assert client.get(f"/api/squads/{seeded['squad_a']}").status_code == 200

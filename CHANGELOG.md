@@ -15,6 +15,11 @@
   sa propre fenêtre par-dessus celle du jalon. « + Squad ou tribu » et
   « + Dépendance externe » en tête de l'étape Dépendances. Échap ne ferme plus que la
   fenêtre du dessus quand deux fenêtres sont ouvertes.
+- **Correction : un compte validé « Contributeur » l'est vraiment.** Dans Accès, valider
+  une demande avec le rôle Contributeur donnait le rôle sans nommer la personne
+  contributrice de sa squad : elle ne pouvait remplir aucun reporting. Elle est
+  désormais nommée contributrice de la squad choisie, et la squad est obligatoire
+  pour ce rôle.
 
 ## 5.2.1 (2026-12-14)
 

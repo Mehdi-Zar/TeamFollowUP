@@ -279,6 +279,7 @@ EN: dict[str, str] = {
     "Le compte de secours ne peut pas être tribe leader": "The break-glass account cannot be a tribe leader",
     "Un administrateur ne peut pas être nommé tribe leader": "An administrator cannot be made tribe leader",
     "Choisissez la squad d'accueil.": "Choose the home squad.",
+    "Choisissez la squad dont la personne sera contributrice.": "Choose the squad the person will contribute to.",
     "Au moins un scope est requis": "At least one scope is required",
     "Durée de validité invalide": "Invalid validity period",
 

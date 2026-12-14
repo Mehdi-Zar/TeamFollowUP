@@ -221,7 +221,9 @@ function RequestRow({ req, opts, roleLabel, t, onApprove, onDeny, submitLabel }:
   const squads = opts.tribe_locked || tribeId === "" ? opts.squads
     : opts.squads.filter((s) => s.tribe_id === tribeId);
   // A squad leader must place the person into one of their squads.
-  const squadRequired = !opts.can_deny && opts.tribe_locked && opts.squads.length > 0;
+  // A contributor is named contributor of the squad chosen here: without one the
+  // role would open no reporting at all.
+  const squadRequired = (!opts.can_deny && opts.tribe_locked && opts.squads.length > 0) || role === "contributor";
 
   return (
     <div className="card stack" style={{ gap: 10 }}>

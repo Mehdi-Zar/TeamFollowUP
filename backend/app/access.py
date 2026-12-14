@@ -162,6 +162,11 @@ def approve(db: Session, actor: User, target: User, *, role: str,
         if target.tribe_id != actor.tribe_id:
             raise HTTPException(status_code=403, detail="Ce compte n'est pas dans votre tribe.")
 
+    # A contributor fills in the reporting of the squads they are named
+    # contributor of, and of nothing else: without a squad the role gave no access.
+    if role == "contributor" and squad_id is None:
+        raise HTTPException(status_code=400, detail="Choisissez la squad dont la personne sera contributrice.")
+
     if actor.role == ADMIN:
         if tribe_id is not None:
             from .models import Tribe
@@ -195,7 +200,12 @@ def approve(db: Session, actor: User, target: User, *, role: str,
     link_members_to(db, target)  # members added with this email while it waited
     if squad_id is not None:
         # The home squad is where the person works: they appear in its team.
-        enrol_in_squad(db, target, db.get(Squad, squad_id))
+        home = db.get(Squad, squad_id)
+        enrol_in_squad(db, target, home)
+        # A contributor is named contributor of their home squad: the role alone
+        # opened no reporting, so the person landed contributor of nothing.
+        if role == "contributor" and all(u.id != target.id for u in home.contributors):
+            home.contributors.append(target)
     record_audit(db, actor.id, "access.approve", entity="user", entity_id=target.id,
                  detail={"email": target.email, "role": role, "tribe_id": scope_tribe,
                          "squad_id": squad_id, "from": was})
