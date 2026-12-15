@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.4.1 (2026-12-15)
+
+- **Nouveau jalon : on choisit d'abord comment commencer.** La fenêtre s'ouvre sur
+  deux choix, « Nouveau jalon » (vide) ou « Copier un jalon ». Copier affiche la
+  liste des jalons de la squad dans la même fenêtre ; un clic ouvre la copie dans
+  l'assistant. Le bouton placé sous Technique / Fonctionnel et sa fenêtre à part
+  disparaissent. Textes plus simples, en français comme en anglais.
+
 ## 5.4.0 (2026-12-14)
 
 Migration `0061_access_request_tribe`.

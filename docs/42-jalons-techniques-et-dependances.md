@@ -84,10 +84,11 @@ partout où la nature apparaît (liste de saisie, roadmap, légende, filtres, ex
   owner, textes, dépendances), statut « Pas démarré ». Rien n'est créé avant
   « Créer le jalon ». Le bouton attend que les changements en cours soient
   enregistrés ou annulés.
-- **Partir d'un jalon existant.** Sur l'étape Nature d'un nouveau jalon, « Partir
-  d'un jalon existant » ouvre la liste des jalons de la squad (recherche, plus récents
-  d'abord) ; un clic reprend tout comme « Dupliquer », au trimestre où le jalon est
-  ajouté.
+- **Nouveau jalon ou copie** (5.4.1). « + Ajouter un jalon » ouvre d'abord deux
+  choix : « Nouveau jalon » (l'assistant, vide) ou « Copier un jalon » (la liste des
+  jalons de la squad, avec une recherche, plus récents d'abord). Un clic reprend tout
+  comme « Dupliquer », au trimestre où le jalon est ajouté, statut « Pas démarré ».
+  Sans aucun jalon dans la squad, l'assistant s'ouvre directement.
 - **Statut « Pas démarré »** (`not_started`), gris, en plus de Dans les temps, À risque,
   Bloqué et Livré. C'est le statut d'un nouveau jalon dans la saisie. Il ne compte pas
   comme livré, n'alerte pas, et s'affiche en gris (anneau vide sur la frise).

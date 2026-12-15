@@ -948,7 +948,10 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, s
   // the ones before it are done, and "Create" waits for the last one. One that
   // exists opens on any step and saves from any of them.
   const isNew = !f.id;
-  const [picking, setPicking] = useState(false);
+  // docs/42: a new milestone first asks how to start, blank or from one that
+  // exists (then the squad's milestones, right here). A copy skips it.
+  const [start, setStart] = useState<"choose" | "pick" | null>(
+    isNew && !f.title?.trim() && sources?.length > 0 && onStartFrom ? "choose" : null);
   // A copy ("Dupliquer") arrives complete: every step is open at once.
   const [reached, setReached] = useState(f.nature ? (f.title?.trim() && f.initiative_id ? 3 : 1) : 0);
   const setAt = (i: number) => { setAtRaw(i); setReached((r) => Math.max(r, i)); };
@@ -977,6 +980,33 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, s
   };
   async function save() { setSaving(true); try { await onSave(f); } finally { setSaving(false); } }
   const title = f.id ? t("jalon.edit") : f.nature ? t(f.nature === "tech" ? "jalon.new_tech" : "jalon.new_func") : t("jalon.new");
+  if (start) {
+    return (
+      <Modal width={920} onClose={onCancel} title={t("jalon.new")}
+        footer={
+          <div className="between" style={{ width: "100%", alignItems: "center" }}>
+            <span>{start === "pick" && (
+              <button className="btn-secondary btn-sm" onClick={() => setStart("choose")}>‹ {t("common.prev")}</button>)}</span>
+            <button className="btn-secondary btn-sm" onClick={onCancel}>{t("action.cancel")}</button>
+          </div>
+        }>
+        {start === "choose" ? (
+          <div className="nature-cards" style={{ padding: "8px 0" }}>
+            <button type="button" className="nature-card" autoFocus onClick={() => setStart(null)}>
+              <span className="nature-card-title">{t("jalon.start_blank")}</span>
+              <span className="nature-card-desc">{t("jalon.start_blank_hint")}</span>
+            </button>
+            <button type="button" className="nature-card" onClick={() => setStart("pick")}>
+              <span className="nature-card-title">{t("jalon.from_existing")}</span>
+              <span className="nature-card-desc">{t("jalon.start_copy_hint")}</span>
+            </button>
+          </div>
+        ) : (
+          <SourceTable sources={sources} t={t} lang={lang} roadmap={roadmap} onPick={(src: RoadmapItem) => onStartFrom(src)} />
+        )}
+      </Modal>
+    );
+  }
   return (
     <Modal width={920} onClose={onCancel} dirty={dirty}
       title={
@@ -1032,22 +1062,8 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, s
           <>
             <NatureChoice value={f.nature ?? null} t={t}
                           onPick={(n) => { set("nature", n); if (!f.id || !f.nature) setAt(1); }} />
-            {/* A new milestone may start from one that exists: everything is
-                carried over, the quarter stays the one it was added to. */}
-            {sources?.length > 0 && onStartFrom && (
-              <div className="from-existing">
-                <span className="small muted">{t("jalon.from_existing_or")}</span>
-                <button type="button" className="btn-secondary btn-sm" onClick={() => setPicking(true)}>
-                  {t("jalon.from_existing")}
-                </button>
-              </div>
-            )}
           </>
         )}
-        {picking && createPortal(
-          <SourcePicker sources={sources} t={t} lang={lang} roadmap={roadmap}
-                        onPick={(src: RoadmapItem) => { setPicking(false); onStartFrom(src); }}
-                        onClose={() => setPicking(false)} />, document.body)}
 
         {current === "essential" && (
           <div className="stack" style={{ gap: 12 }}>
@@ -1447,8 +1463,10 @@ function JalonDependencies({ f, setF, depSquads, tribes, t, lang, ownTribeName, 
 
 /** "Partir d'un jalon existant": the squad's milestones, newest year first,
  *  searchable; a click starts the new one from it. */
-function SourcePicker({ sources, onPick, onClose, t, lang, roadmap }: {
-  sources: RoadmapItem[]; onPick: (r: RoadmapItem) => void; onClose: () => void; t: any; lang: string; roadmap: (s: any) => string;
+/** The squad's milestones to start a new one from (docs/42): a click carries
+ *  everything over. */
+function SourceTable({ sources, onPick, t, lang, roadmap }: {
+  sources: RoadmapItem[]; onPick: (r: RoadmapItem) => void; t: any; lang: string; roadmap: (s: any) => string;
 }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -1456,11 +1474,9 @@ function SourcePicker({ sources, onPick, onClose, t, lang, roadmap }: {
     .filter((r) => !needle || `${r.title} ${r.initiative_tag ?? ""} ${r.owner ?? ""}`.toLowerCase().includes(needle))
     .sort((a, b) => (b.year - a.year) || (b.quarter - a.quarter) || a.title.localeCompare(b.title));
   return (
-    <Modal title={t("jalon.from_existing_title")} width={720} onClose={onClose}>
       <div className="stack" style={{ gap: 10 }}>
         <input autoFocus value={q} placeholder={t("jalon.dep_table_search_ph")} aria-label={t("jalon.dep_f_search")}
                onChange={(e) => setQ(e.target.value)} />
-        <div className="small muted">{t("jalon.from_existing_hint")}</div>
         <div className="dep-table-wrap">
           <table className="dep-table">
             <thead><tr>
@@ -1485,7 +1501,6 @@ function SourcePicker({ sources, onPick, onClose, t, lang, roadmap }: {
           </table>
         </div>
       </div>
-    </Modal>
   );
 }
 
