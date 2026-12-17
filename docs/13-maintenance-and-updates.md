@@ -113,6 +113,24 @@ docker compose up -d --build      # uses the local compose Postgres
 docker compose down               # (WITHOUT -v: keeps the volume)
 ```
 
+### Paquets npm de moins de 10 jours
+
+Le dépôt d'artefacts de la production applique une règle de « curation » : il
+refuse (erreur 403 pendant `npm install`) tout paquet publié depuis moins de 10
+jours. Un `npm install` ou un `npm audit fix` fait sur le poste tire souvent la
+dernière version, et le build de l'image casse alors chez l'infra (cas de la 5.5.0).
+Pour mettre à jour les dépendances du frontend, résoudre le lockfile avec une date
+limite d'au moins 12 jours avant le jour du build :
+
+```bash
+cd frontend
+npm install --package-lock-only --before=AAAA-MM-JJ   # date du jour moins 12 jours
+npm ci && npm audit && npx tsc --noEmit -p . && npx vitest run && npm run build
+```
+
+Si une faille n'est corrigée que par une version trop récente, attendre qu'elle ait
+10 jours avant de livrer, ou documenter le risque dans le CHANGELOG.
+
 Now turn the image into something that can cross the air-gap. **Pick one** of the
 two transfer methods:
 

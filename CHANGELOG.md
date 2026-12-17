@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.5.1 (2026-12-17)
+
+- **Le build de l'image repasse derrière un dépôt d'artefacts qui refuse les paquets
+  trop récents.** La 5.5.0 tirait vite 8.4.4, rolldown 1.5.1 et react-router 7.18.8,
+  publiés depuis moins de 10 jours : un dépôt Artifactory avec une règle de
+  « curation » les bloque (erreur 403 pendant `npm install`). Le lockfile du frontend
+  ne contient plus que des versions publiées avant le 5 décembre 2026 (vite 8.4.1,
+  react-router 7.18.7). `npm audit` ne signale toujours aucune faille. Aucun
+  changement fonctionnel.
+
 ## 5.5.0 (2026-12-17)
 
 Migration `0062_import_default_password`.
