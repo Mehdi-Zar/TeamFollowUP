@@ -10,8 +10,13 @@ Docker + Docker Compose. For local frontend dev: Node 22+. For local backend tes
 ```bash
 docker compose up -d --build      # http://localhost:8000 (single port, plain HTTP)
 ```
-Demo data is seeded on first boot (`SEED_DEMO=true`). Break-glass admin: `admin@local` (password from
-`BREAKGLASS_PASSWORD`, or the random one printed in the app logs at first boot).
+Set `SECRET_KEY` (32+ random chars, `openssl rand -hex 32`) and `POSTGRES_PASSWORD` in `.env` first:
+since 5.5.0 compose refuses to start without them, and the app refuses a short or default key.
+Demo data is seeded on first boot only with `SEED_DEMO=true` (default `false`); the demo accounts
+take `SEED_DEMO_PASSWORD`, or a random password written once in the log. Break-glass admin:
+`admin@local` (password from `BREAKGLASS_PASSWORD`, or the random one printed on the container
+console at first boot). The dense test dataset (`python -m app.seed_fake`) wipes the business data
+and only runs with `ALLOW_FAKE_SEED=1` (password `FAKE_SEED_PASSWORD`, else random in the log).
 
 > **Build fails at `npm install` or `pip install` with `unable to get local issuer
 > certificate`?** The network inspects HTTPS (Zscaler Internet Access, corporate

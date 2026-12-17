@@ -193,13 +193,15 @@ def test_the_reports_by_email_are_the_admins_and_the_tribe_leaders(client, seede
     login(client, seeded["tribe"])
     assert client.post("/api/admin/diffusions", json={"tribe_id": None}).status_code == 403
     r = client.post("/api/admin/diffusions",
-                    json={"tribe_id": seeded["t1"], "enabled": True, "copies": [{"type": "email", "value": "tl@x.io"}],
+                    json={"tribe_id": seeded["t1"], "enabled": True,
+                          # A copy goes to someone of the tribe (an outside address is refused).
+                          "copies": [{"type": "email", "value": seeded["sl_a"]}],
                           "squad_ids": [seeded["squad_a"], seeded["squad_c"]]})
     assert r.status_code == 200, r.text
     assert r.json()["squad_ids"] == [seeded["squad_a"]]                    # other tribe dropped
     login(client, seeded["admin"])
     mine = client.get(f"/api/admin/diffusions/{r.json()['id']}").json()
-    assert mine["enabled"] is True and mine["copies"][0]["value"] == "tl@x.io"
+    assert mine["enabled"] is True and mine["copies"][0]["value"] == seeded["sl_a"]
 
 
 def test_an_untaken_admin_tab_is_closed_on_the_server_too(client, seeded):
@@ -228,11 +230,13 @@ def _grant(client, seeded, persona, tabs):
 def test_any_admin_tab_can_be_given_to_any_persona(client, seeded):
     """The admin decides who sees what, admin-only screens included: a ticked tab
     opens its routes to that persona, an unticked one keeps them closed."""
-    _grant(client, seeded, "squad_leader", ["smtp", "users"])
+    # (SMTP is administrators only since it holds a stored password: Modules
+    # stands in for a global tab here.)
+    _grant(client, seeded, "squad_leader", ["modules", "users"])
     login(client, seeded["sl_a"])
     perms = client.get("/api/auth/me/permissions").json()
-    assert perms["admin_tabs"] == ["users", "smtp"] and perms["can_access_admin"] is True
-    assert client.get("/api/admin/smtp-config").status_code == 200
+    assert perms["admin_tabs"] == ["users", "modules"] and perms["can_access_admin"] is True
+    assert client.get("/api/admin/modules-config").status_code == 200
     assert client.get("/api/admin/auth-config").status_code == 403       # not ticked
     # A tribe tab: they act as the tribe leader of their own tribe.
     emails = [u["email"] for u in client.get("/api/admin/users").json()]

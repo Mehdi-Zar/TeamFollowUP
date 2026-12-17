@@ -129,23 +129,32 @@ def touch(db: Session, key: ApiKey) -> None:
     key.last_used_at = utcnow()
 
 
+# The role an API key acts with. It is no persona and no tier: every
+# ``role == "admin"`` shortcut fails closed for a key, and the read helpers that
+# must serve a cross-tribe key check ``api_all_tribes`` explicitly
+# (deps.reads_all_tribes).
+APIKEY_ROLE = "apikey"
+
+
 def principal(key: ApiKey) -> User:
     """The caller identity a key acts as, for the existing data-scoping helpers.
 
-    A transient (never persisted) User carrying just what visible_tribe_id() and
-    the squad-visibility helpers read. Role is derived from the key's tribe scope:
-    a key bound to a tribe sees that tribe only ("member" scoping); a key with no
-    tribe reads across tribes ("admin" scoping). Budget figures do NOT ride on
-    this role - they require the explicit budget:read scope (see reports.py).
+    A transient (never persisted) User with the role "apikey", never "admin": a
+    key reads, it holds no administrator right. ``api_all_tribes`` says whether it
+    reads across tribes (a key with no tribe) or one tribe only (tribe_id).
+    Budget figures do NOT ride on this - they require the explicit budget:read
+    scope (see reports.py).
     """
-    return User(
+    user = User(
         id=None,
         email=f"apikey:{key.prefix}",
         display_name=f"API {key.name}",
-        role="admin" if key.tribe_id is None else "member",
+        role=APIKEY_ROLE,
         status="active",
         tribe_id=key.tribe_id,
     )
+    user.api_all_tribes = key.tribe_id is None
+    return user
 
 
 def public(key: ApiKey) -> dict:

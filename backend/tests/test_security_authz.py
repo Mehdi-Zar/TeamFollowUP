@@ -61,7 +61,7 @@ def test_a_personas_delegate_cannot_grant_itself_more_tabs(client, db, seeded):
         if p["key"] == "tribe_leader":
             p["admin_tabs"] = ["personas", "tribe", "users"]
         if p["key"] == "squad_leader":
-            p["admin_tabs"] = ["smtp"]  # a tab the delegate does not hold
+            p["admin_tabs"] = ["modules"]  # a tab the delegate does not hold
     assert client.put("/api/admin/personas", json={"personas": personas}).status_code == 403
 
 
@@ -74,7 +74,8 @@ def test_the_sso_and_trust_tabs_are_the_administrators_only(client, db, seeded):
     assert client.get("/api/admin/trust-store").status_code == 403
     login(client, seeded["admin"])
     # The reports by email can be given: a tribe leader sets the diffusions of their tribe.
-    assert set(client.get("/api/admin/personas").json()["admin_only_tabs"]) == {"auth", "directory", "trust"}
+    assert set(client.get("/api/admin/personas").json()["admin_only_tabs"]) == {"auth", "directory", "trust",
+                                                                                "smtp", "logs"}
 
 
 def test_a_data_delegate_keeps_copies_but_never_restores_nor_reads_hashes(client, db, seeded):
@@ -181,12 +182,14 @@ def test_the_report_is_only_mailed_inside_the_tribe(client, db, seeded, monkeypa
 
 def test_stored_secrets_come_back_masked_and_are_kept_on_save(client, db, seeded):
     from app.smtpconfig import get_smtp, set_smtp
-    set_smtp(db, {"password": "s3cret-smtp"})
+    set_smtp(db, {"password": "s3cret-smtp", "host": "mail.example"})
     db.commit()
     login(client, seeded["admin"])
     got = client.get("/api/admin/smtp-config").json()
     assert got["password"] == "********"
-    assert client.put("/api/admin/smtp-config", json={**got, "host": "mail.example"}).status_code == 200
+    # Same destination: the mask keeps the stored password (a new host would
+    # need it typed again, see test_audit_sharp_edges).
+    assert client.put("/api/admin/smtp-config", json={**got, "from_name": "Ops"}).status_code == 200
     db.expire_all()
     assert get_smtp(db)["password"] == "s3cret-smtp"
     assert client.get("/api/admin/auth-config").json().get("oidc_client_secret") in ("", "********")

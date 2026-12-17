@@ -28,6 +28,9 @@ export function BackfillGrid({ platformId, period, template, onSaved }:
   // The months already validated: read-only in the grid.
   const [locked, setLocked] = useState<Set<string>>(new Set());
   const [grid, setGrid] = useState<Record<string, Record<string, string>>>({});
+  // Each month's snapshot as loaded: saving rewrites the whole month, so the grid's
+  // values go on top of it and the rest (events, sub-metrics) is sent back as is.
+  const [base, setBase] = useState<Record<string, any>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [msgBad, setMsgBad] = useState(false);
@@ -51,6 +54,7 @@ export function BackfillGrid({ platformId, period, template, onSaved }:
           g[m.period] = row;
         }
         setGrid(g);
+        setBase(Object.fromEntries(r.months.map((m) => [m.period, m.data ?? {}])));
         setLocked(new Set(r.months.filter((m) => m.status === "validated").map((m) => m.period)));
       })
       .catch((e) => setLoadErr(errorText(e)));
@@ -92,14 +96,23 @@ export function BackfillGrid({ platformId, period, template, onSaved }:
         const row = grid[mk];
         if (locked.has(mk)) continue;
         if (!row || Object.values(row).every((v) => !v)) continue;
-        const snap: any = {};
-        const kv = (template.kpis ?? []).map((k) => ({ label: k.label, value: row[`kpi:${k.label}`] ?? "" }));
-        if (kv.some((k) => k.value)) snap.kpis = kv;
+        const old = base[mk] ?? {};
+        const oldKpis: any[] = old.kpis ?? [];
+        const oldSvc: string[] = old.sla?.services ?? [];
+        // The month's other content (events, sub-metric values) is kept as loaded.
+        const snap: any = { ...old };
+        snap.kpis = (template.kpis ?? []).map((k) => ({
+          ...(oldKpis.find((o) => o?.label === k.label) ?? {}),
+          label: k.label, value: row[`kpi:${k.label}`] ?? "",
+        }));
         // Only the value is stored: the SLA colour is computed from it at render time.
-        const cells = services.map((s) => ({ v: row[`sla:${s}`] ?? "" }));
-        if (cells.some((c) => c.v)) snap.sla = { services, cells };
-        if (row["incidents"]) snap.incidents = row["incidents"];
-        if (Object.keys(snap).length) payload[mk] = snap;
+        const cells = services.map((s) => {
+          const i = oldSvc.indexOf(s);
+          return { ...((i >= 0 ? old.sla?.cells?.[i] : null) ?? {}), v: row[`sla:${s}`] ?? "" };
+        });
+        snap.sla = { services, cells };
+        snap.incidents = row["incidents"] ?? "";
+        payload[mk] = snap;
       }
       await api.put(`/api/steerco/platform/${platformId}/history`, { months: payload });
       setMsg(t("steerco.f.backfill_saved", { n: Object.keys(payload).length }));

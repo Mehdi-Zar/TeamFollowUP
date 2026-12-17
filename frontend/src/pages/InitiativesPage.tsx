@@ -42,7 +42,9 @@ export default function InitiativesPage() {
   const [reload, setReload] = useState(0);
   const view = useListView("init", "tag", true);
 
-  const tribeForNew = isAdmin ? (tribeId ? Number(tribeId) : tribes[0]?.id) : user?.tribe_id;
+  // An admin on "All tribes" names no tribe: a new initiative waits for one to be
+  // picked (it used to land silently in the first tribe of the list).
+  const tribeForNew = isAdmin ? (tribeId ? Number(tribeId) : undefined) : user?.tribe_id;
   const qs = `?year=${year}${isAdmin && tribeId ? `&tribe_id=${tribeId}` : ""}&lang=${lang}`;
 
   useEffect(() => { if (isAdmin) api.get<Tribe[]>("/api/tribes").then(setTribes).catch(() => {}); }, [isAdmin]);
@@ -50,8 +52,13 @@ export default function InitiativesPage() {
   // (and the sheet open over it) until the fresh one arrives.
   useEffect(() => { setItems(null); }, [year, tribeId, isAdmin]);
   useEffect(() => {
+    // A late answer for a year or tribe left meanwhile is dropped.
+    let alive = true;
     setError(null);
-    api.get<Initiative[]>(`/api/initiatives${qs}`).then(setItems).catch((e) => setError(e.message));
+    api.get<Initiative[]>(`/api/initiatives${qs}`)
+      .then((r) => { if (alive) setItems(r); })
+      .catch((e) => { if (alive) setError(e.message); });
+    return () => { alive = false; };
   }, [year, tribeId, isAdmin, reload]);
 
   const refresh = () => setReload((n) => n + 1);
@@ -83,11 +90,14 @@ export default function InitiativesPage() {
           </select>
         )}
         <button className="btn-secondary btn-sm" onClick={() => setExportOpen(true)}>{t("init.export")}</button>
-        {canEdit && tribeForNew && (
-          <button className="btn-secondary btn-sm"
-            onClick={() => setEditing({ tribe_id: tribeForNew, year, tag: "", title: "", description: "" })}>
-            + {t("init.new")}
-          </button>
+        {canEdit && (tribeForNew || isAdmin) && (
+          // The hint sits on a wrapper: a disabled button shows no tooltip everywhere.
+          <span title={tribeForNew ? undefined : t("init.new_pick_tribe")}>
+            <button className="btn-secondary btn-sm" disabled={!tribeForNew}
+              onClick={() => { if (tribeForNew) setEditing({ tribe_id: tribeForNew, year, tag: "", title: "", description: "" }); }}>
+              + {t("init.new")}
+            </button>
+          </span>
         )}
       </div>
     ),
@@ -187,7 +197,7 @@ export default function InitiativesPage() {
           onMoved={refresh} />
       )}
       {editing && (
-        <InitiativeEditor init={editing} tribeId={Number(tribeForNew)}
+        <InitiativeEditor init={editing} tribeId={Number(editing.tribe_id ?? tribeForNew)}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />
       )}
       {exportOpen && <ExportModal qs={qs} onClose={() => setExportOpen(false)} />}

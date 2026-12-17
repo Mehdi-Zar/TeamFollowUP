@@ -28,9 +28,13 @@ import DirectorySearch, { splitName } from "./DirectorySearch";
 interface Candidate { id: number; display_name: string; email: string; in_squad: boolean }
 
 const looksLikeEmail = (v: string) => /^[^@\s]+@[^@\s]+$/.test(v.trim());
-const EMPTY_ADD = { email: "", first_name: "", last_name: "", role_title: "", allocation_pct: 100 };
+// The share of time stays the raw text typed (it can be cleared to retype it);
+// it is read as a number only when the member is added.
+const EMPTY_ADD = { email: "", first_name: "", last_name: "", role_title: "", allocation_pct: "100" };
 /** A share of time typed in: a whole percentage between 0 and 100, else null. */
 const pctOf = (v: string) => { const n = Math.round(Number(v)); return v.trim() !== "" && n >= 0 && n <= 100 ? n : null; };
+/** The add row's share of time: left empty it is the full time (100). */
+const addPctOf = (v: string) => (v.trim() === "" ? 100 : pctOf(v));
 
 /** Member list with inline edit, "reports to" and an add row. Calls `onChange`
  *  after every successful write so the caller can refresh its own view. */
@@ -66,6 +70,8 @@ export function TeamEditor({ squadId, onChange }: { squadId: number; onChange?: 
     // An email links the account; a name alone is enough for someone without one.
     const hasName = !!(add.first_name.trim() || add.last_name.trim());
     if (!userId && !looksLikeEmail(add.email) && !(hasName && !add.email.trim())) return;
+    const pct = addPctOf(add.allocation_pct);
+    if (pct === null) return;
     await run(async () => {
       await api.post("/api/members", {
         squad_id: squadId,
@@ -75,7 +81,7 @@ export function TeamEditor({ squadId, onChange }: { squadId: number; onChange?: 
           last_name: add.last_name.trim() || null,
         }),
         role_title: add.role_title.trim() || null,
-        allocation_pct: add.allocation_pct,
+        allocation_pct: pct,
       });
       setAdd(EMPTY_ADD);
     });
@@ -209,11 +215,12 @@ export function TeamEditor({ squadId, onChange }: { squadId: number; onChange?: 
             {t("team.allocation_add")}
             <input type="number" min={0} max={100} step={5} value={add.allocation_pct} style={{ width: 64 }}
                    aria-label={t("team.allocation")}
-                   onChange={(e) => setAdd({ ...add, allocation_pct: pctOf(e.target.value) ?? 100 })} />
+                   onChange={(e) => setAdd({ ...add, allocation_pct: e.target.value })} />
             %
           </label>
           <button type="submit" className="btn-sm"
-                  disabled={!(looksLikeEmail(add.email) || (!add.email.trim() && (add.first_name.trim() || add.last_name.trim())))}>
+                  disabled={addPctOf(add.allocation_pct) === null
+                    || !(looksLikeEmail(add.email) || (!add.email.trim() && (add.first_name.trim() || add.last_name.trim())))}>
             {t("admin.add")}
           </button>
         </div>

@@ -5,6 +5,7 @@
 // feed the events step), how its KPI chart is drawn, and, through the Studio, its layout. Its contributors (ADR 0019) are
 // shown, and named in "Acces au Steerco", with every other access. The month's figures are entered in "Le mois", never here.
 import { useEffect, useState } from "react";
+import ListField from "../ListField";
 import { Link } from "react-router-dom";
 import { api, errorText } from "../../api";
 import { useI18n } from "../../i18n";
@@ -167,9 +168,9 @@ export function TribeModelEditor({ tribeId, onSaved }: { tribeId: number; onSave
             <div key={i} className="inline" style={{ gap: 6 }}>
               <input aria-label={t("platforms.item_label")} value={k.label} style={{ flex: 1 }}
                      onChange={(e) => setKpis(kpis.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-              <input aria-label={t("platforms.sub_metrics")} placeholder={t("platforms.sub_metrics")} style={{ flex: 1 }}
-                     value={(k.sub ?? []).join(", ")}
-                     onChange={(e) => setKpis(kpis.map((x, j) => (j === i ? { ...x, sub: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) } : x)))} />
+              <ListField aria-label={t("platforms.sub_metrics")} placeholder={t("platforms.sub_metrics")} style={{ flex: 1 }}
+                     value={k.sub}
+                     onChange={(sub) => setKpis(kpis.map((x, j) => (j === i ? { ...x, sub } : x)))} />
               <button type="button" className="icon-del" aria-label={t("action.delete")} onClick={() => setKpis(kpis.filter((_, j) => j !== i))}>✕</button>
             </div>
           ))}
@@ -352,8 +353,8 @@ function PlatformModal({ platform, tribeId, squads, onClose, onSaved }:
                           <td><input value={item.label} onChange={(e) => setItem(kind, i, { label: e.target.value })} /></td>
                           {kind === "kpis" && (
                             <td>
-                              <input value={(item.sub ?? []).join(", ")} placeholder="GitLab, Artifactory"
-                                     onChange={(e) => setItem(kind, i, { sub: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
+                              <ListField value={item.sub} placeholder="GitLab, Artifactory"
+                                     onChange={(sub) => setItem(kind, i, { sub })} />
                             </td>
                           )}
                           <td>

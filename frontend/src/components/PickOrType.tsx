@@ -1,5 +1,5 @@
 // Choisir dans ce qui existe deja, ou ecrire librement quand ce n'est pas dans la liste.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useI18n } from "../i18n";
 
 export type PickGroup = { label?: string; options: { value: string; label: string }[] };
@@ -45,8 +45,14 @@ export default function PickOrType({ id, groups, picked, text, onPick, onText, a
   // even once the text matches an item of the list: typing "Securite" on the way
   // to "Securite reseau" must not close the field under the cursor. Only the
   // dropdown itself closes it.
-  const [typing, setTyping] = useState<boolean>(allowText && !picked && hasText);
-  useEffect(() => { if (!picked && hasText) setTyping(true); }, [picked, hasText]);
+  //
+  // A value that came in from outside (a saved milestone opened for editing) is
+  // different: the list may still be loading, so the saved name looks unknown for
+  // a moment. It then shows as text, and goes back to the list as soon as the list
+  // holds it, as long as the user has not opened "Other" themselves.
+  const [userTyping, setUserTyping] = useState(false);
+  const pickedKnown = !!picked && known.has(picked);
+  const typing = allowText && (userTyping || (hasText && !pickedKnown));
 
   const value = typing ? OTHER : picked && known.has(picked) ? picked : "";
   // While typing, a caller that recognises its text as an item passes it as
@@ -57,8 +63,8 @@ export default function PickOrType({ id, groups, picked, text, onPick, onText, a
       <select id={id} aria-label={ariaLabel} value={value}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v === OTHER) { setTyping(true); onPick(null); return; }
-                setTyping(false);
+                if (v === OTHER) { setUserTyping(true); onPick(null); return; }
+                setUserTyping(false);
                 if (!v) onClear?.();
                 // The caller clears its own text when an item is picked. Emptying
                 // it from here as well undid the pick: in the milestone form, "text"

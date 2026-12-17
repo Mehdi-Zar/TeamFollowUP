@@ -8,7 +8,7 @@
 // month are kept apart by the month's version: a save made on a stale copy is refused
 // (409) and the form offers to reload. A validated month is read-only until it is
 // reopened, with a reason.
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../api";
 import { useI18n } from "../i18n";
 import { EmptyState, Modal, PickItem, Spinner } from "./ui";
@@ -103,6 +103,16 @@ export default function SteercoWizard({ platformId, platformName, initialPeriod,
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewErr, setPreviewErr] = useState<string | null>(null);
 
+  // The data as loaded: the form has unsaved edits when `data` is no longer it.
+  const pristine = useRef<SteercoData | null>(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const histMap = (h: HistoryPayload) => {
+    const map: HistMap = {};
+    for (const m of h.months) map[m.period] = m.data || {};
+    return map;
+  };
+
   // Load the picked month's snapshot + the 12-month history (for the context columns).
   useEffect(() => {
     let alive = true;
@@ -119,11 +129,11 @@ export default function SteercoWizard({ platformId, platformName, initialPeriod,
       setState(cur);
       setExisted(!!cur.filled);
       setPrevious(h.previous?.data ?? {});
-      setData(cur.data && (cur.data.kpis?.length || cur.data.sla?.services?.length)
-        ? cur.data : dataFromTemplate(cur.template ?? EMPTY_TPL));
-      const map: HistMap = {};
-      for (const m of h.months) map[m.period] = m.data || {};
-      setHist(map);
+      const d = cur.data && (cur.data.kpis?.length || cur.data.sla?.services?.length)
+        ? cur.data : dataFromTemplate(cur.template ?? EMPTY_TPL);
+      pristine.current = d;
+      setData(d);
+      setHist(histMap(h));
     }).catch((e) => { if (alive) setErr(errorText(e)); })
       .finally(() => { if (alive) setLoaded(true); });
     return () => { alive = false; };
@@ -249,6 +259,23 @@ export default function SteercoWizard({ platformId, platformName, initialPeriod,
       setReloadTick((n) => n + 1);
     } catch (e) { setErr(errorText(e)); }
     finally { setBusy(false); }
+  }
+
+  // The year grid was saved. With no unsaved edit the month is reloaded as a whole;
+  // otherwise only the history columns and the month's version are refreshed, so
+  // what was typed in the steps is kept (saving it then wins for this month).
+  function afterBackfill() {
+    onSaved?.();
+    if (dataRef.current === pristine.current) { setReloadTick((n) => n + 1); return; }
+    const q = `period=${encodeURIComponent(period)}`;
+    Promise.all([
+      api.get<EntryPayload>(`/api/steerco/platform/${platformId}?${q}`),
+      api.get<HistoryPayload>(`/api/steerco/platform/${platformId}/history?${q}`),
+    ]).then(([cur, h]) => {
+      setState(cur);
+      setPrevious(h.previous?.data ?? {});
+      setHist(histMap(h));
+    }).catch((e) => setErr(errorText(e)));
   }
 
   const hasPrevious = (previous.kpis ?? []).some((k) => (k.value || "").trim())
@@ -592,7 +619,7 @@ export default function SteercoWizard({ platformId, platformName, initialPeriod,
                 <div className="wiz-help">{t("steerco.wiz.preview_hint")}</div>
                 {previewBusy ? <Spinner label={t("steerco.wiz.preview_loading")} />
                   : previewErr ? <div className="banner banner-red">{previewErr}</div>
-                  : <iframe title={t("steerco.wiz.preview_title")} srcDoc={previewHtml ?? ""}
+                  : <iframe title={t("steerco.wiz.preview_title")} srcDoc={previewHtml ?? ""} sandbox="allow-same-origin"
                             style={{ width: "100%", height: 460, border: "1px solid var(--line)", borderRadius: 12, background: "#fff" }} />}
               </div>
 
@@ -601,7 +628,7 @@ export default function SteercoWizard({ platformId, platformName, initialPeriod,
                   <summary className="small" style={{ cursor: "pointer", color: "var(--accent)" }}>{t("steerco.wiz.first_time")}</summary>
                   <div style={{ marginTop: 10 }}>
                     <BackfillGrid platformId={platformId} period={period} template={tpl}
-                                  onSaved={() => { onSaved?.(); setReloadTick((n) => n + 1); }} />
+                                  onSaved={afterBackfill} />
                   </div>
                 </details>
               )}
@@ -639,7 +666,7 @@ export function SteercoPreviewModal({ platformId, platformName, period, onClose 
            footer={<button className="btn-sm" onClick={onClose}>{t("action.close")}</button>}>
       {err ? <div className="banner banner-red">{err}</div>
         : html === null ? <Spinner label={t("steerco.wiz.preview_loading")} />
-        : <iframe title={t("steerco.wiz.preview_title")} srcDoc={html}
+        : <iframe title={t("steerco.wiz.preview_title")} srcDoc={html} sandbox="allow-same-origin"
                   style={{ width: "100%", height: 560, border: "1px solid var(--line)", borderRadius: 12, background: "#fff" }} />}
     </Modal>
   );

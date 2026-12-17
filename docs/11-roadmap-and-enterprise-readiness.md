@@ -25,7 +25,7 @@ needs the P1 track before scale or external/SaaS use.
 ### Quick wins (days)
 - [x] CI pipeline (backend tests + FE typecheck/test/build + i18n parity + image build) - `.github/workflows/ci.yml`
 - [x] `.env.example` documenting all config/secrets
-- [x] Startup guard: loud warning when default `SECRET_KEY`/Postgres password are in use (`main.py`)
+- [x] Startup guard: the app refuses to start on a default or short `SECRET_KEY` (`server.py`, 5.5.0); compose requires `SECRET_KEY` and `POSTGRES_PASSWORD`
 - [x] `https_only` / `SameSite` session cookie now **env-driven** (`COOKIE_SECURE`, `COOKIE_SAMESITE`)
 - [x] Scheduled `pg_dump` backup sidecar with rotation (`docker compose --profile backup up -d`)
 - [x] `pip-audit` + `npm audit` (non-blocking CI job) + Dependabot (`.github/dependabot.yml`)

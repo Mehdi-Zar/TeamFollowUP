@@ -86,6 +86,21 @@ describe("PickOrType", () => {
     expect(screen.getByTestId("owner").textContent).toBe("Bob Durand Jr");
   });
 
+  it("shows a saved owner as picked once the list has loaded", () => {
+    // Editing a milestone: the saved owner arrives before the list of people.
+    const field = (names: string[]) => (
+      <PickOrType id="owner-late" groups={[{ options: names.map((n) => ({ value: n, label: n })) }]}
+        picked={names.includes("Bob Durand") ? "Bob Durand" : null}
+        text={names.includes("Bob Durand") ? "" : "Bob Durand"}
+        onPick={() => {}} onText={() => {}} />
+    );
+    const { rerender } = wrap(field([]));
+    rerender(<I18nProvider>{field(["Alice Martin", "Bob Durand"])}</I18nProvider>);
+    const select = document.getElementById("owner-late") as HTMLSelectElement;
+    expect(select.value).toBe("Bob Durand");
+    expect(document.querySelector("input")).toBeNull();
+  });
+
   it("offers each value once", () => {
     wrap(<PickOrType id="dup" picked={null} onPick={() => {}}
       groups={[{ options: [{ value: "Ann", label: "Ann" }] }, { options: [{ value: "Ann", label: "Ann" }] }]} />);

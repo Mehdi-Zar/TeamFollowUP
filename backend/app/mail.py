@@ -20,20 +20,10 @@ def last_error() -> str | None:
     return getattr(_last, "error", None)
 
 
-def send_email(cfg: dict, to: str, subject: str, body: str, attachment=None,
-               html: bool = False, cc: list[str] | None = None, text: str | None = None,
-               lang: str = "fr") -> bool:
-    """Send synchronously. Returns True on success.
-
-    ``attachment``: one (filename, bytes, maintype, subtype) tuple, or a list of
-    them. When html=True, ``body`` is the HTML part and ``text`` the plain-text
-    part (derived from the HTML when not given: a real summary, not a sentence
-    saying the mail needs HTML). ``cc``: addresses in copy.
-    """
-    _last.error = None
-    if not cfg.get("enabled") or not cfg.get("host") or not to:
-        _last.error = "SMTP non configuré" if lang != "en" else "SMTP not configured"
-        return False
+def _build(cfg: dict, to: str, subject: str, body: str, attachment, html: bool,
+           cc: list[str] | None, text: str | None, lang: str) -> EmailMessage:
+    """The message, headers and parts. Raises ValueError on a header the mail
+    library refuses (a newline in an address or a subject)."""
     msg = EmailMessage()
     from_name = cfg.get("from_name") or "TeamFollowUP"
     from_addr = cfg.get("from_addr") or ""
@@ -79,6 +69,29 @@ def send_email(cfg: dict, to: str, subject: str, body: str, attachment=None,
         if att:
             filename, data, maintype, subtype = att
             msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
+    return msg
+
+
+def send_email(cfg: dict, to: str, subject: str, body: str, attachment=None,
+               html: bool = False, cc: list[str] | None = None, text: str | None = None,
+               lang: str = "fr") -> bool:
+    """Send synchronously. Returns True on success.
+
+    ``attachment``: one (filename, bytes, maintype, subtype) tuple, or a list of
+    them. When html=True, ``body`` is the HTML part and ``text`` the plain-text
+    part (derived from the HTML when not given: a real summary, not a sentence
+    saying the mail needs HTML). ``cc``: addresses in copy.
+    """
+    _last.error = None
+    if not cfg.get("enabled") or not cfg.get("host") or not to:
+        _last.error = "SMTP non configuré" if lang != "en" else "SMTP not configured"
+        return False
+    try:
+        msg = _build(cfg, to, subject, body, attachment, html, cc, text, lang)
+    except Exception as exc:  # a bad address or subject: this mail only, never the caller
+        logger.warning("Email invalide pour %s : %s", to, exc)
+        _last.error = f"{type(exc).__name__}: {exc}"
+        return False
     try:
         host, port = cfg["host"], int(cfg.get("port") or 587)
         # An explicit context is required, not a nicety: called without one,
@@ -88,13 +101,30 @@ def send_email(cfg: dict, to: str, subject: str, body: str, attachment=None,
         # context carries the admin-managed CA store, so an internal relay is
         # reached by importing its authority rather than by trusting anything.
         ctx = trust.context()
+        # Never the link-local / cloud metadata range (netguard).
+        from .netguard import check_outbound_host
+        check_outbound_host(host, port)
+        encrypted = False
         if cfg.get("use_ssl"):
             server = smtplib.SMTP_SSL(host, port, timeout=15, context=ctx)
+            encrypted = True
         else:
             server = smtplib.SMTP(host, port, timeout=15)
             if cfg.get("use_tls"):
-                server.starttls(context=ctx)
+                server.starttls(context=ctx)  # raises when the server refuses it
+                encrypted = True
         if cfg.get("username"):
+            if not encrypted:
+                # The password would cross the network in clear: refuse.
+                try:
+                    server.quit()
+                except Exception:
+                    pass
+                _last.error = ("Identifiant SMTP refusé sans chiffrement : activez TLS ou SSL"
+                               if lang != "en" else
+                               "SMTP login refused without encryption: turn on TLS or SSL")
+                logger.warning("Échec d'envoi d'email à %s : %s", to, _last.error)
+                return False
             server.login(cfg["username"], cfg.get("password") or "")
         server.send_message(msg)
         server.quit()

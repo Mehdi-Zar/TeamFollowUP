@@ -3,7 +3,7 @@
   "info": {
     "title": "TeamFollowUP",
     "description": "Outil de pilotage de tribe : consolidation, drill-down, saisie, organigramme, exports.",
-    "version": "5.4.1"
+    "version": "5.5.0"
   },
   "paths": {
     "/api/auth/config": {
@@ -6825,7 +6825,7 @@
           "initiatives"
         ],
         "summary": "List Initiatives",
-        "description": "GET /api/initiatives: the initiatives of the year with their jalons.\n\nScope: an admin may target any ``tribe_id``; others are pinned to their tribe.",
+        "description": "GET /api/initiatives: the initiatives of the year with their jalons.\n\nScope: an admin may target any ``tribe_id``; others are pinned to their tribe,\nunless they report for a squad of the ``tribe_id`` asked (a squad leader of\nanother tribe's squad files its jalons under that tribe's initiatives).",
         "operationId": "list_initiatives_api_initiatives_get",
         "parameters": [
           {
@@ -15760,6 +15760,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -15774,6 +15775,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -15788,6 +15790,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -15802,6 +15805,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -15816,6 +15820,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           }
         },
@@ -15830,6 +15835,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "uids": {
@@ -15855,7 +15861,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "binary"
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
               },
               {
                 "type": "null"
@@ -15894,6 +15901,7 @@
           "file": {
             "type": "string",
             "format": "binary",
+            "contentMediaType": "application/octet-stream",
             "title": "File"
           },
           "tribe_id": {
@@ -21525,6 +21533,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

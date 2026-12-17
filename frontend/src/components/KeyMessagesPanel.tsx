@@ -48,22 +48,28 @@ export default function KeyMessagesPanel({ squad, canEdit, onChange, editTo, edi
   // A submission carries its messages over into the next reporting, where they
   // stay editable: what the squad sees here is always the reporting in progress.
   const open = squad.key_messages.filter((m) => m.snapshot_id == null);
+  // One write at a time: a double click on Add no longer writes the message twice.
+  const [busy, setBusy] = useState(false);
   const add = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || busy) return;
     setErr(null);
+    setBusy(true);
     api.post(`/api/squads/${squad.id}/key-messages?year=${squad.year}`,
       { kind, text: text.trim(), display_order: open.length })
       .then(() => { setText(""); setKind("success"); setAdding(false); onChange(); })
-      .catch(fail);
+      .catch(fail)
+      .finally(() => setBusy(false));
   };
   const startEdit = (m: { id: number; kind: KeyMessageKind; text: string }) => {
     setEditId(m.id); setEditKind(m.kind); setEditText(m.text);
   };
   const saveEdit = (id: number) => {
-    if (!editText.trim()) return;
+    if (!editText.trim() || busy) return;
     setErr(null);
+    setBusy(true);
     api.put(`/api/squads/${squad.id}/key-messages/${id}`, { kind: editKind, text: editText.trim() })
-      .then(() => { setEditId(null); onChange(); }).catch(fail);
+      .then(() => { setEditId(null); onChange(); }).catch(fail)
+      .finally(() => setBusy(false));
   };
   const remove = (id: number) =>
     (setErr(null), api.del(`/api/squads/${squad.id}/key-messages/${id}`).then(onChange).catch(fail));
@@ -84,7 +90,7 @@ export default function KeyMessagesPanel({ squad, canEdit, onChange, editTo, edi
               </select>
               <textarea rows={2} value={editText} onChange={(e) => setEditText(e.target.value)} />
               <div className="inline" style={{ gap: 8 }}>
-                <button className="btn-sm" onClick={() => saveEdit(m.id)}>{t("action.save")}</button>
+                <button className="btn-sm" disabled={busy} onClick={() => saveEdit(m.id)}>{t("action.save")}</button>
                 <button className="btn-secondary btn-sm" onClick={() => setEditId(null)}>{t("action.cancel")}</button>
               </div>
             </div>
@@ -122,7 +128,7 @@ export default function KeyMessagesPanel({ squad, canEdit, onChange, editTo, edi
           </select>
           <textarea rows={2} value={text} placeholder={t("km.text_ph")} onChange={(e) => setText(e.target.value)} />
           <div className="inline" style={{ gap: 8 }}>
-            <button className="btn-sm" onClick={add}>{t("action.add")}</button>
+            <button className="btn-sm" disabled={busy} onClick={add}>{t("action.add")}</button>
             <button className="btn-secondary btn-sm" onClick={() => setAdding(false)}>{t("action.cancel")}</button>
           </div>
         </div>

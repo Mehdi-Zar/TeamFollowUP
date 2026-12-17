@@ -55,7 +55,8 @@ def run_seed(db: Session) -> None:
     No-op when SEED_DEMO is false or the data already exists, so it is safe to call
     on every boot. Builds a full two-tribe / nine-squad dataset exercising every
     feature (roadmap, KPIs, org chart, feed, snapshots, budgets, OTD).
-    Demo accounts share the password "demo".
+    Demo accounts share one password: SEED_DEMO_PASSWORD, else a random one
+    written once to the log (never the same public word on every install).
     """
     if not settings.seed_demo:
         logger.info("SEED_DEMO=false : seed ignoré.")
@@ -66,7 +67,13 @@ def run_seed(db: Session) -> None:
 
     now = datetime.now(timezone.utc)
     year = now.year
-    pw = hash_password("demo")
+    demo_password = settings.seed_demo_password.strip()
+    if not demo_password:
+        import secrets
+        demo_password = secrets.token_urlsafe(12)
+        logger.warning("Comptes de démonstration : mot de passe généré %s "
+                       "(fixez SEED_DEMO_PASSWORD pour en choisir un).", demo_password)
+    pw = hash_password(demo_password)
 
     def qdate(q: int, day: int = 15) -> datetime:
         """A target date in the middle month of quarter q."""
@@ -514,4 +521,4 @@ def run_seed(db: Session) -> None:
 
     db.commit()
     logger.info("Seed appliqué : %d squads (année %d), objectifs datés, jalons détaillés, "
-                "frise de progression, fil live. Mot de passe démo : 'demo'.", len(all_squads), year)
+                "frise de progression, fil live. Mot de passe démo : voir SEED_DEMO_PASSWORD ou le log.", len(all_squads), year)

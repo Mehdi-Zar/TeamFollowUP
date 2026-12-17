@@ -410,7 +410,7 @@ function MineView({ bump, onOpen, onNew }: { bump: number; onOpen: (l: Leave) =>
  *
  * @param requireApproval config flag; @param selfId the current user's id.
  */
-function LeaveForm({ leave, types, people, requireApproval, selfId, onClose, onSaved }: {
+export function LeaveForm({ leave, types, people, requireApproval, selfId, onClose, onSaved }: {
   leave: Leave | null; types: LeaveType[]; people: { user_id: number; name: string }[];
   requireApproval: boolean; selfId?: number; onClose: () => void; onSaved: () => void;
 }) {
@@ -430,12 +430,15 @@ function LeaveForm({ leave, types, people, requireApproval, selfId, onClose, onS
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // Whether the currently selected type forces a free-text detail (e.g. "other").
-  const needsDetail = !!types.find((tp) => tp.id === typeId)?.requires_detail;
+  // A retired type is not in `types`: the leave's own flag says it then.
+  const sameType = !!leave && typeId === leave.type_id;
+  const chosen = types.find((tp) => tp.id === typeId);
+  const needsDetail = chosen ? !!chosen.requires_detail : sameType && !!leave?.type_requires_detail;
 
   async function save() {
     setBusy(true); setErr(null);
     const body: any = { type_id: typeId, start_date: start, end_date: end, start_half: startHalf, end_half: endHalf,
-                        detail: needsDetail ? detail.trim() : null, comment: comment || null };
+                        detail: needsDetail ? detail.trim() : sameType ? (leave?.detail ?? null) : null, comment: comment || null };
     try {
       if (leave) {
         await api.put(`/api/leaves/${leave.id}`, body);

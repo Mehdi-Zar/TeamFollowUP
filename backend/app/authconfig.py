@@ -365,14 +365,22 @@ def email_domain_allowed(cfg: dict, email: str) -> bool:
 
 
 def role_from_groups(cfg: dict, groups) -> str | None:
-    """Return the highest-priority role mapped from the user's IdP groups, if any."""
+    """Return the highest-priority role mapped from the user's IdP groups, if any.
+
+    Priority follows the rbac tiers: admin > tribe_leader > squad_leader >
+    contributor > member. A custom persona mapped from a group ranks below them all.
+
+    Note: the mapped role is re-applied at every SSO login of an active account
+    (routers/auth._provision): a role changed by hand in the app is replaced by
+    the one the IdP groups give, as soon as the person signs in again.
+    """
     if not groups:
         return None
     if isinstance(groups, str):
         groups = [groups]
     groups = set(str(g) for g in groups)
     # When a user is in several mapped groups, the most privileged role wins.
-    priority = {"admin": 3, "tribe_leader": 2, "squad_leader": 1, "member": 0}
+    priority = {"admin": 4, "tribe_leader": 3, "squad_leader": 2, "contributor": 1, "member": 0}
     best = None
     for m in cfg.get("group_role_mappings") or []:
         if m["group"] in groups:

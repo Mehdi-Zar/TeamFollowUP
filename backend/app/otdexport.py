@@ -116,6 +116,8 @@ def _xlsx(title, head, body, rate) -> bytes:
         ws.append([cell_safe(v) for v in row])
     for col, width in zip("ABCDEFGHI", (22, 40, 18, 14, 14, 14, 26, 14, 40)):
         ws.column_dimensions[col].width = width
+    from .sheetsafe import neutralize_workbook
+    neutralize_workbook(wb)   # the title row carries a typed name too
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

@@ -29,6 +29,7 @@ and ``weekly_report:tribe:<id>``) are converted once into diffusions by
 ``ensure_diffusions``.
 """
 import json
+import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -57,7 +58,16 @@ BODY_SECTIONS = ("changes", "kpis", "squads", "key_messages", "kpi_watch", "mile
 DEFAULT_BODY = {"tribe": ["changes", "kpis", "squads"], "all": ["changes", "kpis", "squads"],
                 "squad": ["changes", "kpis", "key_messages", "kpi_watch", "milestones"]}
 # Scheduler bookkeeping: never taken from a screen.
-BOOKKEEPING = ("last_sent_day", "last_sent_week", "last_reminder_day", "v", "id")
+BOOKKEEPING = ("last_sent_day", "last_sent_week", "last_reminder_day", "retry_day", "retry_done",
+               "reminder_retry_day", "reminder_done", "v", "id")
+# One mail address: no whitespace, no comma or angle bracket (a newline in a
+# header made the mail library raise and stopped every later sending).
+ADDRESS_RE = re.compile(r"^[^\s@,;<>\"]+@[^\s@,;<>\"]+$")
+
+
+def is_address(value: str) -> bool:
+    """True for a plain mail address (``name@domain``)."""
+    return bool(ADDRESS_RE.match(value or ""))
 
 
 def key_of(diffusion_id: int) -> str:
@@ -83,6 +93,11 @@ def defaults(tribe_id: int | None) -> dict:
         "only_when_changes": False,
         # Bookkeeping: ISO date already sent today (per-day idempotency).
         "last_sent_day": "",
+        # Bookkeeping: the day a send was only partly delivered, and the keys of
+        # the mails already delivered (or skipped on purpose) that day: the
+        # scheduler retries the others and never resends these.
+        "retry_day": "",
+        "retry_done": [],
         # Other recipients: {"type": persona|user|email, "value", "content": tribe|squads, "squad_ids"}.
         "copies": [],
     }
@@ -208,7 +223,7 @@ def _clean_recipients(value) -> list[str]:
     seen, out = set(), []
     for p in parts:
         addr = str(p).strip()
-        if addr and "@" in addr and addr.lower() not in seen:
+        if addr and is_address(addr) and addr.lower() not in seen:
             seen.add(addr.lower())
             out.append(addr)
     return out
@@ -229,7 +244,7 @@ def _clean_copies(value, direction: bool) -> list[dict]:
                 continue
         else:
             val = str(raw or "").strip()
-            if not val or (kind == "email" and "@" not in val):
+            if not val or (kind == "email" and not is_address(val)):
                 continue
         ident = (kind, str(val).lower())
         if ident in seen:
@@ -329,6 +344,23 @@ def save_diffusion(db: Session, cfg: dict) -> dict:
         row.value = payload
     db.flush()
     return out
+
+
+def mark_diffusion(db: Session, diffusion_id: int, **fields) -> bool:
+    """Write the scheduler's bookkeeping ``fields`` on the diffusion as it is
+    stored now, and nothing else. The scheduler holds a copy read at the start of
+    its tick: saving that copy whole would undo an admin's edit made meanwhile,
+    or bring back a diffusion deleted meanwhile. False (nothing written) when
+    the diffusion is gone."""
+    row = db.execute(select(AppSetting).where(AppSetting.key == key_of(diffusion_id))
+                     .execution_options(populate_existing=True)).scalar_one_or_none()
+    stored = _parse(row.value) if row is not None else None
+    if stored is None:
+        return False
+    stored.update({k: v for k, v in fields.items() if k in BOOKKEEPING and k != "id"})
+    row.value = json.dumps(stored)
+    db.flush()
+    return True
 
 
 def create_diffusion(db: Session, tribe_id: int | None, patch: dict | None = None) -> dict:

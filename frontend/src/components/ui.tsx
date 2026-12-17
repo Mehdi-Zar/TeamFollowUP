@@ -157,11 +157,18 @@ export function Modal({ title, onClose, children, footer, width = 560, dirty = f
     if (!cardRef.current?.contains(document.activeElement)) cardRef.current?.focus();
     return () => { if (opener && document.contains(opener)) opener.focus(); };
   }, []);
+  // A field that saves on blur loses its typing if the window unmounts while it
+  // still has the focus (unmounting fires no blur). Blur it first so that save runs.
+  const close = () => {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && cardRef.current?.contains(a)) a.blur();
+    onClose();
+  };
   // Escape closes (unless edited); Tab stays inside the window.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (modalStack[modalStack.length - 1] !== stackId) return;
-      if (e.key === "Escape" && !dirty) onClose();
+      if (e.key === "Escape" && !dirty) close();
       if (e.key === "Tab" && cardRef.current) {
         const f = cardRef.current.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
@@ -183,13 +190,13 @@ export function Modal({ title, onClose, children, footer, width = 560, dirty = f
          onClick={(e) => {
            const fromOverlay = pressedOnOverlay.current && e.target === e.currentTarget;
            pressedOnOverlay.current = false;
-           if (fromOverlay && !dirty) onClose();
+           if (fromOverlay && !dirty) close();
          }}>
       <div ref={cardRef} className="modal-card" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
            style={{ maxWidth: `min(${width}px, calc(100vw - 32px))` }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3 id={titleId} style={{ margin: 0 }}>{title}</h3>
-          <button className="btn-ghost btn-sm" onClick={onClose} aria-label={t("action.close")}>✕</button>
+          <button className="btn-ghost btn-sm" onClick={close} aria-label={t("action.close")}>✕</button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}

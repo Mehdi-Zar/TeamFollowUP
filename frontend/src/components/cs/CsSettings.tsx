@@ -57,9 +57,15 @@ function CsLeaders({ tribeId }: { tribeId: number }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setData(null); setErr(null);
-    api.get<LeadersOut>(`/api/cs/leaders?tribe_id=${tribeId}`).then(setData).catch((e) => setErr(errorText(e)));
-    api.get<Person[]>("/api/tribes/people").then((ps) => setPeople(ps.filter((p) => p.tribe_id === tribeId))).catch(() => {});
+    // A late answer for the tribe shown before is dropped, and the person picked
+    // for that tribe does not carry over to this one.
+    let alive = true;
+    setData(null); setErr(null); setPick(""); setPeople([]);
+    api.get<LeadersOut>(`/api/cs/leaders?tribe_id=${tribeId}`)
+      .then((d) => { if (alive) setData(d); })
+      .catch((e) => { if (alive) setErr(errorText(e)); });
+    api.get<Person[]>("/api/tribes/people").then((ps) => { if (alive) setPeople(ps.filter((p) => p.tribe_id === tribeId)); }).catch(() => {});
+    return () => { alive = false; };
   }, [tribeId]);
 
   async function run(fn: () => Promise<LeadersOut>) {

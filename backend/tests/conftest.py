@@ -50,6 +50,24 @@ import app.licensing as _licensing  # noqa: E402
 _licensing.ENFORCED = False
 
 
+@pytest.fixture(autouse=True)
+def _test_hostnames_resolve(monkeypatch):
+    """netguard refuses a host that does not resolve (fail closed). The tests use
+    made-up names (smtp.internal, login.example.com, relay) behind fake clients:
+    those resolve here to a public documentation address (TEST-NET-3), while a
+    real name or an IP literal is still checked as it is."""
+    from app import netguard
+    real = netguard._resolve
+
+    def resolve(host, port):
+        try:
+            return real(host, port)
+        except OSError:
+            return {"203.0.113.10"}
+
+    monkeypatch.setattr(netguard, "_resolve", resolve)
+
+
 @pytest.fixture()
 def db():
     Base.metadata.drop_all(bind=engine)

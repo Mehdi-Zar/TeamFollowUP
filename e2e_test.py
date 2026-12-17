@@ -10,6 +10,8 @@ import http.cookiejar
 # infrastructure's job). Override with E2E_BASE_URL to target another host/port,
 # e.g. https://localhost:8443 when running with TLS_ENABLED=true.
 BASE = os.environ.get("E2E_BASE_URL", "http://localhost:8000")
+# The demo accounts' password: SEED_DEMO_PASSWORD of the app under test.
+DEMO_PW = os.environ.get("SEED_DEMO_PASSWORD", "")
 results = []
 
 # Accept the self-signed dev cert (public-API equivalent of an unverified context).
@@ -61,9 +63,9 @@ def login(op, email, pw):
 # ---- sessions ----
 admin = session(); tribe = session(); sara = session(); hugo = session()
 check("login admin", login(admin, "admin@local", "changeme-admin"))
-check("login tribe leader", login(tribe, "nadia.n1@local", "demo"))
-check("login squad leader (sara/GCP)", login(sara, "sara.gcp@local", "demo"))
-check("login member (hugo)", login(hugo, "hugo.member@local", "demo"))
+check("login tribe leader", login(tribe, "nadia.n1@local", DEMO_PW))
+check("login squad leader (sara/GCP)", login(sara, "sara.gcp@local", DEMO_PW))
+check("login member (hugo)", login(hugo, "hugo.member@local", DEMO_PW))
 
 # ---- public config & auth config ----
 s, cfg = req(admin, "GET", "/api/config")

@@ -17,6 +17,7 @@ import { ADMIN_TABS_BY_ROLE, ALL_ROLES } from "../../perms";
 import { ADMIN_GROUPS, TAB_LABEL } from "./tabs";
 
 import { useErr, useLoadState } from "./shared";
+import { useAuth } from "../../auth";
 import { Sorted, SortTh } from "../../components/tableView";
 
 /** Admin > Squads: the table of the squads, one row each, to see and change at a
@@ -67,12 +68,18 @@ export function SquadsAdmin({ perms }: { perms: Permissions }) {
       await load();
     });
   }
+  /** True when the change was saved. */
   async function update(s: Squad, patch: Record<string, unknown>) {
-    await wrap(async () => {
+    return !!(await wrap(async () => {
       await api.put(`/api/squads/${s.id}`, patch);
       await load();
-    });
+      return true;
+    }));
   }
+  // A typed value the server refused goes back to the saved one, so the field
+  // does not show a name or an order that was never kept.
+  const saveField = (el: HTMLInputElement, saved: string, s: Squad, patch: Record<string, unknown>) =>
+    update(s, patch).then((ok) => { if (!ok) el.value = saved; });
   async function remove(s: Squad) {
     await wrap(async () => {
       await api.del(`/api/squads/${s.id}`);
@@ -103,8 +110,12 @@ export function SquadsAdmin({ perms }: { perms: Permissions }) {
             {v.rows.map((s) => (
               <tr key={s.id}>
                 <td className="strong">
-                  <input aria-label={t("admin.squad")} defaultValue={s.name}
-                         onBlur={(e) => e.target.value.trim() && e.target.value !== s.name && update(s, { name: e.target.value.trim() })} />
+                  <input key={`name-${s.name}`} aria-label={t("admin.squad")} defaultValue={s.name}
+                         onBlur={(e) => {
+                           const v = e.target.value.trim();
+                           if (!v) e.target.value = s.name;  // a squad keeps a name
+                           else if (v !== s.name) saveField(e.target, s.name, s, { name: v });
+                         }} />
                 </td>
                 <td>
                   {isAdmin ? (
@@ -135,8 +146,8 @@ export function SquadsAdmin({ perms }: { perms: Permissions }) {
                               onChange={(v) => update(s, { contributor_user_ids: v })} />
                 </td>
                 <td style={{ width: 90 }}>
-                  <input type="number" aria-label={t("admin.order")} defaultValue={s.display_order}
-                         onBlur={(e) => Number(e.target.value) !== s.display_order && update(s, { display_order: Number(e.target.value) })} />
+                  <input key={`order-${s.display_order}`} type="number" aria-label={t("admin.order")} defaultValue={s.display_order}
+                         onBlur={(e) => Number(e.target.value) !== s.display_order && saveField(e.target, String(s.display_order), s, { display_order: Number(e.target.value) })} />
                 </td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   {deleting === s.id ? (
@@ -281,19 +292,21 @@ export function UsersAdmin({ perms }: { perms: Permissions }) {
       await api.post("/api/admin/users", {
         email: form.email, display_name: form.display_name, role: form.role,
         tribe_id: form.tribe_id ? Number(form.tribe_id) : (isAdmin ? null : perms.tribe_id),
-        password: form.password || null,
+        password: isAdmin ? form.password || null : null,
       });
       invalidatePeople();   // the new account is offered in the pickers at once
       setForm({ email: "", display_name: "", role: roleOptions[roleOptions.length - 1] as Role, password: "", tribe_id: isAdmin ? "" : String(perms.tribe_id ?? "") });
       await load();
     });
   }
+  /** True when the change was saved. */
   async function update(u: User, patch: any) {
-    await wrap(async () => {
+    return !!(await wrap(async () => {
       await api.put(`/api/admin/users/${u.id}`, patch);
       invalidatePeople();
       await load();
-    });
+      return true;
+    }));
   }
   async function remove(u: User) {
     await wrap(async () => {
@@ -317,9 +330,21 @@ export function UsersAdmin({ perms }: { perms: Permissions }) {
       setLedNames(m);
     }).catch(() => {});
   }, []);
-  async function resetPassword(u: User) {
-    const pw = prompt(`${t("admin.password")}${t("common.colon")}${u.display_name}`);
-    if (pw) await update(u, { password: pw });
+  // Setting another account's password is the administrator's (the server refuses
+  // anyone else); everyone may set their own.
+  const { user: me } = useAuth();
+  const canSetPassword = (u: User) => isAdmin || u.id === me?.id;
+  // The row whose new password is being typed, in the row itself (no browser prompt).
+  const [pwFor, setPwFor] = useState<number | null>(null);
+  const [pw, setPw] = useState("");
+  const openPassword = (u: User) => { setPwFor(u.id); setPw(""); };
+  async function savePassword(u: User) {
+    if (!pw) return;
+    // An SSO account gets a local password only once that is confirmed: the
+    // button then says so, and the server is told it was.
+    const sso = !!(u as User & { auth_subject?: string | null }).auth_subject;
+    const ok = await update(u, { password: pw, ...(sso ? { allow_local_password: true } : {}) });
+    if (ok) { setPwFor(null); setPw(""); }
   }
 
   return (
@@ -383,11 +408,25 @@ export function UsersAdmin({ perms }: { perms: Permissions }) {
                 </td>
                 <td className="muted">{formatDateTime(u.last_login_at)}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                  {canManage(u) && (
-                    <button className="btn-secondary btn-sm" onClick={() => resetPassword(u)} style={{ marginRight: 6 }}>
+                  {canManage(u) && canSetPassword(u) && (pwFor === u.id ? (
+                    <span className="inline" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end", marginRight: 6 }}>
+                      {(u as User & { auth_subject?: string | null }).auth_subject && (
+                        <span className="small">{t("admin.password_sso_note")}</span>
+                      )}
+                      <input type="password" className="w-auto" autoFocus autoComplete="new-password"
+                             aria-label={`${t("admin.password")}${t("common.colon")}${u.display_name}`}
+                             value={pw} onChange={(e) => setPw(e.target.value)}
+                             onKeyDown={(e) => { if (e.key === "Enter") savePassword(u); if (e.key === "Escape") setPwFor(null); }} />
+                      <button className="btn-sm" disabled={!pw} onClick={() => savePassword(u)}>
+                        {(u as User & { auth_subject?: string | null }).auth_subject ? t("admin.password_sso_confirm") : t("action.save")}
+                      </button>
+                      <button className="btn-ghost btn-sm" onClick={() => setPwFor(null)}>{t("action.cancel")}</button>
+                    </span>
+                  ) : (
+                    <button className="btn-secondary btn-sm" onClick={() => openPassword(u)} style={{ marginRight: 6 }}>
                       {t("admin.password")}
                     </button>
-                  )}
+                  ))}
                   {canManage(u) && (deletingUser === u.id ? (
                       <span className="inline" style={{ gap: 6, flexWrap: "wrap" }}>
                         <span className="small">{(ledNames[u.id]?.length ? t("admin.user_delete_leads", { squads: ledNames[u.id].join(", ") }) + " " : "") + t("admin.user_delete_confirm")}</span>
@@ -444,10 +483,13 @@ export function UsersAdmin({ perms }: { perms: Permissions }) {
               </select>
             </div>
           )}
-          <div style={{ width: 150 }}>
-            <label htmlFor="nu-pass">{t("admin.password_local")}</label>
-            <input id="nu-pass" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          </div>
+          {/* A local password is the administrator's to give (the server refuses it from anyone else). */}
+          {isAdmin && (
+            <div style={{ width: 150 }}>
+              <label htmlFor="nu-pass">{t("admin.password_local")}</label>
+              <input id="nu-pass" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            </div>
+          )}
           <button onClick={create} disabled={!form.email.trim() || !form.display_name.trim()}>
             {t("admin.create")}
           </button>

@@ -109,7 +109,7 @@ def _latest_snapshot(db: Session, squad_id: int, cutoff: datetime, year: int):
     return None
 
 
-def _detail_from_payload(payload: dict, year: int, live_detail: dict) -> dict:
+def _detail_from_payload(payload: dict, year: int, live_detail: dict, kpis_on: bool = True) -> dict:
     """Le bloc « detail » d'une squad, reconstruit depuis sa saisie figee.
 
     La saisie passe d'abord par ``frozen.public_payload``, qui lit toutes les
@@ -119,6 +119,11 @@ def _detail_from_payload(payload: dict, year: int, live_detail: dict) -> dict:
     saisie, ecrits en clair dans la saisie.
     """
     payload = public_payload(payload)
+    # The nature of a jalon (func / tech) entered the payload late: a submission
+    # without it takes the jalon's nature of today, the only one known, so the
+    # roadmap filtered on a nature is not empty for every older version.
+    live_nature = {it.get("id"): it.get("nature")
+                   for qd in (live_detail or {}).get("quarters") or [] for it in qd.get("items") or []}
     by_quarter: dict[int, list[dict]] = {q: [] for q in (1, 2, 3, 4)}
     for it in payload.get("roadmap_items") or []:
         q = it.get("quarter") or 1
@@ -130,6 +135,8 @@ def _detail_from_payload(payload: dict, year: int, live_detail: dict) -> dict:
             "initiative_tag": it.get("initiative_tag"),
             "initiative_title": it.get("initiative_title"),
             "dependency": it.get("dependency"),
+            "nature": it["nature"] if "nature" in it else live_nature.get(it.get("id")),
+            "waits": it.get("waits") or [],
         })
     progress = payload.get("quarter_progress") or {}
     return {
@@ -142,13 +149,21 @@ def _detail_from_payload(payload: dict, year: int, live_detail: dict) -> dict:
              "items": by_quarter.get(q) or []}
             for q in (1, 2, 3, 4)
         ],
+        # The KPIs as submitted, in the shape the live report gives them (and only
+        # when the KPI module is on, like the live report).
+        "kpis": ([{"name": k.get("name"), "unit": k.get("unit") or "",
+                   "current": k.get("current_value"), "target": k.get("target_value"),
+                   "trend": k.get("trend_status")}
+                  for k in payload.get("kpis") or [] if isinstance(k, dict)]
+                 if kpis_on else []),
         "key_messages": payload.get("key_messages") or [],
         # Le budget du jour, filtre pour ce lecteur: voir l'en-tete du module.
         "budget": (live_detail or {}).get("budget"),
+        "budget_enabled": bool((live_detail or {}).get("budget_enabled")),
     }
 
 
-def _row_from_snapshot(row: dict, snap, year: int) -> dict:
+def _row_from_snapshot(row: dict, snap, year: int, kpis_on: bool = True) -> dict:
     """La ligne d'une squad, telle que sa saisie figee la disait.
 
     Les compteurs sont recalcules sur les jalons figes et non repris du jour: un
@@ -156,7 +171,7 @@ def _row_from_snapshot(row: dict, snap, year: int) -> dict:
     comptait trois, ce qui est exactement le mensonge qu'on vient eviter ici.
     """
     payload = snap.payload or {}
-    detail = _detail_from_payload(payload, year, row.get("detail") or {})
+    detail = _detail_from_payload(payload, year, row.get("detail") or {}, kpis_on)
     items = [it for qd in detail["quarters"] for it in qd["items"]]
     blocked = sum(1 for it in items if it.get("status") == "blocked")
     at_risk = sum(1 for it in items if it.get("status") == "at_risk")
@@ -202,7 +217,9 @@ def freeze_report_data(db: Session, data: dict, as_of) -> dict:
         return data
     year = data["year"]
     missing: list[str] = []
-    totals = {"squads": 0, "blocked": 0, "at_risk": 0, "progress": 0}
+    totals = {"squads": 0, "blocked": 0, "at_risk": 0, "progress": 0, "planned": 0}
+    from .modulesconfig import get_modules, is_active
+    kpis_on = is_active(get_modules(db), "squad_content", "kpis")
 
     for blk in data.get("tribes") or []:
         kept = []
@@ -211,12 +228,16 @@ def freeze_report_data(db: Session, data: dict, as_of) -> dict:
             if snap is None:
                 missing.append(row["name"])
                 continue
-            frozen = _row_from_snapshot(row, snap, year)
+            frozen = _row_from_snapshot(row, snap, year, kpis_on)
             kept.append(frozen)
             totals["squads"] += 1
             totals["blocked"] += frozen["blocked"]
             totals["at_risk"] += frozen["at_risk"]
-            totals["progress"] += frozen["annual_pct"]
+            # Same rule as the live report: only the squads that planned
+            # something (at least one frozen jalon) count in the average.
+            if any(qd["items"] for qd in frozen["detail"]["quarters"]):
+                totals["progress"] += frozen["annual_pct"]
+                totals["planned"] += 1
         from .report import severity_key
         kept.sort(key=severity_key)
         blk["squads"] = kept
@@ -228,7 +249,7 @@ def freeze_report_data(db: Session, data: dict, as_of) -> dict:
         "at_risk": totals["at_risk"],
         # Rien n'est perime dans une version: chaque squad y est a sa date de saisie.
         "stale": 0,
-        "avg_progress": round(totals["progress"] / totals["squads"]) if totals["squads"] else 0,
+        "avg_progress": round(totals["progress"] / totals["planned"]) if totals["planned"] else 0,
     }
     from .report import is_attention, severity_key
     attention = [r for blk in data["tribes"] for r in blk["squads"] if is_attention(r)]

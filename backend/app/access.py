@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session
 
 from .deps import record_audit
 from .models import Notification, Squad, User
-from .rbac import ADMIN, MEMBER, SQUAD, TRIBE
+from .rbac import ADMIN, CONTRIB, MEMBER, SQUAD, TRIBE
+
+# The accounts a tribe leader may revoke or reinstate: the same as the ones they
+# manage in Accounts (rbac.can_manage_user). Another tribe leader, or a custom
+# persona, is the administrator's.
+TRIBE_MANAGED_ROLES = (SQUAD, CONTRIB, MEMBER)
 
 
 def can_review_access(user: User) -> bool:
@@ -29,7 +34,9 @@ def can_review_access(user: User) -> bool:
     n'est pas la meme decision que composer une equipe, et une file ou l'on ne
     peut qu'ajouter est une demi-delegation qui vieillit mal.
     """
-    return user.role in (ADMIN, TRIBE)
+    # A tribe leader without a tribe leads nothing: None would otherwise match
+    # every account and request that has no tribe either.
+    return user.role == ADMIN or (user.role == TRIBE and user.tribe_id is not None)
 
 
 def approval_roles(actor: User) -> list[str]:
@@ -231,6 +238,8 @@ def approve(db: Session, actor: User, target: User, *, role: str,
     if target.status not in ("pending", "disabled"):
         raise HTTPException(status_code=409, detail="Cette demande a déjà été traitée.")
     was = target.status
+    if actor.role == TRIBE and actor.tribe_id is None:
+        raise HTTPException(status_code=403, detail="Vous n'êtes rattaché à aucune tribe.")
     if role not in approval_roles(actor):
         raise HTTPException(status_code=403, detail="Vous ne pouvez pas attribuer ce rôle.")
     # Reinstating is the mirror of revoking (see deny): a non-admin only brings
@@ -244,6 +253,8 @@ def approve(db: Session, actor: User, target: User, *, role: str,
     if was == "disabled" and actor.role != ADMIN:
         if target.role == ADMIN:
             raise HTTPException(status_code=403, detail="Seul un administrateur rétablit un administrateur.")
+        if actor.role == TRIBE and target.role not in TRIBE_MANAGED_ROLES:
+            raise HTTPException(status_code=403, detail="Seul un administrateur rétablit ce compte.")
         if target.tribe_id != actor.tribe_id:
             raise HTTPException(status_code=403, detail="Ce compte n'est pas dans votre tribe.")
 
@@ -313,8 +324,15 @@ def deny(db: Session, actor: User, target: User) -> User:
     if target.id == actor.id:
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas révoquer votre propre accès.")
     if actor.role == TRIBE:
+        if actor.tribe_id is None:
+            raise HTTPException(status_code=403, detail="Vous n'êtes rattaché à aucune tribe.")
         if target.role == ADMIN:
             raise HTTPException(status_code=403, detail="Un tribe leader ne révoque pas un administrateur.")
+        # An account already granted: only those the tribe leader manages in
+        # Accounts (not another tribe leader, not a custom persona).
+        if target.status != "pending" and target.role not in TRIBE_MANAGED_ROLES:
+            raise HTTPException(status_code=403,
+                                detail="Seul un administrateur révoque ce compte.")
         if target.status == "pending" and request_scope(db, target)["tribe_id"] != actor.tribe_id:
             raise HTTPException(status_code=403, detail="Cette demande n'est pas pour votre tribe.")
         # A request already attached to another tribe is that tribe's to decide.
@@ -358,11 +376,14 @@ def managed_accounts(db: Session, actor: User) -> list[dict]:
     gardiens (admin, tribe leader) la voient, parce qu'eux seuls peuvent revoquer.
     Le compte de secours n'y figure pas: il ne se gere pas depuis un ecran.
     """
-    if actor.role not in (ADMIN, TRIBE):
+    if not can_review_access(actor):
         return []
     stmt = select(User).where(User.status != "pending", User.is_break_glass.is_(False))
     if actor.role == TRIBE:
-        stmt = stmt.where(User.tribe_id == actor.tribe_id)
+        # Their own line stays (shown, never revocable: is_self), the others are
+        # the accounts they manage (TRIBE_MANAGED_ROLES).
+        stmt = stmt.where(User.tribe_id == actor.tribe_id,
+                          or_(User.role.in_(TRIBE_MANAGED_ROLES), User.id == actor.id))
     rows = list(db.scalars(stmt.order_by(User.display_name, User.id)).all())
     from .models import Tribe
     tribes = {t.id: t.name for t in db.scalars(select(Tribe))}

@@ -262,10 +262,17 @@ def update_data(payload, model) -> dict:
 NO_TRIBE = -1
 
 
+def reads_all_tribes(user: User) -> bool:
+    """Reads every tribe: an administrator, or an API key bound to no tribe
+    (apikeys.principal sets ``api_all_tribes``; its role is never "admin")."""
+    return user.role == ADMIN or bool(getattr(user, "api_all_tribes", False))
+
+
 def scoped_tribe_id(user: User, tribe_id: int | None = None) -> int | None:
-    """Tribe a read is limited to: the admin's choice (None = all tribes), anyone
-    else their own tribe, or NO_TRIBE when they have none."""
-    if user.role == ADMIN:
+    """Tribe a read is limited to: the admin's (or a cross-tribe API key's)
+    choice (None = all tribes), anyone else their own tribe, or NO_TRIBE when
+    they have none."""
+    if reads_all_tribes(user):
         return tribe_id
     return user.tribe_id if user.tribe_id is not None else NO_TRIBE
 
@@ -435,6 +442,10 @@ def is_squad_privileged(user: User, squad: Squad) -> bool:
     leadership."""
     if user.role == ADMIN:
         return True
+    if getattr(user, "api_all_tribes", None) is not None:
+        # An API key: reports.py only passes it as the viewer when it carries
+        # budget:read. It sees the budgets of the tribes it reads.
+        return bool(user.api_all_tribes) or squad.tribe_id == user.tribe_id
     if user.role == TRIBE and squad.tribe_id == user.tribe_id:
         return True
     return leads_this_squad(squad, user)
@@ -513,6 +524,15 @@ def require_capability(capability: str):
     return _dep
 
 
+def is_api_key_header(header: str | None) -> bool:
+    """``Authorization: Bearer trt_...``: the only header form that is an API key
+    (apikeys.KEY_PREFIX). Anything else is not, for authentication as for the
+    CSRF exemption (main._csrf_guard)."""
+    from .apikeys import KEY_PREFIX
+    h = (header or "").strip()
+    return h[:7].lower() == "bearer " and h[7:].strip().startswith(f"{KEY_PREFIX}_")
+
+
 def api_key_from_request(request: Request, db: Session):
     """The ApiKey presented in `Authorization: Bearer …`, or None if absent.
 
@@ -551,7 +571,15 @@ def caller(scope: str, capability: str | None = None):
             touch(db, key)
             db.commit()
             request.state.api_key = key           # read by reports.py (budget:read)
-            return principal(key)
+            who = principal(key)
+            # Licences apply to keys as to people (get_current_user_any_status /
+            # get_current_user): a key of a closed tribe is refused, and the
+            # content of closed tribes is hidden from a cross-tribe key.
+            from .licensing import BLOCKED_DETAIL, scope_session, user_blocked
+            if user_blocked(db, who):
+                raise HTTPException(status_code=403, detail=BLOCKED_DETAIL)
+            scope_session(db)
+            return who
 
         user = get_current_user(get_current_user_any_status(request, db))
         if capability is not None:

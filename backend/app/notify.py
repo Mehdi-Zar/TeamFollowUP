@@ -54,7 +54,8 @@ def notify_new_post(db: Session, post: FeedPost) -> None:
     smtp = get_smtp(db)
     actor = post.author.display_name if post.author else "?"
     excerpt = _excerpt(post.content)
-    q = select(User).where(User.notify_tweets.is_(True), User.id != post.author_user_id)
+    q = select(User).where(User.notify_tweets.is_(True), User.id != post.author_user_id,
+                           User.status == "active")
     if post.tribe_id is not None:
         q = q.where(User.tribe_id == post.tribe_id)
     for user in db.scalars(q).all():
@@ -72,7 +73,7 @@ def notify_reply(db: Session, post: FeedPost, reply: FeedReply) -> None:
     if not is_active(mods, "notifications"):
         return
     target = db.get(User, post.author_user_id)
-    if target is None or not target.notify_replies:
+    if target is None or not target.notify_replies or target.status != "active":
         return
     smtp = get_smtp(db)
     actor = reply.author.display_name if reply.author else "?"

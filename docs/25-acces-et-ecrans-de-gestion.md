@@ -26,6 +26,27 @@ Trois changements :
   ne revoque ni un administrateur ni quelqu'un d'une autre tribu. Ce dernier
   point etait un trou : l'ecran ne le proposait pas, l'API l'acceptait.
 
+**Ce qu'un tribe leader revoque et retablit (5.5.0).** Les comptes qu'il gere deja
+dans Comptes, et rien de plus : squad leaders, contributeurs et membres de sa tribu.
+Un autre tribe leader de la meme tribu, ou un compte qui porte un persona
+personnalise, se revoque et se retablit par un administrateur ; la liste « Acces
+en place » d'un tribe leader ne montre d'ailleurs que ces comptes, plus sa propre
+ligne (jamais revocable). Un tribe leader rattache a aucune tribu ne traite
+aucune demande : sans tribu, il aurait vu toutes les demandes sans tribu.
+Retablir un compte propose sa propre tribu, et non plus la premiere de la liste.
+
+**Mots de passe (5.5.0).** Seul un administrateur pose un mot de passe local, a la
+creation d'un compte comme ensuite : le champ et le bouton n'apparaissent que pour
+lui (chacun garde le sien pour son propre compte). Le mot de passe se saisit dans
+la ligne du compte, plus dans une fenetre du navigateur. Un compte SSO peut
+recevoir un mot de passe local : le bouton le dit, et l'enregistrement le
+confirme au serveur (`allow_local_password`).
+
+**Onglets SMTP et Journaux (5.5.0).** Ils sont reserves a l'administrateur, comme
+SSO, Annuaire et Autorites de certification : leurs ecrans gardent un secret (mot
+de passe SMTP, cle d'export) et choisissent ou il part. La matrice des personas les
+affiche verrouilles ; un persona qui les avait les perd.
+
 **Qui relit les acces.** Admin et tribe leader, et eux seuls. Un squad leader
 validait autrefois un compte dans une de ses squads sans pouvoir ni le revoquer
 ni le retablir : une file ou l'on ne peut qu'ajouter. Accorder l'entree dans

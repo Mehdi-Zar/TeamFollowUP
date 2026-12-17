@@ -124,6 +124,10 @@ def create_tribe(payload: TribeCreate, db: Session = Depends(get_db), admin: Use
     leader). Audited."""
     data = payload.model_dump()
     leader_user_id = data.pop("leader_user_id", None)
+    # Naming a tribe leader is the administrator's: a delegate of the Tribes tab
+    # could otherwise create a tribe and make themselves its leader.
+    if leader_user_id is not None and admin.role != "admin":
+        raise HTTPException(status_code=403, detail="Seul un administrateur nomme le tribe leader d'une tribe")
     tribe = Tribe(**data)
     db.add(tribe)
     db.flush()

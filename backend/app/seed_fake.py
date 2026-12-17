@@ -13,11 +13,15 @@ their milestones (docs/41). See
 `tests/test_export_timeline_dense.py`, which holds that density in place.
 
 Wipes business data first (preserves app_settings config and the break-glass
-admin). Run inside the app container:
+admin). Run inside the app container, on purpose only:
 
-    docker compose exec app python -m app.seed_fake
+    docker compose exec -e ALLOW_FAKE_SEED=1 app python -m app.seed_fake
+
+The fake accounts share one password: FAKE_SEED_PASSWORD, else a random one
+written once to the log (never the same public word on every install).
 """
 import logging
+import os
 import random
 from datetime import datetime, timedelta, timezone
 
@@ -48,7 +52,17 @@ from .security import hash_password
 
 logger = logging.getLogger("trt.seed_fake")
 PRESERVE_TABLES = {"app_settings"}
-PASSWORD = "test"
+
+
+def _password() -> str:
+    """FAKE_SEED_PASSWORD, else a random password logged once."""
+    pw = (os.environ.get("FAKE_SEED_PASSWORD") or "").strip()
+    if not pw:
+        import secrets
+        pw = secrets.token_urlsafe(12)
+        logger.warning("Comptes de test : mot de passe généré %s "
+                       "(fixez FAKE_SEED_PASSWORD pour en choisir un).", pw)
+    return pw
 
 TRIBE_NAME = "Cloud Platform"
 
@@ -167,7 +181,7 @@ def run(db: Session) -> None:
     rng = random.Random(42)
     now = datetime.now(timezone.utc)
     year = now.year
-    pw = hash_password(PASSWORD)
+    pw = hash_password(_password())
 
     def qdate(q: int, day: int = 15) -> datetime:
         """A date in the middle month of quarter `q` (Q1→Feb, Q2→May, …)."""
@@ -371,12 +385,18 @@ def run(db: Session) -> None:
     db.commit()
     logger.info("Fake data seedée : tribe '%s', %d squads, %d jalons, %d engagements OTD, "
                 "%d initiatives, users/membres/KPIs/fil/frise. "
-                "Mot de passe : '%s' (tribe leader : thomas.tl@local).",
+                "Mot de passe : FAKE_SEED_PASSWORD ou le log (tribe leader : thomas.tl@local).",
                 TRIBE_NAME, len(squads), len(squads) * JALONS_PER_SQUAD, len(squads) * OTDS_PER_SQUAD,
-                len(INITIATIVE_SPECS), PASSWORD)
+                len(INITIATIVE_SPECS))
 
 def main() -> None:
-    """Entry point for `python -m app.seed_fake`: run the fake seed in a session."""
+    """Entry point for `python -m app.seed_fake`: run the fake seed in a session.
+
+    It wipes the business data first, so it refuses to run unless
+    ALLOW_FAKE_SEED=1 says it is meant (never by accident on a real install)."""
+    if os.environ.get("ALLOW_FAKE_SEED") != "1":
+        logger.error("seed_fake refusé : il efface les données. Fixez ALLOW_FAKE_SEED=1 pour le lancer.")
+        raise SystemExit(2)
     db = SessionLocal()
     try:
         run(db)

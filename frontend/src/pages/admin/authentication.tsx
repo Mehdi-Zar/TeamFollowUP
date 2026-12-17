@@ -8,6 +8,7 @@
  * what the IdP must be given before anything is saved.
  */
 import { useEffect, useState, useRef } from "react";
+import ListField from "../../components/ListField";
 import { api } from "../../api";
 import { useI18n } from "../../i18n";
 import { Tribe } from "../../types";
@@ -478,9 +479,9 @@ export function AuthAdmin() {
         </label>
         <div>
           <label>{t("auth.allowed_domains")}</label>
-          <textarea aria-label={t("auth.allowed_domains")} rows={2} placeholder="exemple.com&#10;groupe.fr"
-            value={(cfg.allowed_email_domains || []).join("\n")}
-            onChange={(e) => set("allowed_email_domains", e.target.value.split(/[\s,;]+/).filter(Boolean))} />
+          <ListField multiline aria-label={t("auth.allowed_domains")} rows={2} placeholder={"exemple.com\ngroupe.fr"}
+            value={cfg.allowed_email_domains} split={/[\s,;]+/} join={"\n"}
+            onChange={(l) => set("allowed_email_domains", l)} />
           <div className="small muted">{t("auth.allowed_domains_hint")}</div>
         </div>
       </div>

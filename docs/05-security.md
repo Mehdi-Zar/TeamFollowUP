@@ -9,8 +9,14 @@
 | SAML | `python3-saml` (`/api/auth/saml/*`) |
 | Break-glass admin | Bootstrapped on first boot (`bootstrap.ensure_breakglass`); password from `BREAKGLASS_PASSWORD` or random (logged once) |
 
-Session = Starlette `SessionMiddleware` (itsdangerous-signed cookie), `same_site=lax`,
-`max_age = session_max_age_seconds` (12h). **Sign-out on inactivity**: Administration > General
+Session = a signed JWT (HS256, `SECRET_KEY`) in the `trt_session` cookie, `same_site=lax`,
+`max_age = session_max_age_seconds` (12h). Since 5.5.0 the token carries the audience
+`tfu-session` and must hold `exp`, `iat` and `sub` (`security._decode`); tokens issued before
+5.5.0 have no audience, so everyone signs in once after the upgrade. Starlette's
+`SessionMiddleware` only carries an OIDC login in progress (10 minutes) and is signed with a key
+derived from `SECRET_KEY` (`security.derived_key("starlette-session")`, HMAC-SHA256), never the
+session key itself. **The app refuses to start** (`server.main`) when `SECRET_KEY` is the old
+default written in the repository or shorter than 32 characters. **Sign-out on inactivity**: Administration > General
 settings, `idle_timeout_minutes` (0 = never, max 1440). The session token carries the last activity
 (`act`); `deps._check_idle` refuses a session idle for longer than the setting (plus a 150 s grace)
 and marks an active request for renewal, and the `_renew_session` middleware rewrites the cookie with
@@ -65,10 +71,12 @@ decision all follow the public URL, not the container port. The flip side is tha
 the port must be reachable **through the proxy only**; a client that could reach
 it directly could forge those headers.
 
-Set **`COOKIE_SECURE=true`** as soon as the site is reachable over HTTPS, so
-session cookies are `Secure`. It must stay `false` for a plain-HTTP local run (the
-compose default): a browser will not send a `Secure` cookie over
-`http://localhost`, and login would silently fail.
+Session cookies are `Secure` as soon as the site is reachable over HTTPS. Since
+5.5.0, when `COOKIE_SECURE` is not set, it follows `PUBLIC_BASE_URL`: `true` for an
+`https://` URL, `false` otherwise (`config._secure_behind_https`). Setting
+`COOKIE_SECURE` explicitly still wins. It must stay `false` for a plain-HTTP local
+run: a browser will not send a `Secure` cookie over `http://localhost`, and login
+would silently fail.
 
 ### Outbound TLS trust (the certificates the app *accepts*)
 
@@ -163,11 +171,16 @@ IdP login is necessary but not sufficient - identity ≠ access.
   sets a persona: created accounts get the persona and tribe chosen by the admin,
   never `admin`; the break-glass account is invisible to it; a `DELETE` disables the
   account instead of erasing its history. The tab is admin-only (`ADMIN_ONLY_TABS`):
-  a token creates accounts.
+  a token creates accounts. Since 5.5.0 SCIM never changes an administrator's
+  status (403), never brings back an account revoked in the app, and lets a
+  pending account in only when the SSO settings require no approval.
 - **Directory search** (Entra ID, LDAP / AD, Google Workspace) is read-only, open to
   writers, verifies certificates against the admin trust store, refuses an LDAP bind
   password over a clear connection, escapes LDAP filter input
-  (`escape_filter_chars`) and never returns the directory's secrets.
+  (`escape_filter_chars`) and never returns the directory's secrets. A source that
+  fails is reported to a non-administrator as « annuaire indisponible pour le
+  moment »; the raw error (host, port, server message) stays for administrators
+  and the logs.
 
 ## Checking an IdP before rolling it out
 
@@ -278,23 +291,23 @@ type and detail are public.
 | # | Risk | Status |
 |---|------|--------|
 | A01 Broken Access Control | **Mitigated** - layered server-side guards + tribe scoping + tests (`test_rbac*`, `test_personas`, `test_review_access`). |
-| A02 Cryptographic Failures | **Partial** - Argon2 for passwords; **session cookie `https_only=False`** and a **default `secret_key`** must be overridden in prod (see TD/risks). Outbound TLS verifies against the admin-managed trust store (`app/trust.py`), SMTP and SAML metadata included, with no way to switch verification off. |
+| A02 Cryptographic Failures | **Mitigated** - Argon2 for passwords; the app refuses to start on a default or short `SECRET_KEY`; the session cookie is `Secure` behind an `https` public URL. Outbound TLS verifies against the admin-managed trust store (`app/trust.py`), SMTP and SAML metadata included, with no way to switch verification off. |
 | A03 Injection | **Mitigated** - SQLAlchemy ORM/parameterized queries; Pydantic validation; SPA escapes; report HTML uses `html.escape`. |
 | A04 Insecure Design | **Mitigated** - explicit RBAC, derived statuses, immutable snapshots. |
-| A05 Security Misconfiguration | **Action needed** - prod must set `SECRET_KEY`, `POSTGRES_PASSWORD`, `BREAKGLASS_PASSWORD`, HTTPS, and `https_only` cookie. See `.env.example`. |
-| A06 Vulnerable Components | **Process gap** - no dependency scanning/Dependabot yet (CI added; see roadmap). |
-| A07 Auth Failures | **Mitigated** - Argon2, session expiry, break-glass guarded; **no account lockout / rate limiting** (tracked). |
+| A05 Security Misconfiguration | **Mitigated** - `docker-compose.yml` requires `SECRET_KEY` and `POSTGRES_PASSWORD`; `SEED_DEMO` is off by default; remaining defaults (`BREAKGLASS_EMAIL`, `METRICS_TOKEN`...) are listed in Admin > Ops. See `.env.example`. |
+| A06 Vulnerable Components | **Partial** - `pip-audit` and `npm audit` clean at 5.5.0 (run by hand); not yet blocking in CI. |
+| A07 Auth Failures | **Mitigated** - Argon2, session expiry, break-glass guarded, login throttled per IP and per account. |
 | A08 Integrity Failures | **Mitigated** - audit log; immutable snapshots; signed cookie. |
 | A09 Logging & Monitoring | **Partial** - `audit_log` + app logs; **no centralized monitoring/alerting** (tracked). |
-| A10 SSRF | **Low** - outbound only to the configured SMTP relay, IdP and log sink, all admin-set, all certificate-verified against the trust store. |
+| A10 SSRF | **Low** - outbound only to the configured SMTP relay, IdP, directory and log sink, all admin-set, all certificate-verified against the trust store; `app/netguard.py` refuses the cloud metadata range (IPv4-mapped IPv6 included) and names that do not resolve. |
 
 ## Risk matrix
 
 | ID | Risk | Likelihood | Impact | Priority | Mitigation |
 |----|------|-----------|--------|----------|------------|
-| SEC-1 | Default `secret_key` / Postgres password used in prod | Med | High | **P0** | Enforce env override; fail-fast if defaults in non-dev |
-| SEC-2 | Cookie `https_only=False` (cookie theft over HTTP) | Med | High | **P0** | Set `https_only=True` behind TLS; HSTS |
-| SEC-3 | No rate limiting / lockout on `/login` | Med | Med | P1 | Add IP/user throttling (e.g. slowapi) |
+| SEC-1 | Default `secret_key` / Postgres password used in prod | Low | High | Closed (5.5.0) | The app refuses to start on a weak key; compose requires both values |
+| SEC-2 | Cookie `https_only=False` (cookie theft over HTTP) | Low | High | Closed (5.5.0) | `COOKIE_SECURE` follows an `https` `PUBLIC_BASE_URL`; HSTS |
+| SEC-3 | No rate limiting / lockout on `/login` | Low | Med | Closed | Per-IP and per-account throttle; client IP read with `TRUSTED_PROXY_HOPS` |
 | SEC-4 | CSRF on cookie-auth mutations (SameSite=Lax partial) | Low | Med | P1 | Add CSRF token or `SameSite=Strict` for mutations |
 | SEC-5 | No dependency vulnerability scanning | Med | Med | P1 | Dependabot + `pip-audit`/`npm audit` in CI |
 | SEC-6 | Cross-tribe name disclosure via milestone dependency label | Low | Low | P2 | Accepted (inter-team dependency by design) |
@@ -303,9 +316,56 @@ type and detail are public.
 ## Secrets management
 
 Configuration comes from environment variables (Pydantic Settings, `backend/app/config.py`).
-**Defaults are dev-only.** See [`backend/.env.example`](../backend/.env.example) for the full list.
+**Defaults are dev-only.** See [`.env.example`](../.env.example) for the full list.
 Production must inject: `SECRET_KEY`, `POSTGRES_PASSWORD`, `BREAKGLASS_PASSWORD`, OIDC/SAML and SMTP
 credentials - via the orchestrator's secret store (never committed).
+
+## Durcissement 5.5.0 (audit du 17/12/2026)
+
+Le détail de l'audit est dans [33](33-securite-et-pentest.md). Ce qui change dans le modèle :
+
+- **Mot de passe des comptes importés.** L'import d'organisation ne pose plus de mot
+  de passe local (avant : `changeme`), sauf si `IMPORT_DEFAULT_PASSWORD` est fixé. La
+  migration `0062_import_default_password` retire ce mot de passe des comptes non
+  administrateurs qui l'avaient encore et ferme leurs sessions.
+- **Délégations.** Un délégué de l'onglet Import n'importe que sa tribu et ne nomme
+  pas de tribe leader ; un délégué de l'onglet Tribus ne nomme pas de tribe leader ;
+  un délégué de l'onglet Personas ne change pas les capacités de son propre persona.
+  Les onglets `smtp` et `logs` rejoignent `auth`, `directory` et `trust` dans
+  `ADMIN_ONLY_TABS`.
+- **Comptes.** Seul un administrateur pose un mot de passe à la création d'un compte.
+  Un tribe leader ne révoque et ne rétablit que les comptes qu'il gère (squad
+  leader, contributeur, membre de sa tribu), jamais un autre tribe leader ni un
+  persona personnalisé ; un tribe leader sans tribu ne traite aucune demande.
+- **OIDC.** Un compte administrateur existant n'est lié par son email que si l'IdP
+  envoie `email_verified: true`. Entra omet souvent ce champ : l'administrateur se
+  connecte alors une fois en local, ou la liaison se fait par l'identifiant IdP.
+- **SAML.** `saml/login` pose le cookie `trt_saml_req` (identifiant de la demande,
+  10 minutes, `SameSite=None`, chemin `/api/auth/saml`) ; l'ACS exige qu'il
+  corresponde à la réponse. La règle s'applique en HTTPS (`COOKIE_SECURE`, ou requête
+  en https) ; en HTTP simple le cookie ne peut pas voyager et le contrôle est sauté.
+- **Groupes SSO.** Le rôle contributeur est classé : admin > tribe_leader >
+  squad_leader > contributor > member.
+- **Clés d'API.** Une clé agit avec le rôle `apikey`, jamais `admin` : elle lit, n'a
+  aucun droit d'administrateur, suit les licences (une clé d'une tribu fermée est
+  refusée) et n'ouvre pas un modèle d'export privé. Une clé sans tribu lit toujours
+  toutes les tribus (`deps.reads_all_tribes`).
+- **CSRF.** Seul un en-tête `Authorization: Bearer trt_...` exempte du contrôle.
+- **Limitation des connexions.** L'adresse du client est l'entrée de
+  `X-Forwarded-For` juste avant les `TRUSTED_PROXY_HOPS` entrées (défaut 1) que nos
+  proxys ajoutent ; sans en-tête assez long, l'adresse du pair TCP.
+- **`/metrics` sans jeton.** Servi seulement à un client d'adresse interne
+  (boucle locale, réseau privé, lien local) qui ne passe pas par un proxy.
+- **Secrets masqués.** Un secret stocké n'est réutilisé que si sa destination ne
+  change pas (SMTP : hôte, port, identifiant, TLS, SSL ; test OIDC : émetteur et
+  client ; export des journaux avec une clé : destination, bucket, table,
+  compte impersonné). Sinon 422 : il faut le saisir de nouveau.
+- **SMTP.** Un identifiant n'est jamais envoyé sans TLS ou SSL ; les hôtes SMTP et
+  syslog passent par `netguard` comme les URL de l'IdP et l'annuaire LDAP.
+- **Données de test.** `seed_fake` refuse de tourner sans `ALLOW_FAKE_SEED=1` ; ses
+  comptes prennent `FAKE_SEED_PASSWORD`, sinon un mot de passe aléatoire écrit une
+  fois dans le journal. Même règle pour le jeu de démonstration (`SEED_DEMO`,
+  `SEED_DEMO_PASSWORD`).
 
 ### GCP authentication for audit-log export (keyless by default)
 

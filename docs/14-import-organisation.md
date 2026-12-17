@@ -25,8 +25,23 @@ d'initiative dans la tribu et l'annee, nom de plateforme).
    avertissements : tout ce que le fichier demandait et que l'import n'a pas pu
    faire tel quel).
 
-Reservé aux administrateurs. Fonctionne pareil sur l'environnement de prod
-(via le meme ecran, a travers la gateway).
+Reserve aux administrateurs et aux personas a qui l'onglet Import est delegue.
+Fonctionne pareil sur l'environnement de prod (via le meme ecran, a travers la
+gateway).
+
+**Limites d'un delegue (5.5.0).** Un delegue qui n'est pas administrateur importe
+comme le tribe leader de sa propre tribu :
+
+- le nom de la tribu du fichier doit etre celui de sa tribu, sinon l'import
+  s'arrete sans rien ecrire ;
+- le tribe leader du fichier est ignore (seul un administrateur nomme un tribe
+  leader), avec un avertissement ;
+- un compte existant qu'il ne pourrait pas gerer dans Comptes (un autre tribe
+  leader, un administrateur, un compte d'une autre tribu) est rattache tel quel,
+  sans changer son nom, son role ni sa tribu, avec un avertissement.
+
+Avant 5.5.0, l'onglet permettait de nommer n'importe qui, soi-meme compris, tribe
+leader de n'importe quelle tribu.
 
 ## 3. Remplir le fichier Excel
 
@@ -57,8 +72,14 @@ par le tribe leader (voir [36](36-statut-des-otd.md)). Un fichier qui a encore c
 onglet s'importe, et le resume l'indique par un avertissement.
 
 Les leaders sont crees **actifs** et **compatibles SSO** (reconnus par email au
-1er login IdP, ils heritent de ce compte/role). Le mot de passe local par defaut
-est `changeme` (surcharge : `IMPORT_DEFAULT_PASSWORD`).
+1er login IdP, ils heritent de ce compte/role). Depuis 5.5.0 ils n'ont **pas de
+mot de passe local** : ils se connectent par SSO, ou un administrateur leur en
+pose un. `IMPORT_DEFAULT_PASSWORD` permet encore d'en imposer un a la creation.
+Avant, tous recevaient `changeme`, accepte par la connexion locale : n'importe qui
+connaissant l'email d'un leader pouvait se connecter a sa place. La migration
+`0062_import_default_password` retire ce mot de passe des comptes non
+administrateurs qui l'avaient encore (et ferme leurs sessions) ; les comptes
+administrateurs ne sont pas touches.
 
 > Le format **YAML** est aussi accepte a l'upload (`.yaml`, voir
 > `org.example.yaml`). Le lecteur reconnait `.xlsx` ou `.yaml`.
@@ -92,6 +113,14 @@ python -m app.import_org data/org.xlsx       # importer un fichier
 
 - **Idempotent** : relancer apres modification du fichier met a jour l'existant
   (matche par nom / email / tag) et cree les nouveaux. Renommer = nouvel element.
+- **Reimport d'une squad existante (5.5.0)** : seul ce que le fichier dit change.
+  Produits et materiel sont repris du fichier ; la description, l'ordre, le squad
+  leader, les KPIs et le budget ne changent que si le fichier les renseigne. Une
+  cellule vide (leader, budget) veut dire « pas dit », pas « a retirer ».
+  Avant, le reimport effacait la description et l'ordre poses dans l'application.
+- **Tribe leader nomme dans le fichier d'une autre tribu** : un tribe leader ou un
+  administrateur deja rattache a une tribu garde sa tribu (avertissement). Avant,
+  il etait deplace et perdait la tribu qu'il menait.
 - Les jalons ne s'importent pas : ils se saisissent dans le reporting, chacun
   rattache a une initiative de sa tribu et de son annee.
 - **Repartir de zero** avant un import : detruire les donnees puis reimporter.

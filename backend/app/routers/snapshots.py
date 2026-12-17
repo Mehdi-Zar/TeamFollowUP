@@ -55,7 +55,7 @@ def build_payload(db: Session, squad: Squad, year: int) -> dict:
              "release_stage": r.release_stage, "release_stage_other": r.release_stage_other,
              "owner": r.owner, "initiative_id": r.initiative_id,
              "initiative_tag": r.initiative.tag, "initiative_title": r.initiative.title,
-             "dependency": dependency_label(r)}
+             "dependency": dependency_label(r), "nature": r.nature}
             for r in items
         ],
         # L'etat de la squad au moment de la soumission: son nom et son responsable
@@ -203,6 +203,11 @@ def pending_changes(squad_id: int, year: int | None = None, db: Session = Depend
         changed = {k: has(v) for k, v in now.items()}
     else:
         before = _slices(last.payload or {})
+        # A submission made before the jalons' nature was frozen does not know it:
+        # that missing field is not a change waiting to be submitted.
+        old = before.get("roadmap") or []
+        if old and all("nature" not in r for r in old):
+            now["roadmap"] = [{k: v for k, v in r.items() if k != "nature"} for r in now["roadmap"]]
         changed = {k: now[k] != before.get(k) for k in now}
     return {
         "last": None if last is None else {"cycle_label": last.cycle_label,
@@ -337,7 +342,10 @@ def _diff(prev: dict | None, cur: dict) -> dict:
             if pitem is None:
                 changes.append({"id": cid, "type": "added", "item": citem})
             else:
-                fields = {k: {"from": pitem.get(k), "to": v} for k, v in citem.items() if pitem.get(k) != v}
+                # A field the older submission did not record (an older payload
+                # shape) is not a change.
+                fields = {k: {"from": pitem.get(k), "to": v} for k, v in citem.items()
+                          if k in pitem and pitem.get(k) != v}
                 if fields:
                     changes.append({"id": cid, "type": "changed", "fields": fields, "item": citem})
         for pid, pitem in prev_idx.items():

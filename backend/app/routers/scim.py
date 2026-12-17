@@ -195,11 +195,46 @@ def _email_taken(db: Session, email: str, except_id: int | None = None) -> bool:
     return db.scalars(q).first() is not None
 
 
+def _disabled_by_scim(db: Session, u: User) -> bool:
+    """Was this account's last deactivation SCIM's own (or its creation, inactive)?
+
+    A revocation decided in the application (Acces menu) wins over the directory:
+    the IdP still listing the person as active must not bring them back. When
+    the trail says nothing (purged by retention), the application's decision is
+    assumed."""
+    from ..models import AuditLog
+    last = db.scalars(select(AuditLog).where(
+        AuditLog.entity == "user", AuditLog.entity_id == str(u.id),
+        AuditLog.action.in_(("scim.user_status", "scim.user_create", "access.deny", "access.approve")))
+        .order_by(AuditLog.timestamp.desc(), AuditLog.id.desc())).first()
+    return last is not None and last.action.startswith("scim.")
+
+
 def _set_active(db: Session, u: User, active: bool) -> None:
+    """Follow the directory's ``active``, within what the application decided.
+
+    * An administrator's status never changes through SCIM (refused, 403): a
+      provisioning token must not be able to lock the administrators out.
+    * ``active: true`` lets a pending account in only when the SSO settings do
+      not require an approval, and brings back a disabled account only when SCIM
+      itself had disabled it. Otherwise the status is left as it is.
+    * ``active: false`` deactivates any other account, as before."""
     before = u.status
-    if active and u.status != "active":
+    wanted = "active" if active else "disabled"
+    if u.status == wanted:
+        return
+    if u.role == "admin":
+        raise ScimError(403, "Le statut d'un administrateur ne se change pas par SCIM : "
+                             "faites-le dans l'application.", "mutability")
+    if active and u.status == "pending":
+        from ..authconfig import get_auth_config
+        if get_auth_config(db).get("require_approval", True):
+            return  # the request waits for its approval in the Acces menu
+    elif active and u.status == "disabled" and not _disabled_by_scim(db, u):
+        return  # revoked in the application: the directory does not undo it
+    if active:
         u.status = "active"
-    elif not active and u.status != "disabled":
+    else:
         u.status = "disabled"
         from .admin import _bump_session
         _bump_session(u)  # his open sessions end now

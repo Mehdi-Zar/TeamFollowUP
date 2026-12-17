@@ -153,10 +153,18 @@ export default function OrgPage() {
   };
   const openTeam = (n: OrgNode) => n.squad_id && setTeam({ id: n.squad_id, name: squadById.get(n.squad_id)?.name ?? n.title });
 
+  // Each load is numbered: an answer for a tribe left in the meantime is dropped,
+  // or it would show that tribe's chart under the tribe now picked.
+  const loadSeq = useRef(0);
   function load(tid: number | null) {
+    const seq = ++loadSeq.current;
     const q = tid ? `?tribe_id=${tid}` : "";
-    api.get<OrgNode[]>(`/api/org${q}`).then(setTree).catch((e) => setError(e.message));
-    api.get<Squad[]>(`/api/squads${q}`).then(setSquads).catch(() => {});
+    api.get<OrgNode[]>(`/api/org${q}`)
+      .then((r) => { if (seq === loadSeq.current) setTree(r); })
+      .catch((e) => { if (seq === loadSeq.current) setError(e.message); });
+    api.get<Squad[]>(`/api/squads${q}`)
+      .then((r) => { if (seq === loadSeq.current) setSquads(r); })
+      .catch(() => {});
   }
   const [searchParams] = useSearchParams();
   useEffect(() => {
@@ -332,7 +340,7 @@ export default function OrgPage() {
                     onClick={() => {
                       // An open form belongs to the tribe it was opened in: its parent
                       // box would otherwise attach the new box into the other tribe.
-                      if (tr.id !== tribeId) { setForm(null); setOpenTeams(new Set()); }
+                      if (tr.id !== tribeId) { setForm(null); setOpenTeams(new Set()); setTree(null); }
                       setTribeId(tr.id); load(tr.id);
                     }}>
               <span className="strong">{tr.name}</span>
@@ -427,7 +435,10 @@ export default function OrgPage() {
 
       {actionError && <ErrorBanner message={actionError} />}
       {form && (
-        <NodeForm form={form} squads={tribeSquads.filter((s) => !placedIds.has(s.id) || String(s.id) === String(form.squad_id))}
+        // One form per box: without a key, opening another box kept the
+        // previous one's "Other" field open.
+        <NodeForm key={form.mode === "edit" ? `edit-${form.id}` : `new-${form.parent_id ?? "top"}`}
+                  form={form} squads={tribeSquads.filter((s) => !placedIds.has(s.id) || String(s.id) === String(form.squad_id))}
                   parentOptions={parentOptions} onChange={setForm} onSave={save} onCancel={() => setForm(null)} />
       )}
     </div>

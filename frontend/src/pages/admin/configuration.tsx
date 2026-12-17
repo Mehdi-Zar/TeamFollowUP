@@ -212,22 +212,32 @@ export function LeaveTypesAdmin() {
   const upd = (id: number, patch: Partial<LeaveType>) =>
     setTypes((ts) => ts.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
+  // Each row is saved on its own: only the row the server answered for changes,
+  // so what is typed in the other rows and not saved yet stays.
   async function addType() {
     await wrap(async () => {
-      await api.post("/api/leaves/types", { label: t("leaves.add_type"), color: "#6B7280", display_order: types.length + 1 });
-      load();
+      const made = await api.post<LeaveType>("/api/leaves/types", { label: t("leaves.add_type"), color: "#6B7280", display_order: types.length + 1 });
+      setTypes((ts) => [...ts, made]);
     });
   }
   async function saveType(tp: LeaveType) {
     await wrap(async () => {
-      await api.put(`/api/leaves/types/${tp.id}`,
+      const saved = await api.put<LeaveType>(`/api/leaves/types/${tp.id}`,
         { label: tp.label, color: tp.color, display_order: tp.display_order, is_active: tp.is_active, requires_detail: tp.requires_detail });
-      load();
+      setTypes((ts) => ts.map((x) => (x.id === saved.id ? saved : x)));
     });
   }
+  // The row whose deletion waits for a second click.
+  const [deleting, setDeleting] = useState<number | null>(null);
   async function delType(id: number) {
-    if (!confirm(t("leaves.delete_confirm"))) return;
-    await wrap(async () => { await api.del(`/api/leaves/types/${id}`); load(); });
+    await wrap(async () => {
+      await api.del(`/api/leaves/types/${id}`);
+      setDeleting(null);
+      // A type still used is retired rather than deleted: the server says which.
+      const fresh = await api.get<LeaveType[]>("/api/leaves/types?include_inactive=true");
+      const after = fresh.find((x) => x.id === id);
+      setTypes((ts) => (after ? ts.map((x) => (x.id === id ? after : x)) : ts.filter((x) => x.id !== id)));
+    });
   }
 
   return (
@@ -248,7 +258,15 @@ export function LeaveTypesAdmin() {
               <span className="small">{t("leaves.type_requires_detail")}</span>
             </Toggle>
             <button className="btn-secondary btn-sm" onClick={() => saveType(tp)}>{t("action.save")}</button>
-            <button className="btn-danger btn-sm" onClick={() => delType(tp.id)} aria-label={t("action.delete")}>✕</button>
+            {deleting === tp.id ? (
+              <span className="inline" style={{ gap: 6 }}>
+                <span className="small">{t("leaves.type_delete_confirm")}</span>
+                <button className="btn-danger btn-sm" onClick={() => delType(tp.id)}>{t("action.delete")}</button>
+                <button className="btn-secondary btn-sm" onClick={() => setDeleting(null)}>{t("action.cancel")}</button>
+              </span>
+            ) : (
+              <button className="btn-danger btn-sm" onClick={() => setDeleting(tp.id)} aria-label={t("action.delete")}>✕</button>
+            )}
           </div>
         ))}
       </div>

@@ -6,7 +6,7 @@
 // bottom. Few fields, laid flat (no box inside the window). The card is saved
 // when the user changes step or closes the window. The history and the points
 // to do (one step, Suivi) save each line at once.
-import { ReactNode, useCallback, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "../../api";
 import { useI18n } from "../../i18n";
 import {
@@ -38,6 +38,10 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  // The form as last rendered: an autosave compares it to the copy it sent, so what
+  // was typed during the round trip is not replaced by the server's copy.
+  const fRef = useRef(f);
+  fRef.current = f;
 
   const take = (next: Project) => { setP(next); setF(next); setDirty(false); };
   const load = useCallback((pid: number) => {
@@ -68,9 +72,16 @@ export default function CsProjectModal({ projectId, settings, onClose, onChanged
         discount_value: f.discount_value, discount_kind: f.discount_kind,
         links: f.links.filter((l) => l.url.trim()),
       };
+      const sent = f;
       await api.put<Project>(`/api/cs/projects/${id}`, body);
-      load(id);
-      setDirty(false); onChanged();
+      // Typed since the save started: the form and its "to save" mark stay, only
+      // the server's view of the project (p) is refreshed.
+      const unchanged = () => fRef.current === sent;
+      if (unchanged()) setDirty(false);
+      api.get<Project>(`/api/cs/projects/${id}`)
+        .then((next) => { if (unchanged()) take(next); else setP(next); })
+        .catch((e) => setErr(errorText(e)));
+      onChanged();
       return true;
     } catch (e) { setErr(errorText(e)); return false; }
     finally { setBusy(false); }

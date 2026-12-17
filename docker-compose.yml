@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tribe}
       POSTGRES_USER: ${POSTGRES_USER:-tribe}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tribe}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -30,12 +30,14 @@ services:
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-tribe}
       POSTGRES_USER: ${POSTGRES_USER:-tribe}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tribe}
-      # The default below is for a laptop only: set SECRET_KEY in production
-      # (anyone could forge a session with the default).
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-prod-please-32chars-min-secret}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Required, no default: whoever knows it can sign any session. A random
+      # value of 32 characters or more (openssl rand -hex 32); the app refuses
+      # to start with a short one or the old published default.
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (openssl rand -hex 32)}
       STALENESS_THRESHOLD_DAYS: ${STALENESS_THRESHOLD_DAYS:-7}
       SEED_DEMO: ${SEED_DEMO:-false}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
       BREAKGLASS_EMAIL: ${BREAKGLASS_EMAIL:-admin@local}
       BREAKGLASS_PASSWORD: ${BREAKGLASS_PASSWORD:-}
       # Public URL of the app (what users type). Every OIDC/SAML callback URL is
@@ -93,7 +95,7 @@ services:
       PGHOST: db
       PGUSER: ${POSTGRES_USER:-tribe}
       PGDATABASE: ${POSTGRES_DB:-tribe}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-tribe}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
       # Retry delay after a failed dump. Short on purpose: the usual cause is the

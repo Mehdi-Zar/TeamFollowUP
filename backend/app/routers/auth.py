@@ -93,16 +93,27 @@ def _count_login(outcome: str) -> None:
 def _client_ip(request: Request) -> str:
     """Best-effort client IP for throttling.
 
-    Takes the LAST X-Forwarded-For hop: the one our own reverse proxy appended.
-    The first hop is whatever the client wrote in the header, and trusting it let
-    a new fake address come with every guess. Falls back to the socket peer.
-    Only used as a rate-limit key, not for authz.
+    Reads the raw X-Forwarded-For header and takes the entry just before the
+    TRUSTED_PROXY_HOPS entries our own proxies appended (default 1: a GCP ALB
+    writes "<what the client sent>, <client-ip>, <lb-ip>", so the client is the
+    second-to-last entry). Everything further left is whatever the client wrote
+    and is never trusted: a new fake address with every guess would reset the
+    per-IP budget.
+
+    request.client is NOT combined with this: uvicorn runs with
+    forwarded_allow_ips="*" (app/server.py), so it has already replaced
+    request.client.host with the FIRST X-Forwarded-For entry, the
+    client-controlled one. Only when the header is absent or shorter than the
+    trusted hops (no proxy in front, a laptop, a test) do we fall back to
+    request.client.host. Only used as a rate-limit key, not for authz; the
+    per-account counter holds whatever this returns.
     """
+    hops_trusted = max(0, int(settings.trusted_proxy_hops or 0))
     xff = request.headers.get("x-forwarded-for")
     if xff:
         hops = [h.strip() for h in xff.split(",") if h.strip()]
-        if hops:
-            return hops[-1]
+        if len(hops) > hops_trusted:
+            return hops[-1 - hops_trusted]
     return request.client.host if request.client else "unknown"
 
 
@@ -386,6 +397,16 @@ def _provision(db: Session, *, subject: str | None, email: str, name: str, group
         # Already bound to another IdP identity: an email match does not move it.
         log.warning("SSO %s refusé : %s est déjà lié à une autre identité", source, email)
         raise HTTPException(status_code=403, detail="Ce compte est déjà lié à une autre identité SSO.")
+    if (user is not None and linked_by_email and source == "oidc" and user.role == "admin"
+            and email_verified is not True):
+        # Taking over an administrator by typing their address in an IdP profile:
+        # an admin account is linked by email only when the IdP vouches for the
+        # address (email_verified true). Entra often omits the claim, which is
+        # fine for everyone else; an admin then signs in once locally, or the
+        # link is made by its IdP subject.
+        log.warning("SSO %s refusé : liaison par email d'un compte administrateur sans email vérifié (%s)",
+                    source, email)
+        raise HTTPException(status_code=403, detail="Ce compte ne se connecte pas par SSO.")
     if user is not None and linked_by_email and not user.auth_subject and not email_domain_allowed(cfg, email):
         raise HTTPException(status_code=403, detail="Votre domaine de messagerie n'est pas autorisé à accéder à cette application.")
     if user is None:
@@ -542,6 +563,36 @@ async def saml_metadata(request: Request, db: Session = Depends(get_db)):
     return Response(content=metadata, media_type="application/xml")
 
 
+# The browser that started a SAML login is the one that may finish it. The
+# AuthnRequest id was only kept server-side, so any browser could post an answer
+# to it: an attacker started a login with their own IdP account and had the
+# victim's browser post the answer, signing the victim in as the attacker (login
+# CSRF). The id now also rides in a cookie of the browser that asked, and the ACS
+# wants both. The IdP's POST is cross-site, so this cookie is SameSite=None,
+# which browsers only keep over HTTPS (COOKIE_SECURE): on plain HTTP (a local
+# run) it cannot travel and the check is skipped, as before. IdP-initiated
+# logins were never accepted (the ACS requires InResponseTo).
+SAML_REQUEST_COOKIE = "trt_saml_req"
+SAML_COOKIE_PATH = "/api/auth/saml"
+
+
+def _saml_over_https(request: Request) -> bool:
+    """Whether this browser reaches the app over HTTPS: COOKIE_SECURE (set, or
+    implied by an https PUBLIC_BASE_URL), or the request itself (the proxy's
+    X-Forwarded-Proto is honoured). Only then can the binding cookie travel."""
+    return bool(settings.cookie_secure) or request.url.scheme == "https"
+
+
+def _saml_binding_ok(request: Request, request_id: str) -> bool:
+    """True when the browser posting to the ACS is the one that started the
+    login (see SAML_REQUEST_COOKIE). Skipped only on plain HTTP (a local run)."""
+    if not _saml_over_https(request):
+        return True
+    import hmac
+    sent = request.cookies.get(SAML_REQUEST_COOKIE) or ""
+    return bool(sent) and hmac.compare_digest(sent, request_id)
+
+
 @router.get("/saml/login")
 async def saml_login(request: Request, db: Session = Depends(get_db)):
     """Start the SP-initiated SAML flow: redirect to the IdP's SSO endpoint."""
@@ -554,9 +605,15 @@ async def saml_login(request: Request, db: Session = Depends(get_db)):
     # the ACS, where the session cookie (SameSite) may not come along.
     url = auth.login(return_to=_safe_next(request.query_params.get("next")))
     # The request id is kept server-side: the ACS only accepts an answer to it.
-    remember_request(db, auth.get_last_request_id())
+    request_id = auth.get_last_request_id()
+    remember_request(db, request_id)
     db.commit()
-    return RedirectResponse(url=url)
+    response = RedirectResponse(url=url)
+    if request_id:
+        response.set_cookie(SAML_REQUEST_COOKIE, request_id, max_age=600, path=SAML_COOKIE_PATH,
+                            httponly=True, secure=_saml_over_https(request),
+                            samesite="none" if _saml_over_https(request) else "lax")
+    return response
 
 
 @router.post("/saml/acs")
@@ -576,7 +633,8 @@ async def saml_acs(request: Request, db: Session = Depends(get_db)):
     # Only an answer to a request this app sent, once: an unsolicited response
     # (login CSRF) or a replayed one is refused before any processing.
     request_id = in_response_to(form.get("SAMLResponse"))
-    if not request_id or not consume_request(db, request_id):
+    if not request_id or not _saml_binding_ok(request, request_id) \
+            or not consume_request(db, request_id):
         db.commit()
         raise HTTPException(status_code=401, detail="Authentification SAML refusée")
     auth = await make_auth(request, cfg)
@@ -601,6 +659,7 @@ async def saml_acs(request: Request, db: Session = Depends(get_db)):
     user = _provision(db, subject=nameid, email=email, name=name, groups=groups, cfg=cfg, source="saml")
     db.commit()
     response = RedirectResponse(url=_safe_next(form.get("RelayState")), status_code=303)
+    response.delete_cookie(SAML_REQUEST_COOKIE, path=SAML_COOKIE_PATH)
     _set_session(response, user)
     return response
 

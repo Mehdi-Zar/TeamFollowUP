@@ -73,6 +73,10 @@ VALID_AUTH_METHODS = ("adc", "wif", "impersonation", "key")
 # Fields that should never be returned to the client in clear text.
 SECRET_KEYS = {"gcp_credentials_json"}
 INT_KEYS = {"syslog_port"}
+# Where the entries (and the credential that authenticates them) go: a stored key
+# is not reused once one of these changes (routers/admin.py).
+DESTINATION_KEYS = ("destination", "gcs_bucket", "bq_project", "bq_dataset", "bq_table",
+                    "universe_domain", "impersonate_service_account")
 
 
 def get_log_export(db: Session, *, reveal_secrets: bool = False) -> dict:

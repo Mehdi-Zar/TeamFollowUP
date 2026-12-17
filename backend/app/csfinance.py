@@ -405,6 +405,8 @@ def workbook(db: Session, tribe_id: int, year: int, today: date, closed_keys: se
           [L["month"], L["invoiced"], L["paid"], L["m_planned"], L["expenses"]],
           [[f"{m['month']:02d}/{year}", m["invoiced"], m["paid"], m["planned"], m["expenses"]] for m in ov["months"]],
           money_cols=(2, 3, 4, 5))
+    from .sheetsafe import neutralize_workbook
+    neutralize_workbook(wb)   # a project title or label typed as "=..." stays text
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

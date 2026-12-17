@@ -19,7 +19,9 @@ file already present in the container.
 
 Leader accounts are created active and SSO-friendly: a later IdP login is matched
 by email and inherits this account (its role and squad assignments), so pre-seeding
-leaders here and wiring SSO afterwards compose cleanly.
+leaders here and wiring SSO afterwards compose cleanly. They get no local password
+unless IMPORT_DEFAULT_PASSWORD is set: a password everybody can guess on an active
+account was a door left open.
 """
 from __future__ import annotations
 
@@ -57,10 +59,11 @@ def _default_path() -> str:
             return p
     return os.path.join(DATA_DIR, "org.xlsx")
 
-# Password set on leader accounts we create. It is only used for LOCAL password
-# login; on an SSO environment the person is matched by email at first IdP login
-# and never needs it. Override with IMPORT_DEFAULT_PASSWORD if you want a specific one.
-DEFAULT_PASSWORD = os.environ.get("IMPORT_DEFAULT_PASSWORD", "changeme")
+# Password set on leader accounts we create, only when IMPORT_DEFAULT_PASSWORD is
+# set. Unset (the default), they get no local password: on an SSO environment the
+# person is matched by email at first IdP login, otherwise an administrator sets
+# one. The old built-in default ("changeme") let anyone log in as any imported leader.
+DEFAULT_PASSWORD = os.environ.get("IMPORT_DEFAULT_PASSWORD") or None
 
 
 def _to_datetime(value) -> datetime | None:
@@ -80,11 +83,18 @@ def _to_datetime(value) -> datetime | None:
 
 
 def _get_or_create_user(db: Session, email: str | None, name: str | None,
-                        role: str, tribe_id: int) -> tuple[User | None, bool]:
+                        role: str, tribe_id: int, actor: User | None = None,
+                        warnings: list[str] | None = None) -> tuple[User | None, bool]:
     """Return ``(user, created)`` for ``email``: create it (active, given
     role/tribe) if absent, otherwise sync its name/role/tribe. ``user`` is None
     when no email is provided (a leader is optional on a squad); ``created`` is
-    True only when a new account was inserted."""
+    True only when a new account was inserted.
+
+    ``actor`` is who runs the import (None: an administrator or the CLI). A
+    delegate of the Import tab acts as the tribe leader of their own tribe: an
+    existing account they could not manage in Accounts is linked but left as is.
+    What was not done as written goes to ``warnings``."""
+    warnings = warnings if warnings is not None else []
     email = (email or "").strip().lower()
     if not email:
         return None, False
@@ -92,7 +102,7 @@ def _get_or_create_user(db: Session, email: str | None, name: str | None,
     if u is None:
         u = User(email=email, display_name=person_name(email, name), role=role,
                  status="active", tribe_id=tribe_id,
-                 password_hash=hash_password(DEFAULT_PASSWORD))
+                 password_hash=hash_password(DEFAULT_PASSWORD) if DEFAULT_PASSWORD else None)
         db.add(u)
         db.flush()
         log.info("User created: %s (%s)", email, role)
@@ -103,6 +113,12 @@ def _get_or_create_user(db: Session, email: str | None, name: str | None,
     # admin section, the person running the import could lock themselves out of
     # it with their own file. Leading a squad and administering the app are not
     # exclusive, so the higher role wins.
+    if actor is not None and actor.role != ADMIN:
+        from .rbac import can_manage_user
+        if not can_manage_user(actor, u):
+            warnings.append(f"Compte {email} : hors de ce que vous pouvez gerer, "
+                            f"il n'a pas ete modifie.")
+            return u, False
     if name and "@" not in name:
         u.display_name = person_name(email, name)
     elif "@" in (u.display_name or "") or not u.display_name:
@@ -112,14 +128,27 @@ def _get_or_create_user(db: Session, email: str | None, name: str | None,
     rank = {"member": 0, "contributor": 1, "squad_leader": 2, "tribe_leader": 3, ADMIN: 4}
     if rank.get(role, 0) > rank.get(u.role, 0):
         u.role = role
-    u.tribe_id = tribe_id
+    # A tribe leader or an administrator already attached to a tribe keeps it:
+    # naming them in another tribe's file used to move them there, taking the
+    # whole tribe they lead out of their reach.
+    if u.role in (TRIBE, ADMIN) and u.tribe_id is not None and u.tribe_id != tribe_id:
+        warnings.append(f"Compte {email} : deja rattache a une autre tribe comme "
+                        f"{'administrateur' if u.role == ADMIN else 'tribe leader'}, "
+                        f"sa tribe n'a pas ete changee.")
+    else:
+        u.tribe_id = tribe_id
     return u, False
 
 
-def import_org(db: Session, data: dict) -> dict:
+def import_org(db: Session, data: dict, actor: User | None = None) -> dict:
     """Create/update the whole organisation described by ``data`` (parsed from the
     Excel or YAML input). Runs in one transaction, commits at the end, and returns
-    a summary of what was processed (for the API response / CLI log)."""
+    a summary of what was processed (for the API response / CLI log).
+
+    ``actor`` is who runs the import; None (the CLI) or an administrator may
+    import any tribe. Anyone else (a delegate of the Import tab, passed in as the
+    tribe leader of their own tribe, see tabaccess.acting_manager) imports their
+    own tribe only and never names a tribe leader."""
     from .generalconfig import reference_year
     year = int(data.get("year") or reference_year(db))
     created = {"users": 0, "squads": 0, "initiatives": 0, "platforms": 0}
@@ -151,6 +180,10 @@ def import_org(db: Session, data: dict) -> dict:
         warnings.append("L'onglet OTD n'est plus importe : un OTD se pose sur un jalon, "
                         "dans le menu OTD, par le tribe leader.")
     tribe = db.scalar(select(Tribe).where(Tribe.name == tribe_def["name"]))
+    restricted = actor is not None and actor.role != ADMIN
+    if restricted and (tribe is None or actor.tribe_id is None or tribe.id != actor.tribe_id):
+        raise ValueError("Vous ne pouvez importer que votre propre tribe : le nom de "
+                         "la tribe du fichier doit etre celui de votre tribe.")
     if tribe is None:
         tribe = Tribe(name=tribe_def["name"], description=tribe_def.get("description"), display_order=1)
         db.add(tribe)
@@ -163,36 +196,55 @@ def import_org(db: Session, data: dict) -> dict:
     if licensing.ENFORCED and tribe.id not in licensing.open_tribe_ids(db) \
             and any(data.get(k) for k in ("squads", "initiatives")):
         raise ValueError(licensing.closed_message(tribe.name))
-    if tribe_def.get("leader"):
+    if tribe_def.get("leader") and restricted:
+        if (tribe_def["leader"].get("email") or "").strip():
+            warnings.append("Le tribe leader du fichier n'a pas ete pris en compte : "
+                            "seul un administrateur nomme un tribe leader.")
+    elif tribe_def.get("leader"):
         _, c = _get_or_create_user(db, tribe_def["leader"].get("email"),
-                                   tribe_def["leader"].get("name"), TRIBE, tribe.id)
+                                   tribe_def["leader"].get("name"), TRIBE, tribe.id,
+                                   actor, warnings)
         created["users"] += c
 
     # --- Squads (matched by name within the tribe) + their squad leaders ---
     squads_by_name: dict[str, Squad] = {}
     for i, sq in enumerate(data.get("squads", []) or [], start=1):
         leader, c = _get_or_create_user(db, (sq.get("leader") or {}).get("email"),
-                                        (sq.get("leader") or {}).get("name"), SQUAD, tribe.id)
+                                        (sq.get("leader") or {}).get("name"), SQUAD, tribe.id,
+                                        actor, warnings)
         created["users"] += c
-        fields = dict(
-            name=sq["name"], tribe_id=tribe.id, description=sq.get("description"),
-            leader_user_id=leader.id if leader else None,
-            display_order=sq.get("display_order", i),
-            kpis_enabled=bool(sq.get("kpis_enabled", True)),
-            budget_enabled=bool(sq.get("budget_enabled", False)),
-            products=list(sq.get("products") or []),
-            hardware=list(sq.get("hardware") or []),
-        )
         squad = db.scalar(select(Squad).where(Squad.tribe_id == tribe.id, Squad.name == sq["name"]))
         if squad is None:
-            squad = Squad(**fields)
+            squad = Squad(
+                name=sq["name"], tribe_id=tribe.id, description=sq.get("description"),
+                leader_user_id=leader.id if leader else None,
+                display_order=sq.get("display_order") or i,
+                kpis_enabled=bool(sq["kpis_enabled"]) if sq.get("kpis_enabled") is not None else True,
+                budget_enabled=bool(sq.get("budget_enabled") or False),
+                products=list(sq.get("products") or []),
+                hardware=list(sq.get("hardware") or []),
+            )
             db.add(squad)
             db.flush()
             created["squads"] += 1
             log.info("Squad created: %s", squad.name)
         else:
-            for k, v in fields.items():
-                setattr(squad, k, v)
+            # A re-import only changes what the file states. The Squads sheet has
+            # no description nor order column, and a blank leader or budget cell
+            # is "not said", not "remove it": overwriting them wiped what had been
+            # set in the app since the first import.
+            squad.products = list(sq.get("products") or [])
+            squad.hardware = list(sq.get("hardware") or [])
+            if leader is not None:
+                squad.leader_user_id = leader.id
+            if sq.get("description") is not None:
+                squad.description = sq["description"]
+            if sq.get("display_order") is not None:
+                squad.display_order = sq["display_order"]
+            if sq.get("kpis_enabled") is not None:
+                squad.kpis_enabled = bool(sq["kpis_enabled"])
+            if sq.get("budget_enabled") is not None:
+                squad.budget_enabled = bool(sq["budget_enabled"])
         squads_by_name[squad.name] = squad
 
     def _referenced_squad(name: str | None) -> Squad | None:
@@ -363,7 +415,9 @@ def _read_xlsx(path: str) -> dict:
             "leader": {"name": ln, "email": le},
             "products": _split(products), "hardware": _split(hardware),
             "kpis_enabled": _yesno(kpis) if kpis is not None else True,
-            "budget_enabled": _yesno(budget) if budget is not None else False,
+            # Blank: not said. A new squad starts without budget, an existing one
+            # keeps its setting (import_org).
+            "budget_enabled": _yesno(budget) if budget not in (None, "") else None,
         })
     tagged = bool(header("Initiatives")) and header("Initiatives")[0].startswith("tag")
     for row in rows("Initiatives"):

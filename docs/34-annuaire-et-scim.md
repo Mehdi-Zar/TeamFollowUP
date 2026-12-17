@@ -27,6 +27,11 @@ La recherche part dès deux caractères, après une courte pause de frappe. Chaq
 personne trouvée indique sa fonction, son service, et « a un compte » quand un
 compte existe déjà pour son email. Sans annuaire configuré, rien ne change à l'écran.
 
+Quand une source ne répond pas, un non-administrateur lit seulement « annuaire
+indisponible pour le moment » (depuis 5.5.0). Le message d'origine (hôte, port,
+réponse du serveur) reste réservé aux administrateurs et au journal de
+l'application : il décrivait l'infrastructure à n'importe quel utilisateur.
+
 ## 2. Les sources prises en charge
 
 Plusieurs sources peuvent être actives en même temps. Elles sont interrogées en
@@ -194,13 +199,27 @@ façon.
 |---|---|
 | Créer (`POST /Users`) | Compte actif avec le persona et la tribe choisis ; les membres d'équipe déjà saisis avec cet email lui sont rattachés |
 | Chercher (`GET /Users?filter=...`) | `userName`, `externalId`, `emails.value`, `id` avec `eq` |
-| Mettre à jour (`PUT`, `PATCH`) | Nom, email, `externalId`, actif ou non |
-| `active: false` | Compte désactivé, sessions terminées |
+| Mettre à jour (`PUT`, `PATCH`) | Nom, email, `externalId`, actif ou non (voir les règles ci-dessous) |
+| `active: false` | Compte désactivé, sessions terminées (sauf un administrateur) |
+| `active: true` | Rétablit un compte que SCIM avait désactivé ; laisse en attente un compte qui attend sa validation ; ne rétablit pas un compte révoqué dans l'application |
 | Supprimer (`DELETE /Users`) | Compte **désactivé**, pas effacé : son historique reste |
 | Groupes | Les tribes, en lecture seule ; les écritures sont refusées |
 
 SCIM **ne change jamais le persona** d'un compte et ne peut pas créer
-d'administrateur : un jeton volé ne donne pas l'administration. Le compte de secours
+d'administrateur : un jeton volé ne donne pas l'administration.
+
+**Le statut, depuis 5.5.0.** L'application garde le dernier mot :
+
+- le statut d'un **administrateur** ne change jamais par SCIM (refus 403,
+  « faites-le dans l'application ») : un jeton de provisioning ne peut pas mettre
+  les administrateurs dehors ;
+- une **révocation décidée dans l'application** (menu Accès) n'est pas défaite par
+  un annuaire qui liste encore la personne comme active. SCIM ne rétablit qu'un
+  compte qu'il a lui-même désactivé (lu dans le journal d'audit ; si le journal a
+  été purgé, la décision de l'application est retenue) ;
+- un compte **en attente de validation** n'entre pas par `active: true` tant que
+  les réglages SSO exigent une validation (`require_approval`) : la demande reste
+  dans le menu Accès. Le compte de secours
 (break-glass) lui est invisible. Le persona et la tribe se règlent ensuite dans
 **Administration > Utilisateurs**, comme pour tout compte.
 

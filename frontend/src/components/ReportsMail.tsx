@@ -516,17 +516,24 @@ function DiffusionEditor({ initial, scopes, onClose, onSaved }: {
   }, [choices, cfg.content]);
   const pickContent = (c: "report" | "cs") => setCfg((p) => ({ ...p, content: c }));
 
+  // Each of the answers below is dropped when the settings changed since it was
+  // asked for: a late answer would show the list or the mail of older settings.
   useEffect(() => {
+    let alive = true;
     const q = cfg.tribe_id === null ? "" : `?tribe_id=${cfg.tribe_id}`;
-    api.get<Choices>(`/api/admin/diffusions/choices${q}`).then(setChoices).catch((e) => setErr(errorText(e)));
+    api.get<Choices>(`/api/admin/diffusions/choices${q}`)
+      .then((c) => { if (alive) setChoices(c); })
+      .catch((e) => { if (alive) setErr(errorText(e)); });
+    return () => { alive = false; };
   }, [cfg.tribe_id]);
   // Who receives what, for the settings as they are on screen (a short pause groups the clicks).
   useEffect(() => {
+    let alive = true;
     const h = setTimeout(() => {
       api.post<{ mails: PlanMail[] }>("/api/admin/diffusions/plan", { cfg: strip(cfg) })
-        .then((r) => setPlan(r.mails)).catch(() => setPlan([]));
+        .then((r) => { if (alive) setPlan(r.mails); }).catch(() => { if (alive) setPlan([]); });
     }, 250);
-    return () => clearTimeout(h);
+    return () => { alive = false; clearTimeout(h); };
   }, [draftKey]);
   useEffect(() => {
     if (plan && !plan.some((m) => m.key === pick)) setPick(plan[0]?.key ?? null);
@@ -1067,13 +1074,16 @@ function LivePreview({ cfg, mailKey }: { cfg: Diffusion; mailKey?: string | null
   const [loading, setLoading] = useState(true);
   const key = JSON.stringify(strip(cfg)) + (mailKey ?? "");
   useEffect(() => {
+    // A preview asked for older settings is dropped when it comes back late.
+    let alive = true;
     setLoading(true);
     const h = setTimeout(() => {
       api.post<any>("/api/admin/diffusions/preview", { cfg: strip(cfg), key: mailKey ?? null })
-        .then((m) => { setMail(m); setErr(null); }).catch((e) => { setMail(null); setErr(errorText(e)); })
-        .finally(() => setLoading(false));
+        .then((m) => { if (alive) { setMail(m); setErr(null); } })
+        .catch((e) => { if (alive) { setMail(null); setErr(errorText(e)); } })
+        .finally(() => { if (alive) setLoading(false); });
     }, 500);
-    return () => clearTimeout(h);
+    return () => { alive = false; clearTimeout(h); };
   }, [key]);
   if (err) return <div className="small muted">{err}</div>;
   if (!mail) return <Spinner />;

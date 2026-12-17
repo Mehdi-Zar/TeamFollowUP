@@ -5,10 +5,10 @@
 | Layer | Technology |
 |-------|------------|
 | Frontend | React 18, TypeScript 5, React Router 6, Vite 5 (no UI framework; custom CSS design system in `theme.css`) |
-| Backend | FastAPI 0.115, Pydantic 2, SQLAlchemy 2, Uvicorn |
+| Backend | FastAPI 0.168, Starlette 1.10, Pydantic 2, SQLAlchemy 2, Uvicorn |
 | Database | PostgreSQL 16 |
 | Migrations | Alembic 1.14 |
-| Auth | Starlette SessionMiddleware (itsdangerous), Argon2 (argon2-cffi), Authlib (OIDC), python3-saml (SAML), PyJWT |
+| Auth | Session JWT signed with PyJWT (`SECRET_KEY`), Starlette SessionMiddleware for the OIDC login in progress (derived key), Argon2 (argon2-cffi), Authlib (OIDC), python3-saml (SAML) |
 | Reporting | python-pptx (PPTX), hand-rendered HTML |
 | Observability | prometheus-client (`/metrics`), structured JSON logs, in-app log ring buffer |
 | Packaging | Multi-stage Docker (node build → python runtime serving the SPA) |
@@ -127,7 +127,10 @@ sequenceDiagram
   end
 ```
 
-In-process, single-instance scheduler started in `main.py` `@app.on_event("startup")`. It is
+In-process, single-instance scheduler started by the FastAPI `lifespan` of `main.py` (`_lifespan`:
+insecure-defaults warning, outbound trust store, then the scheduler; Starlette 1.x has no
+`@app.on_event`). Since 5.5.0 each tick runs on a worker thread (`asyncio.to_thread`), so a slow
+document render or mail server no longer freezes the HTTP answers. It is
 **not** distributed - see risks in [10](10-tech-debt-and-risk-register.md) and [ADR-0009](adr/0009-in-process-scheduler.md).
 
 ## Request → response sequence (typical authenticated read)

@@ -6,7 +6,9 @@ Two security primitives used across the auth layer:
     only the hash is ever stored.
   * Sessions are carried in a signed JWT (HS256) rather than server-side state,
     so the token itself proves identity. The signing key is ``secret_key``;
-    tokens expire after ``session_max_age_seconds``.
+    tokens expire after ``session_max_age_seconds``. A token must carry exp, iat,
+    sub and the audience ``tfu-session``: one without them is refused (tokens
+    issued before the audience existed mean signing in again).
 
 Revocation: every token carries the account's ``session_version`` ("sv"). The
 version moves on logout, on a password, role or status change (see
@@ -20,6 +22,26 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
 from .config import settings
+
+# Audience of the session token: a JWT signed with the same key for another use
+# (or by another app sharing the key) is not a session.
+SESSION_AUDIENCE = "tfu-session"
+_DECODE_OPTIONS = {"require": ["exp", "iat", "sub", "aud"]}
+
+
+def derived_key(label: str) -> str:
+    """A key for another use than signing sessions, derived from SECRET_KEY with
+    HMAC-SHA256 so one leaked cookie format never helps forge the other."""
+    import hashlib
+    import hmac
+    return hmac.new(str(settings.secret_key).encode("utf-8"), label.encode("utf-8"),
+                    hashlib.sha256).hexdigest()
+
+
+def _decode(token: str) -> dict:
+    return jwt.decode(token, settings.secret_key, algorithms=["HS256"],
+                      audience=SESSION_AUDIENCE, options=_DECODE_OPTIONS)
+
 
 # One reusable Argon2 hasher with library-default parameters.
 _ph = PasswordHasher()
@@ -107,6 +129,7 @@ def create_session_token(user_id: int, impersonator_id: int | None = None,
         "exp": int(expires_at if expires_at is not None else (now + timedelta(seconds=max_age)).timestamp()),
         "act": int(now.timestamp()),
         "sv": int(session_version or 0),
+        "aud": SESSION_AUDIENCE,
     }
     if impersonator_id is not None:
         payload["imp"] = str(impersonator_id)
@@ -123,7 +146,7 @@ def decode_session_token(token: str) -> int | None:
     treat every non-authentic token as "not logged in".
     """
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+        payload = _decode(token)
         return int(payload["sub"])
     except Exception:
         return None
@@ -134,7 +157,7 @@ def decode_session_claims(token: str) -> dict | None:
     ro as a bool: a read-only impersonation), or None on any failure. Missing "sv"/"isv" read as 0 (tokens issued before
     session versions existed stay valid once)."""
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
+        payload = _decode(token)
         imp = payload.get("imp")
         return {"sub": int(payload["sub"]),
                 "imp": int(imp) if imp is not None else None,

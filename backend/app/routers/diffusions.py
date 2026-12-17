@@ -49,13 +49,34 @@ def _own(db: Session, user: User, diffusion_id: int) -> dict:
     return cfg
 
 
-def _clean_payload(db: Session, tid: int | None, payload: dict | None) -> dict:
+def _check_addresses(db: Session, user: User | None, payload: dict, kept: dict | None) -> None:
+    """A copy by address follows the rule of a report mailed from the app
+    (reports.assert_allowed_recipient): anywhere for the admin, else one's own
+    address or an active account of one's tribe. An address the diffusion
+    already held is kept as it is, so a diffusion set up before this rule still
+    saves."""
+    if user is None or "copies" not in payload:
+        return
+    from .reports import assert_allowed_recipient
+    known = {str(c.get("value") or "").strip().lower() for c in (kept or {}).get("copies") or []
+             if isinstance(c, dict) and c.get("type") == "email"}
+    for c in payload.get("copies") or []:
+        if isinstance(c, dict) and c.get("type") == "email":
+            addr = str(c.get("value") or "").strip()
+            if addr and addr.lower() not in known:
+                assert_allowed_recipient(db, user, addr)
+
+
+def _clean_payload(db: Session, tid: int | None, payload: dict | None, user: User | None = None,
+                   kept: dict | None = None) -> dict:
     """What the screen sends, kept to what the scope may set: the bookkeeping
     goes, and in a tribe's diffusion the squads and the people named are those
-    of the tribe."""
+    of the tribe. With ``user`` (a save), the addresses typed are checked
+    (``_check_addresses``; ``kept``: the diffusion as stored)."""
     from ..reportconfig import BOOKKEEPING
     payload = {k: v for k, v in (payload or {}).items()
                if k not in BOOKKEEPING and k != "tribe_id" and not k.startswith("_")}
+    _check_addresses(db, user, payload, kept)
     if tid is None:
         for k in ("leader_tribe", "leader_squads", "squad_ids", "copy_leader", "copy_co_leaders",
                   "copy_contributors", "content", "cs_leaders", "cs_stages", "cs_intro", "cs_finance"):
@@ -198,7 +219,7 @@ def create(payload: dict = Body(...), db: Session = Depends(get_db), user: User 
     from ..reportconfig import create_diffusion
     raw = payload.get("tribe_id")
     tid = _scope(db, user, int(raw) if raw is not None else None)
-    cfg = create_diffusion(db, tid, _clean_payload(db, tid, payload))
+    cfg = create_diffusion(db, tid, _clean_payload(db, tid, payload, user))
     record_audit(db, user.id, "report_diffusion.create", entity="report_diffusion", entity_id=str(cfg["id"]),
                  detail={"tribe_id": tid, "name": cfg["name"], "enabled": cfg["enabled"]})
     db.commit()
@@ -241,7 +262,7 @@ def update(diffusion_id: int, payload: dict = Body(...), db: Session = Depends(g
     cannot change. Audited."""
     from ..reportconfig import normalize, save_diffusion
     base = _own(db, user, diffusion_id)
-    cfg = save_diffusion(db, normalize(base, _clean_payload(db, base["tribe_id"], payload)))
+    cfg = save_diffusion(db, normalize(base, _clean_payload(db, base["tribe_id"], payload, user, base)))
     record_audit(db, user.id, "report_diffusion.update", entity="report_diffusion", entity_id=str(diffusion_id),
                  detail={"tribe_id": cfg["tribe_id"], "enabled": cfg["enabled"], "weekdays": cfg["weekdays"],
                          "hour": cfg["hour"], "copies": len(cfg.get("copies") or []), "docs": cfg.get("docs")})
@@ -348,7 +369,7 @@ def reminder_send_now(diffusion_id: int, db: Session = Depends(get_db), user: Us
     reminder of the day still goes out unless this one counts for it (same day)."""
     from ..models import utcnow
     from ..report import local_now
-    from ..reportconfig import save_diffusion
+    from ..reportconfig import mark_diffusion
     from ..reportreminder import send_reminder
     from ..smtpconfig import get_smtp
     cfg = _reminder_cfg(db, user, diffusion_id)
@@ -358,8 +379,8 @@ def reminder_send_now(diffusion_id: int, db: Session = Depends(get_db), user: Us
     now = utcnow()
     res = send_reminder(db, smtp, cfg, now, trigger="reminder")
     if res["sent"]:
-        cfg["last_reminder_day"] = local_now(now).date().isoformat()
-        save_diffusion(db, cfg)
+        # Only the day, on the diffusion as stored now (not this copy of it).
+        mark_diffusion(db, diffusion_id, last_reminder_day=local_now(now).date().isoformat())
     record_audit(db, user.id, "report.reminder_now", entity="report_diffusion", entity_id=str(diffusion_id),
                  detail={"tribe_id": cfg["tribe_id"], "sent": res["sent"], "missing": res["missing"]})
     db.commit()

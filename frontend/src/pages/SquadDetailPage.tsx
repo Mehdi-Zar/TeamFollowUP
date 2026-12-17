@@ -19,7 +19,7 @@ import { usePeople } from "../components/usePeople";
 import { useModule } from "../config";
 import { fte } from "../components/RolePicker";
 import { Budget, Committee, CommitteeFrequency, DependentItem, Member, RoadmapItem, SnapshotMeta, SquadDetail, Weekday, stageTag } from "../types";
-import { Dot, FreshnessBadge, ProgressBar, Spinner, ErrorBanner, Collapsible, StageBadge } from "../components/ui";
+import { Dot, FreshnessBadge, ProgressBar, Spinner, ErrorBanner, Collapsible, StageBadge, Modal } from "../components/ui";
 import { InitiativesCard } from "../components/InitiativesCard";
 import KeyMessagesPanel from "../components/KeyMessagesPanel";
 import TeamMood from "../components/TeamMood";
@@ -430,20 +430,28 @@ function HalfHourTime({ value, onChange }: { value?: string | null; onChange: (v
  * shows for recurring frequencies, and a free-text "other" field shows when the
  * frequency is "other". Save is disabled until a name is entered.
  */
-function CommitteeModal({ initial, isNew, onSave, onClose, error }:
+function CommitteeModal({ initial, isNew, onSave, onClose, error, busy = false }:
   { initial: Partial<Committee>; isNew: boolean; onSave: (c: Partial<Committee>) => void; onClose: () => void;
-    error?: string | null }) {
+    error?: string | null; busy?: boolean }) {
   const { t } = useI18n();
   const [c, setC] = useState<Partial<Committee>>(initial);
   const people = usePeople("all");
   const set = (k: keyof Committee, v: any) => setC((prev) => ({ ...prev, [k]: v }));
   // A weekday only makes sense for recurring cadences.
   const recurring = c.frequency === "daily" || c.frequency === "weekly" || c.frequency === "biweekly";
+  // The shared window: it sits on the window stack (Escape closes only this one,
+  // not the squad window under it) and, once something is typed, neither Escape
+  // nor a click beside it throws the typing away.
+  const dirty = JSON.stringify(c) !== JSON.stringify(initial);
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 560, maxHeight: "88vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ marginTop: 0 }}>{isNew ? t("committee.new") : t("committee.edit")}</h3>
-        <div className="stack" style={{ gap: 12, marginTop: 12 }}>
+    <Modal title={isNew ? t("committee.new") : t("committee.edit")} onClose={onClose} dirty={dirty}
+           footer={<>
+             <button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
+             <button onClick={() => onSave({ ...c, name: (c.name ?? "").trim() })} disabled={busy || !c.name?.trim()}>
+               {t("action.save")}
+             </button>
+           </>}>
+        <div className="stack" style={{ gap: 12 }}>
           {error && <ErrorBanner message={error} />}
           <div>
             <label className="field-label">{t("committee.name")} *</label>
@@ -509,14 +517,7 @@ function CommitteeModal({ initial, isNew, onSave, onClose, error }:
             <span className="small">{t("committee.active")}</span>
           </label>
         </div>
-        <div className="inline" style={{ justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
-          <button className="btn-secondary" onClick={onClose}>{t("action.cancel")}</button>
-          <button onClick={() => onSave({ ...c, name: (c.name ?? "").trim() })} disabled={!c.name?.trim()}>
-            {t("action.save")}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -540,15 +541,17 @@ export function CommitteesPanel({ squad, canEdit, onChange, manageTo }:
   // the table; it used to be swallowed and the window just stayed open.
   const [err, setErr] = useState<string | null>(null);
   const fail = (e: unknown) => setErr(errorText(e));
+  // One write at a time: a double click on Save no longer creates the committee twice.
+  const [busy, setBusy] = useState(false);
   const save = (c: Partial<Committee>) => {
-    if (!c.name?.trim()) return;
+    if (!c.name?.trim() || busy) return;
     setErr(null);
+    setBusy(true);
     const done = () => { setEditing(null); onChange(); };
-    if (isNew) {
-      api.post(`/api/committees`, { ...c, squad_id: squad.id }).then(done).catch(fail);
-    } else {
-      api.put(`/api/committees/${(c as Committee).id}`, c).then(done).catch(fail);
-    }
+    const req = isNew
+      ? api.post(`/api/committees`, { ...c, squad_id: squad.id })
+      : api.put(`/api/committees/${(c as Committee).id}`, c);
+    req.then(done).catch(fail).finally(() => setBusy(false));
   };
   const remove = (id: number) => { setErr(null); api.del(`/api/committees/${id}`).then(onChange).catch(fail); };
 
@@ -606,7 +609,7 @@ export function CommitteesPanel({ squad, canEdit, onChange, manageTo }:
       )}
 
       {editing && (
-        <CommitteeModal initial={editing} isNew={isNew} onSave={save} error={err}
+        <CommitteeModal initial={editing} isNew={isNew} onSave={save} error={err} busy={busy}
                         onClose={() => { setEditing(null); setErr(null); }} />
       )}
     </Collapsible>

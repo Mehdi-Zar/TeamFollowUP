@@ -83,6 +83,12 @@ jobs:
           pub=$(openssl pkey -in "$RUNNER_TEMP/e2e-licence.pem" -pubout -outform DER | tail -c 32 | base64)
           echo "LICENCE_TEST_PUBLIC_KEY=$pub" >> "$GITHUB_ENV"
           echo "E2E_LICENCE_KEY=$RUNNER_TEMP/e2e-licence.pem" >> "$GITHUB_ENV"
+      - name: Throwaway secrets for this run
+        # The compose file has no default for them (a published default is a
+        # forged session away from an admin): fresh random values, per run.
+        run: |
+          echo "SECRET_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - name: Start the application, exactly as a deployment would
         # No .env file: the values below are the ones the suite needs and nothing
         # else, so the run cannot silently depend on somebody's local settings.

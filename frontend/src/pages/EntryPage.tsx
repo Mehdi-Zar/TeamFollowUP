@@ -104,21 +104,30 @@ export default function EntryPage() {
   // The latest request wins: switching squad or year quickly used to let an older
   // answer land last, showing squad A under squad B's name.
   const reqRef = useRef(0);
+  // Whether the squad and year on screen have loaded once. Read from a ref, not
+  // from `squad`: the first load after a switch runs in a closure that still holds
+  // the previous squad, and its failure then went to the banner of a page that
+  // was never shown, leaving the spinner turning forever.
+  const loadedRef = useRef(false);
   async function reload() {
     if (squadId === null) return;
     const n = ++reqRef.current;
     try {
       const d = await api.get<SquadDetail>(`/api/squads/${squadId}?year=${year}`);
-      if (n === reqRef.current) { setSquad(d); setActionError(null); }
+      if (n === reqRef.current) { loadedRef.current = true; setSquad(d); setActionError(null); }
     } catch (e) {
       if (n !== reqRef.current) return;
       // Without the catch a 403/404 left the spinner turning forever. Once the page
       // is up, a failed refresh is a banner, not the whole screen.
-      if (squad) setActionError(errorText(e)); else setError(errorText(e));
+      if (loadedRef.current) setActionError(errorText(e)); else setError(errorText(e));
     }
   }
   useEffect(() => {
+    loadedRef.current = false;
     setSquad(null);
+    // Another squad or year gets its own chance: the failure of the previous one
+    // no longer hides the page.
+    setError(null);
     if (squadId !== null) reload();
   }, [squadId, year]);
 
@@ -651,8 +660,9 @@ function RoadmapEditor({ squad, year, onChange, readonly, naOn, naReadonly, t, r
             naReadonly={naReadonly}
             t={t}
             roadmap={roadmap}
-            onAdd={() => setEditing(emptyJalon(year, q))}
-            onEdit={(it: RoadmapItem) => setEditing(it)}
+            // A card's failed write (status, delete) is not this window's error.
+            onAdd={() => { setErr(null); setEditing(emptyJalon(year, q)); }}
+            onEdit={(it: RoadmapItem) => { setErr(null); setEditing(it); }}
             onRemove={remove}
             onStatus={async (it: RoadmapItem, status: string) => {
               setErr(null);
@@ -782,8 +792,10 @@ function QuarterEditor({ squad, year, quarter, readonly, naOn, naReadonly, t, ro
  * with the same tag (the carried copy) is taken when it exists, else the field
  * asks for a choice.
  */
-function InitiativePicker({ tribeId, year, value, onChange, t }: {
+function InitiativePicker({ tribeId, year, value, onChange, t, lostHint = false }: {
   tribeId: number; year: number; value: number | null | undefined; onChange: (id: number | null) => void; t: any;
+  /** The window changed the year and found no initiative of the same tag there. */
+  lostHint?: boolean;
 }) {
   const [list, setList] = useState<Initiative[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -805,7 +817,9 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
   }, [tribeId, year]);
 
   useEffect(() => {
-    if (!list) return;
+    // A list that failed to load says nothing about the saved initiative: it is
+    // kept as is (it was dropped, the milestone then saved without it).
+    if (!list || loadErr) return;
     const cur = list.find((i) => i.id === value);
     if (cur) { lastTag.current = cur.tag; setLost(false); return; }
     if (value == null) return;
@@ -813,7 +827,7 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
     const same = lastTag.current
       ? list.find((i) => i.tag.localeCompare(lastTag.current!, undefined, { sensitivity: "base" }) === 0) : undefined;
     if (same) onChange(same.id); else { setLost(true); onChange(null); }
-  }, [list, value]);
+  }, [list, value, loadErr]);
 
   async function create() {
     setBusy(true); setErr(null);
@@ -848,7 +862,7 @@ function InitiativePicker({ tribeId, year, value, onChange, t }: {
         </select>
       )}
       {loadErr && <div className="small" style={{ color: "var(--red)" }}>{loadErr}</div>}
-      {lost && !creating && value == null && (
+      {(lost || lostHint) && !creating && value == null && (
         <div className="small" style={{ color: "var(--orange)" }}>{t("jalon.initiative_other_year", { year })}</div>
       )}
       {list?.length === 0 && !loadErr && (
@@ -979,6 +993,47 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, s
     details: { text: details.length ? t("jalon.step_details_n", { n: details.length }) : t("jalon.step_optional"), done: details.length > 0 },
   };
   async function save() { setSaving(true); try { await onSave(f); } finally { setSaving(false); } }
+  // A change of year carries the initiative over here, not in the picker (which
+  // is only mounted on its step): the initiative is emptied at once, so nothing
+  // saves a previous year's initiative under the new year, then the one already
+  // chosen for that year comes back (the milestone's own one, back on its year),
+  // else this year's initiative of the same tag, else a choice to make.
+  const initByYear = useRef(new Map<number, number | null>());
+  const initLists = useRef(new Map<number, Promise<Initiative[]>>());
+  const listOf = (y: number) => {
+    let l = initLists.current.get(y);
+    if (!l) {
+      l = api.get<Initiative[]>(`/api/initiatives?year=${y}&tribe_id=${tribeId}`);
+      l.catch(() => initLists.current.delete(y));
+      initLists.current.set(y, l);
+    }
+    return l;
+  };
+  const [initLost, setInitLost] = useState(false);
+  const yearSeq = useRef(0);
+  async function changeYear(y: number) {
+    const from = f.year ?? jalon.year;
+    const cur = f.initiative_id ?? null;
+    if (y === from) return;
+    const n = ++yearSeq.current;
+    initByYear.current.set(from, cur);
+    setInitLost(false);
+    const kept = initByYear.current.get(y);
+    if (kept != null) { setF((p) => ({ ...p, year: y, initiative_id: kept })); return; }
+    // null, as the picker sets it: "none chosen yet" (the type has no null).
+    setF((p) => ({ ...p, year: y, initiative_id: null as unknown as number }));
+    if (cur == null) return;
+    let next: number | null = null;
+    try {
+      const [fromList, toList] = await Promise.all([listOf(from), listOf(y)]);
+      const tag = fromList.find((i) => i.id === cur)?.tag;
+      next = tag ? toList.find((i) => i.tag.localeCompare(tag, undefined, { sensitivity: "base" }) === 0)?.id ?? null : null;
+    } catch { /* the picker says the list failed; the initiative stays to choose */ }
+    // Dropped when the year moved again meanwhile, or an initiative was picked.
+    if (n !== yearSeq.current) return;
+    setF((p) => (p.year === y && p.initiative_id == null ? { ...p, initiative_id: next as unknown as number } : p));
+    if (next == null) setInitLost(true);
+  }
   const title = f.id ? t("jalon.edit") : f.nature ? t(f.nature === "tech" ? "jalon.new_tech" : "jalon.new_func") : t("jalon.new");
   if (start) {
     return (
@@ -1069,7 +1124,8 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, s
           <div className="stack" style={{ gap: 12 }}>
             {field(t("jalon.title") + " *", "title")}
             <InitiativePicker tribeId={tribeId} year={f.year ?? jalon.year} value={f.initiative_id}
-                              onChange={(id) => set("initiative_id", id)} t={t} />
+                              lostHint={initLost}
+                              onChange={(id) => { setInitLost(false); set("initiative_id", id); }} t={t} />
             {/* The quarter and the year can change: a milestone that slips from Q4 to
                 next year's Q1 moves, it is not recreated (and keeps its links). */}
             <div className="row" style={{ gap: 12 }}>
@@ -1081,7 +1137,7 @@ function JalonModal({ jalon, members, onSave, onCancel, onDelete, onDuplicate, s
               </div>
               <div className="col">
                 <label htmlFor="jalon-year">{t("entry.header_year")}</label>
-                <select id="jalon-year" value={f.year ?? jalon.year} onChange={(e) => set("year", Number(e.target.value))}>
+                <select id="jalon-year" value={f.year ?? jalon.year} onChange={(e) => { void changeYear(Number(e.target.value)); }}>
                   {[(jalon.year ?? 0), (jalon.year ?? 0) + 1].map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>
               </div>

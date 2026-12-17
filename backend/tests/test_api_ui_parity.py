@@ -65,8 +65,20 @@ def _covers(ui: str, api: str) -> bool:
             or ("{}" in api_last and re.fullmatch(pattern(api_last), ui_last) is not None))
 
 
+def _all_routes(routes):
+    """Every route, the included routers unfolded: FastAPI 0.16x keeps an
+    included router as one entry (``original_router``) instead of copying its
+    routes into ``app.routes``. No router is included with a prefix (main.py)."""
+    for r in routes:
+        inner = getattr(r, "original_router", None)
+        if inner is not None:
+            yield from _all_routes(inner.routes)
+        else:
+            yield r
+
+
 def _api_paths() -> set[str]:
-    return {_norm(getattr(r, "path", "")) for r in app.routes
+    return {_norm(getattr(r, "path", "")) for r in _all_routes(app.routes)
             if getattr(r, "path", "").startswith("/api")}
 
 

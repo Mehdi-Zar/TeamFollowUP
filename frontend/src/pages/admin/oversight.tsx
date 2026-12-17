@@ -532,9 +532,13 @@ export function AuditAdmin() {
   const [limit, setLimit] = useState(50);
   const [offset, setOffset] = useState(0);
   const { error, wrap } = useErr();
+  // Bumped by "Retry" after a failed load.
+  const [tick, setTick] = useState(0);
 
   // Debounced so typing in the action box does not fire a request per keystroke.
   useEffect(() => {
+    // An answer for filters changed since is dropped: it would show the wrong list.
+    let alive = true;
     const handle = setTimeout(() => {
       const q = new URLSearchParams({ limit: String(limit), offset: String(offset) });
       if (action.trim()) q.set("action", action.trim());
@@ -542,21 +546,21 @@ export function AuditAdmin() {
       // <input type="date"> gives YYYY-MM-DD; widen it to cover the whole day.
       if (since) q.set("since", `${since}T00:00:00`);
       if (until) q.set("until", `${until}T23:59:59`);
-      wrap(() => api.get<AuditPage>(`/api/audit-log?${q.toString()}`)).then((d) => d && setPage(d));
+      wrap(() => api.get<AuditPage>(`/api/audit-log?${q.toString()}`)).then((d) => { if (alive && d) setPage(d); });
     }, 250);
-    return () => clearTimeout(handle);
-  }, [action, entity, since, until, limit, offset]);
+    return () => { alive = false; clearTimeout(handle); };
+  }, [action, entity, since, until, limit, offset, tick]);
 
   // Any filter change invalidates the current position in the list.
   const onFilter = (setter: (v: string) => void) => (v: string) => { setOffset(0); setter(v); };
 
   const reset = () => { setAction(""); setEntity(""); setSince(""); setUntil(""); setOffset(0); };
 
-  if (error) return <ErrorBanner message={error} />;
-  if (!page) return <Spinner />;
+  // A failed load is said above the filters, which stay usable, with a retry.
+  if (!page && !error) return <Spinner />;
 
-  const pages = Math.max(1, Math.ceil(page.total / page.limit));
-  const current = Math.floor(page.offset / page.limit) + 1;
+  const pages = page ? Math.max(1, Math.ceil(page.total / page.limit)) : 1;
+  const current = page ? Math.floor(page.offset / page.limit) + 1 : 1;
   const hasFilter = !!(action || entity || since || until);
 
   /** Who acted: a name if we still have the account, otherwise say so plainly
@@ -569,6 +573,12 @@ export function AuditAdmin() {
 
   return (
     <div className="stack" style={{ gap: 12 }}>
+      {error && (
+        <div className="stack" style={{ gap: 6 }}>
+          <ErrorBanner message={error} />
+          <div><button className="btn-secondary btn-sm" onClick={() => setTick((n) => n + 1)}>{t("common.retry")}</button></div>
+        </div>
+      )}
       <div className="card inline" style={{ gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="stack" style={{ gap: 4 }}>
           <span className="small muted">{t("admin.audit_filter_action")}</span>
@@ -597,10 +607,14 @@ export function AuditAdmin() {
         {hasFilter && (
           <button className="btn-ghost btn-sm" onClick={reset}>{t("admin.audit_reset")}</button>
         )}
-        <div className="small muted" style={{ marginLeft: "auto" }}>
-          {t("admin.audit_count", { shown: String(page.items.length), total: String(page.total) })}
-        </div>
+        {page && !error && (
+          <div className="small muted" style={{ marginLeft: "auto" }}>
+            {t("admin.audit_count", { shown: String(page.items.length), total: String(page.total) })}
+          </div>
+        )}
       </div>
+
+      {page && !error && (<>
 
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
 <Sorted storageKey="admin.audit" rows={page.items} cols={[{ key: "ts", value: (e: any) => e.timestamp }, { key: "user", value: (e: any) => who(e) }, { key: "action", value: (e: any) => e.action }, { key: "entity", value: (e: any) => e.entity ?? "" }]} search={false}>{(v) => (
@@ -652,6 +666,7 @@ export function AuditAdmin() {
           </button>
         </div>
       )}
+      </>)}
     </div>
   );
 }

@@ -59,12 +59,17 @@ export function AccessSection({ tribeId, onChanged }: { tribeId: number; onChang
   const update = (d: AccessOut) => { setData(d); onChanged?.(); };
 
   useEffect(() => {
-    setData(null); setErr(null);
+    // A late answer for the tribe shown before is dropped, and the person and the
+    // platforms picked for that tribe do not carry over to this one.
+    let alive = true;
+    setData(null); setErr(null); setPick(""); setPlats([]); setPeople([]);
     api.get<AccessOut>(`/api/steerco/leaders?tribe_id=${tribeId}`).then((d) => {
+      if (!alive) return;
       setData(d);
       setKind(d.can_name_contributors ? "contributor" : "leader");
-    }).catch((e) => setErr(errorText(e)));
-    api.get<Person[]>("/api/tribes/people").then((ps) => setPeople(ps.filter((p) => p.tribe_id === tribeId))).catch(() => {});
+    }).catch((e) => { if (alive) setErr(errorText(e)); });
+    api.get<Person[]>("/api/tribes/people").then((ps) => { if (alive) setPeople(ps.filter((p) => p.tribe_id === tribeId)); }).catch(() => {});
+    return () => { alive = false; };
   }, [tribeId]);
 
   async function run(call: () => Promise<AccessOut>) {
@@ -213,10 +218,14 @@ export function MailSettings({ tribeId, onSaved }: { tribeId: number; onSaved?: 
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setCfg(null); setErr(null); setMsg(null);
+    // A late answer for the tribe shown before must not land here: saving would
+    // then write that tribe's recipients to this one.
+    let alive = true;
+    setCfg(null); setErr(null); setMsg(null); setText("");
     api.get<MailCfg>(`/api/steerco/mail?tribe_id=${tribeId}`)
-      .then((c) => { setCfg(c); setText((c.recipients ?? []).join("\n")); })
-      .catch((e) => setErr(errorText(e)));
+      .then((c) => { if (!alive) return; setCfg(c); setText((c.recipients ?? []).join("\n")); })
+      .catch((e) => { if (alive) setErr(errorText(e)); });
+    return () => { alive = false; };
   }, [tribeId]);
 
   async function save() {

@@ -9,7 +9,7 @@ import html
 import os
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from . import pptxtpl
@@ -296,7 +296,8 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
     else:
         scope_name = rt(lang, "all_tribes")
 
-    leaves_upcoming = _upcoming_leaves(db, scope_tribe, squad_id, sq_ids, now)
+    leaves_upcoming = _upcoming_leaves(db, scope_tribe, squad_id, sq_ids, now,
+                                       whole_tribe=id_filter is None)
 
     return {
         "app_name": cfg.get("app_name") or "TeamFollowUP",
@@ -322,8 +323,10 @@ def build_report_data(db: Session, scope_tribe: int | None, year: int | None = N
 
 
 def _upcoming_leaves(db: Session, scope_tribe: int | None, squad_id: int | None,
-                     sq_ids: list[int], now: datetime) -> list[dict]:
-    """Approved/pending absences ending in the next 30 days, scoped like the report.
+                     sq_ids: list[int], now: datetime, *, whole_tribe: bool = True) -> list[dict]:
+    """Approved/pending absences ending in the next 30 days, scoped like the report:
+    the people of the squads it shows, plus the tribe's own people when it shows
+    a whole tribe (``whole_tribe``). A report showing no squad shows no absence.
     Empty list when the leaves module is disabled."""
     from .modulesconfig import get_modules, is_active
     if not is_active(get_modules(db), "leaves"):
@@ -339,12 +342,15 @@ def _upcoming_leaves(db: Session, scope_tribe: int | None, squad_id: int | None,
         uids = list(db.scalars(select(Member.user_id).where(
             Member.squad_id == squad_id, Member.user_id.isnot(None))).all())
         stmt = stmt.where(Leave.user_id.in_(uids or [-1]))
-    elif scope_tribe is not None:
-        stmt = stmt.where(Leave.tribe_id == scope_tribe)
-    elif sq_ids:
+    else:
+        if not sq_ids:
+            return []
         uids = list(db.scalars(select(Member.user_id).where(
             Member.squad_id.in_(sq_ids), Member.user_id.isnot(None))).all())
-        stmt = stmt.where(Leave.user_id.in_(uids or [-1]))
+        if scope_tribe is not None and whole_tribe:
+            stmt = stmt.where(or_(Leave.tribe_id == scope_tribe, Leave.user_id.in_(uids or [-1])))
+        else:
+            stmt = stmt.where(Leave.user_id.in_(uids or [-1]))
 
     out: list[dict] = []
     names: dict[int, str] = {}
@@ -883,12 +889,33 @@ def report_signature(data: dict) -> dict:
                 "status": r.get("status"),
                 "annual_pct": r.get("annual_pct", 0),
                 "is_stale": bool(r.get("is_stale")),
-                "milestones": {it["title"]: it["status"]
-                               for q in d.get("quarters", []) for it in q.get("items", [])},
+                # By jalon id: two jalons may share a title (docs/41 lets them).
+                # A baseline written before kept them by title ("milestones"):
+                # diff_report still reads it.
+                "jalons": {str(it["id"] if it.get("id") is not None else it["title"]):
+                           [it["title"], it["status"]]
+                           for q in d.get("quarters", []) for it in q.get("items", [])},
                 "budget": {k: b.get(k) for k in ("total", "spent", "forecast", "status")} if b else None,
                 "km": len(d.get("key_messages", [])),
             }
     return sig
+
+
+def _sig_jalons(cur: dict, prev: dict) -> tuple[dict, dict]:
+    """The jalons of one squad on both sides, ``{key: (title, status)}``, keyed
+    alike. A baseline written before the jalons were keyed by id holds them by
+    title (``milestones``): the current side is then keyed by title too, so the
+    first report after the upgrade shows no change that did not happen."""
+    def by_id(sig):
+        return {k: (v[0], v[1]) for k, v in (sig.get("jalons") or {}).items()}
+
+    def by_title(sig):
+        if "jalons" in sig:
+            return {v[0]: (v[0], v[1]) for v in sig["jalons"].values()}
+        return {t: (t, s) for t, s in (sig.get("milestones") or {}).items()}
+    if "jalons" in prev and "jalons" in cur:
+        return by_id(cur), by_id(prev)
+    return by_title(cur), by_title(prev)
 
 
 def diff_report(prev: dict | None, cur: dict, lang: str) -> dict:
@@ -910,18 +937,20 @@ def diff_report(prev: dict | None, cur: dict, lang: str) -> dict:
                 tally["moved"] += 1
             if c.get("status") != p.get("status") and p.get("status"):
                 items.append(rt(lang, "chg_status", frm=p["status"], to=c["status"]))
-            for title, stt in c["milestones"].items():
-                if title not in p["milestones"]:
+            cur_ms, prev_ms = _sig_jalons(c, p)
+            for key, (title, stt) in cur_ms.items():
+                if key not in prev_ms:
                     items.append(rt(lang, "chg_ms_new", title=title))
-                elif p["milestones"][title] != stt:
+                elif prev_ms[key][1] != stt:
+                    was = prev_ms[key][1]
                     items.append(rt(lang, "chg_ms_status", title=title,
-                                    frm=_ms_lbl(p["milestones"][title], lang), to=_ms_lbl(stt, lang)))
+                                    frm=_ms_lbl(was, lang), to=_ms_lbl(stt, lang)))
                     if stt == "done":
                         tally["delivered"] += 1
-                    if stt == "blocked" and p["milestones"][title] != "blocked":
+                    if stt == "blocked" and was != "blocked":
                         tally["blocked"] += 1
-            for title in p["milestones"]:
-                if title not in c["milestones"]:
+            for key, (title, _stt) in prev_ms.items():
+                if key not in cur_ms:
                     items.append(rt(lang, "chg_ms_removed", title=title))
             if (c.get("budget") or {}) != (p.get("budget") or {}):
                 items.append(rt(lang, "chg_budget"))
@@ -1448,7 +1477,14 @@ def send_due_weekly_reports(db: Session, now: datetime | None = None) -> int:
             continue
         if not on.get(cfg.get("content") or "report"):
             continue
-        sent += _send_schedule(db, smtp, cfg, now)
+        # One diffusion that fails (a document that does not render, a bad
+        # address) must not stop the ones after it, nor the other hourly jobs.
+        try:
+            sent += _send_schedule(db, smtp, cfg, now)
+        except Exception:
+            import logging
+            logging.getLogger("trt.report").exception("scheduled report diffusion %s failed", cfg.get("id"))
+            db.rollback()
     return sent
 
 
@@ -1614,14 +1650,16 @@ def _send_schedule(db: Session, smtp: dict, cfg: dict, now: datetime) -> int:
     Each mail of the plan is its own document with its own "what's new" baseline:
     with "only when there is something new", a squad that did not move sends
     nothing while the others go out. The day, the weekday and the hour are Paris
-    time. When the mail server refuses every mail, nothing is marked as done: the
-    next tick tries again, and no baseline moves past what nobody received (the
-    history notes the failure once a day).
+    time. A baseline moves only for a mail that was delivered (or skipped on
+    purpose): a mail the server refused keeps its "what's new" for the next try.
+    When a mail is refused the day is not closed: the keys of the mails already
+    delivered are kept (``retry_done``) and the next tries, once an hour, send
+    only the others. The history notes a failure where nothing left once a day.
     """
     from .mail import last_error
     from .mailplan import plan_for
     from .models import ReportSend
-    from .reportconfig import save_diffusion
+    from .reportconfig import mark_diffusion
 
     if not cfg.get("enabled"):
         return 0
@@ -1632,15 +1670,19 @@ def _send_schedule(db: Session, smtp: dict, cfg: dict, now: datetime) -> int:
     today = local.date().isoformat()
     if cfg.get("last_sent_day") == today:
         return 0
-    # The mail server refused everything earlier today: try again once an hour,
+    retrying = cfg.get("retry_day") == today
+    # The mail server refused a mail earlier today: try again once an hour,
     # not at every 5 minutes tick.
     if local.minute >= 5 and local >= due + timedelta(minutes=5):
+        if retrying:
+            return 0
         failed_today = db.scalars(
             select(ReportSend).where(ReportSend.diffusion_id == cfg["id"], ReportSend.trigger == "schedule",
                                      ReportSend.sent == 0, ReportSend.attempted > 0)
             .order_by(ReportSend.at.desc()).limit(1)).first()
         if failed_today and local_now(_aware(failed_today.at)).date().isoformat() == today:
             return 0
+    done = set(cfg.get("retry_done") or []) if retrying else set()
     sender = _Sender(db, smtp, cfg, now)
     only_changes = bool(cfg.get("only_when_changes"))
     why = "schedule" if cfg.get("tribe_id") is None else "tribe"
@@ -1648,10 +1690,11 @@ def _send_schedule(db: Session, smtp: dict, cfg: dict, now: datetime) -> int:
     failed: list[str] = []
     out: list[dict] = []
     baselines: list[tuple[str, dict]] = []
-    mails = plan_for(db, cfg)
+    mails = [m for m in plan_for(db, cfg) if m["key"] not in done]
     for mail in mails:
         d = sender.doc(mail)
         c = d["changes"]
+        ok = True
         if c.get("first") or not (only_changes and c["count"] == 0):
             if any(r["role"] == "to" for r in mail["recipients"]):
                 attempted += 1
@@ -1660,29 +1703,46 @@ def _send_schedule(db: Session, smtp: dict, cfg: dict, now: datetime) -> int:
                     out.append(mail)
                 else:
                     failed.append(mail["label"])
-        baselines.append((mail["key"], d["sig"]))
+                    ok = False
+        if ok:
+            baselines.append((mail["key"], d["sig"]))
     missing = list(dict.fromkeys(x["name"] for m in mails for x in m["missing"]))
-    if attempted and not sent:
+    if failed:
         import logging
         logging.getLogger("trt.report").warning(
-            "scheduled report diffusion %s: every mail failed, retrying at the next tick", cfg.get("id"))
-        last = db.scalars(select(ReportSend).where(ReportSend.diffusion_id == cfg["id"])
-                          .order_by(ReportSend.at.desc(), ReportSend.id.desc()).limit(1)).first()
-        if last is None or last.trigger != "schedule" or last.sent or \
-                local_now(_aware(last.at)).date().isoformat() != today:
-            log_send(db, cfg["id"], "schedule", attempted=attempted, failed=failed, missing=missing,
-                     error=last_error(), at=now)
-            db.commit()
+            "scheduled report diffusion %s: %d of %d mail(s) refused, retrying the refused ones within the hour",
+            cfg.get("id"), len(failed), attempted)
+        if not mark_diffusion(db, cfg["id"], retry_day=today,
+                              retry_done=sorted(done | {k for k, _ in baselines})):
+            db.rollback()  # deleted meanwhile: nothing to keep
+            return 0
+        for key, sig in baselines:
+            set_baseline(db, key, sig)
+        if cfg.get("content") == "cs" and sent:
+            from .csrecap import mark_tribe
+            mark_tribe(db, cfg["tribe_id"], now)
+        log_it = True
+        if not sent:
+            # Nothing left: noted once a day, not at every try.
+            last = db.scalars(select(ReportSend).where(ReportSend.diffusion_id == cfg["id"])
+                              .order_by(ReportSend.at.desc(), ReportSend.id.desc()).limit(1)).first()
+            log_it = last is None or last.trigger != "schedule" or bool(last.sent) or \
+                local_now(_aware(last.at)).date().isoformat() != today
+        if log_it:
+            log_send(db, cfg["id"], "schedule", sent=sent, attempted=attempted, recipients=_addresses(out),
+                     failed=failed, missing=missing, error=last_error(), at=now)
+        db.commit()
+        return sent
+    if not mark_diffusion(db, cfg["id"], last_sent_day=today, retry_day="", retry_done=[]):
+        db.rollback()  # deleted meanwhile: nothing to keep
         return 0
     for key, sig in baselines:
         set_baseline(db, key, sig)
     if cfg.get("content") == "cs" and sent:
         from .csrecap import mark_tribe
         mark_tribe(db, cfg["tribe_id"], now)
-    cfg["last_sent_day"] = today
-    save_diffusion(db, cfg)
     log_send(db, cfg["id"], "schedule", sent=sent, attempted=attempted, recipients=_addresses(out),
-             failed=failed, missing=missing, error=last_error() if failed else None, at=now)
+             failed=failed, missing=missing, error=None, at=now)
     db.commit()
     return sent
 

@@ -22,6 +22,7 @@ def secure(monkeypatch):
     monkeypatch.setattr(settings, "metrics_enabled", True)
     monkeypatch.setattr(settings, "metrics_token", "a-real-token")
     monkeypatch.setattr(settings, "breakglass_password", "a-real-admin-password")
+    monkeypatch.setattr(settings, "breakglass_email", "rescue-7f3a@example.com")
 
 
 def _keys(items):

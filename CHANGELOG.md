@@ -1,5 +1,146 @@
 # Changelog
 
+## 5.5.0 (2026-12-17)
+
+Migration `0062_import_default_password`.
+
+Version issue d'un audit complet (revue du code, valeurs par défaut dangereuses,
+pièges de configuration, dépendances) : voir docs/33.
+
+### Sécurité
+
+- **Les comptes importés n'ont plus le mot de passe « changeme ».** L'import
+  d'organisation créait les leaders actifs avec ce mot de passe, accepté par la
+  connexion locale : connaître l'email d'un leader suffisait pour entrer à sa place.
+  Ils n'ont plus de mot de passe local (connexion SSO, ou un administrateur leur en
+  pose un). La migration le retire des comptes non administrateurs qui l'avaient
+  encore. `IMPORT_DEFAULT_PASSWORD` reste possible pour en imposer un.
+- **Les délégués des onglets Import et Tribus ne nomment plus de tribe leader.** Ils
+  pouvaient nommer n'importe qui, eux compris, tribe leader de n'importe quelle
+  tribu. Un délégué qui n'est pas administrateur n'importe plus que sa propre tribu.
+- **Seul un administrateur pose un mot de passe à la création d'un compte.** Un tribe
+  leader ne révoque et ne rétablit plus un autre tribe leader, seulement les comptes
+  qu'il gère. Un tribe leader rattaché à aucune tribu ne traite aucune demande.
+- **SCIM laisse le dernier mot à l'application.** Il ne change jamais le statut d'un
+  administrateur, ne défait pas une révocation décidée dans le menu Accès, et
+  n'active pas un compte qui attend sa validation.
+- **SAML : la réponse doit revenir au navigateur qui a lancé la connexion** (cookie
+  `trt_saml_req`). Le contrôle s'applique en HTTPS.
+- **Clé de session obligatoire.** L'application refuse de démarrer avec l'ancienne
+  clé par défaut ou une clé de moins de 32 caractères, et `docker-compose.yml` exige
+  `SECRET_KEY` et `POSTGRES_PASSWORD`.
+- **Données de démonstration désactivées par défaut** (`SEED_DEMO=false`). Leurs
+  comptes prennent `SEED_DEMO_PASSWORD`, sinon un mot de passe aléatoire écrit une
+  fois dans le journal (plus de mot de passe « demo »).
+- **Cookie de session sécurisé sans réglage.** Sans `COOKIE_SECURE`, il suit
+  `PUBLIC_BASE_URL` : sécurisé dès que l'adresse est en https.
+- **`/metrics` sans jeton n'est servi qu'aux clients internes** (boucle locale,
+  réseau privé). Les erreurs de l'annuaire sont résumées pour les
+  non-administrateurs (« annuaire indisponible pour le moment »).
+- **Limite de connexion par adresse.** L'adresse du client se lit avec
+  `TRUSTED_PROXY_HOPS` (défaut 1, un load balancer) : une adresse inventée par le
+  client ne remet plus le compteur à zéro.
+- **Compte de secours.** `BREAKGLASS_EMAIL` encore à `admin@local` est signalé dans
+  Administration > Ops et au démarrage d'un déploiement.
+- **Secrets masqués.** Le mot de passe SMTP, la clé d'export des journaux et le
+  secret OIDC du bouton de test doivent être saisis de nouveau quand leur
+  destination change (hôte, port, identifiant, émetteur, bucket...).
+- **SMTP : pas d'identifiant sans TLS ou SSL.** Le mot de passe ne traverse plus le
+  réseau en clair.
+- **Onglets SMTP et Journaux réservés à l'administrateur**, comme SSO et Annuaire.
+  Un délégué de l'onglet Personas ne change plus les droits de son propre persona.
+- **Clés d'API.** Elles n'agissent plus en administrateur, respectent les licences
+  et ne peuvent plus utiliser un modèle d'export privé par `template_id`.
+- **OIDC.** Un compte administrateur existant n'est lié par son email que si l'IdP
+  confirme l'adresse (`email_verified` vrai).
+- **Autres durcissements.** `seed_fake` ne tourne qu'avec `ALLOW_FAKE_SEED=1` ; le
+  rôle contributeur est classé dans les groupes SSO ; les requêtes sortantes
+  refusent aussi les adresses IPv6 qui cachent une IPv4 interdite et les noms
+  introuvables, et les hôtes SMTP et syslog sont contrôlés ; les jetons de session
+  portent une audience et exigent `exp`, `iat` et `sub` ; le cookie de connexion en
+  cours a sa propre clé, dérivée ; seule une clé d'API (`Bearer trt_...`) échappe
+  au contrôle CSRF.
+
+### Corrections
+
+**Rapports et mails**
+
+- **Exports Excel sans formule.** Un texte saisi qui commence par « = » reste du
+  texte dans le classeur financier Customer Success et l'export des OTD.
+- **Les documents datés (« à la date du ») gardent les KPIs, la nature des jalons et
+  leurs dépendances,** et la moyenne d'avancement suit la même règle que le rapport
+  du jour.
+- **Mails refusés renvoyés une fois par heure, seulement ceux-là.** Quand le serveur
+  de mail refuse une partie des mails d'une diffusion ou d'une relance, les autres
+  ne repartent pas, et l'historique n'est plus effacé.
+- **Le planificateur ne fige plus l'application** pendant qu'il prépare les
+  documents, et n'écrase plus une modification faite par un administrateur pendant
+  ce temps.
+- **Une adresse mal formée n'arrête plus les autres diffusions.**
+- **Un tribe leader ne met plus en copie d'un rapport une adresse extérieure** à sa
+  tribu.
+- **Les absences d'un rapport se limitent à ses squads.**
+- **« Quoi de neuf » suit les jalons par leur identifiant :** deux jalons du même
+  titre ne se confondent plus.
+- **Les notifications du fil ne partent qu'aux comptes actifs.**
+
+**Écrans**
+
+- **L'owner d'un jalon reste sélectionné** quand on le modifie (il passait dans
+  « Autre »).
+- **L'initiative choisie reste** après une erreur de chargement, et revient quand on
+  change d'année.
+- **Supprimer une squad qui porte des OTD est refusé.**
+- **Un réimport garde la description, l'ordre, le leader et le budget d'une squad**
+  quand le fichier ne les renseigne pas, et ne déplace plus un tribe leader dans une
+  autre tribu.
+- **Un nom de squad reste unique** quand on la déplace dans une autre tribu.
+- **Un tag ou un titre d'initiative fait d'espaces est refusé.**
+- **Les leaders d'une squad d'une autre tribu voient les initiatives de cette
+  tribu.**
+- **Steerco : la grille du premier rapport garde les événements et les valeurs des
+  sous-indicateurs.**
+- **Les champs en liste acceptent virgules et retours à la ligne** (sous-indicateurs,
+  domaines autorisés).
+- **La saisie n'est plus perdue** pendant l'enregistrement automatique d'une fiche
+  Customer Success ni à la fermeture de la fenêtre. Le détail d'une absence reste à
+  la modification.
+- **Changer vite de tribu ou d'année n'affiche plus les données d'avant**
+  (organigramme, initiatives, réglages Steerco et Customer Success, audit, rapports
+  par mail).
+- **Un double clic ne crée plus de doublon** (messages clés, comités).
+- **La fenêtre d'un comité ne se ferme plus** par Échap ou un clic à côté une fois
+  quelque chose saisi.
+- **Le champ « % de temps » se modifie de nouveau.**
+- **Rétablir un compte garde sa tribu.**
+- **Le bouton mot de passe n'apparaît que là où il est permis,** et un compte SSO
+  peut recevoir un mot de passe local.
+- **Les lignes des types d'absence gardent les modifications pas encore
+  enregistrées.**
+- **L'écran d'audit garde ses filtres après une erreur,** avec un bouton
+  « Réessayer ».
+- **Les aperçus Steerco s'affichent dans un cadre isolé.**
+
+### Dépendances
+
+- **FastAPI 0.168.2 et Starlette 1.10.0** (le démarrage passe par un `lifespan`),
+  PyJWT 2.15.1, authlib 1.9.12, cryptography 51.0.1, pytest 9.0.3, react-router
+  7.18.8 et les outils de développement du frontend. `pip-audit` et `npm audit` ne
+  signalent plus aucune vulnérabilité connue.
+
+### À savoir avant de déployer
+
+- **Tout le monde se reconnecte une fois** (les anciennes sessions n'ont pas
+  d'audience).
+- **SMTP avec identifiant : activez TLS ou SSL,** sinon les mails ne partent plus.
+- **`SECRET_KEY` de 32 caractères aléatoires au moins est obligatoire.** Une clé déjà
+  conforme se garde.
+- **Un administrateur qui se connecte par Entra sans compte déjà lié est refusé**
+  (Entra n'envoie souvent pas `email_verified`) : il se connecte une fois en local.
+- **Les personas perdent les onglets SMTP et Journaux.**
+- **Plus d'un proxy devant l'application : renseignez `TRUSTED_PROXY_HOPS`.**
+- **Choisissez un `BREAKGLASS_EMAIL` que personne ne devine.**
+
 ## 5.4.1 (2026-12-15)
 
 - **Nouveau jalon : on choisit d'abord comment commencer.** La fenêtre s'ouvre sur

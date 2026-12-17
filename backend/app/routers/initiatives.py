@@ -85,6 +85,18 @@ def _may_create(db: Session, user: User, tribe_id: int) -> bool:
     return db.scalar(mine.limit(1)) is not None
 
 
+TAG_EMPTY = "Le tag ne peut pas être vide"
+TITLE_EMPTY = "Le titre ne peut pas être vide"
+
+
+def _required(value: str, message: str) -> str:
+    """A tag or title stripped, 422 with ``message`` when nothing is left (spaces only)."""
+    value = (value or "").strip()
+    if not value:
+        raise HTTPException(status_code=422, detail=message)
+    return value
+
+
 def _get(db: Session, initiative_id: int) -> Initiative:
     init = db.get(Initiative, initiative_id)
     if init is None:
@@ -97,9 +109,16 @@ def list_initiatives(tribe_id: int | None = Query(default=None), year: int | Non
                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """GET /api/initiatives: the initiatives of the year with their jalons.
 
-    Scope: an admin may target any ``tribe_id``; others are pinned to their tribe."""
+    Scope: an admin may target any ``tribe_id``; others are pinned to their tribe,
+    unless they report for a squad of the ``tribe_id`` asked (a squad leader of
+    another tribe's squad files its jalons under that tribe's initiatives)."""
     year = year or reference_year(db)
-    scope = _scope_tribe(user, tribe_id) if user.role == ADMIN else visible_tribe_id(user)
+    if user.role == ADMIN:
+        scope = _scope_tribe(user, tribe_id)
+    elif tribe_id is not None and tribe_id != user.tribe_id and _may_create(db, user, tribe_id):
+        scope = tribe_id
+    else:
+        scope = visible_tribe_id(user)
     q = _load(select(Initiative).where(Initiative.year == year)
               .order_by(Initiative.display_order, Initiative.tag))
     if scope is not None:
@@ -120,11 +139,12 @@ def create_initiative(payload: InitiativeCreate, db: Session = Depends(get_db),
     reports for a squad of the tribe (from the jalon window). Audited."""
     if not _may_create(db, user, payload.tribe_id):
         raise HTTPException(status_code=403, detail="Vous ne faites le reporting d'aucune squad de cette tribe")
-    tag = payload.tag.strip()
+    tag = _required(payload.tag, TAG_EMPTY)
+    title = _required(payload.title, TITLE_EMPTY)
     if tag_taken(db, payload.tribe_id, payload.year, tag):
         raise HTTPException(status_code=409, detail=TAG_TAKEN)
     init = Initiative(tribe_id=payload.tribe_id, year=payload.year, tag=tag,
-                      title=payload.title.strip(), description=(payload.description or "").strip() or None,
+                      title=title, description=(payload.description or "").strip() or None,
                       display_order=payload.display_order)
     db.add(init)
     db.flush()
@@ -143,12 +163,12 @@ def update_initiative(initiative_id: int, payload: InitiativeUpdate, db: Session
     assert_can_manage_tribe_reporting(user, init.tribe_id)
     data = payload.model_dump(exclude_unset=True)
     if "tag" in data and data["tag"] is not None:
-        tag = data["tag"].strip()
+        tag = _required(data["tag"], TAG_EMPTY)
         if tag_taken(db, init.tribe_id, init.year, tag, except_id=init.id):
             raise HTTPException(status_code=409, detail=TAG_TAKEN)
         init.tag = tag
     if data.get("title") is not None:
-        init.title = data["title"].strip()
+        init.title = _required(data["title"], TITLE_EMPTY)
     if "description" in data:
         init.description = (data["description"] or "").strip() or None
     for key in ("display_order", "is_active"):

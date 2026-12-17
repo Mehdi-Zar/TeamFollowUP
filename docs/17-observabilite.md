@@ -413,8 +413,14 @@ SECURITY: /metrics is enabled without METRICS_TOKEN while PUBLIC_BASE_URL is set
 keep /metrics off the public route, or set METRICS_TOKEN (docs/17).
 ```
 
-C'est le même mécanisme que pour la clé de signature ou le mot de passe de base
-laissés à leur valeur par défaut.
+Sans jeton, depuis 5.5.0, `/metrics` ne répond (404 sinon) qu'à un client dont
+l'adresse est interne (boucle locale, réseau privé, lien local) et qui n'est pas
+passé par un proxy (`X-Forwarded-For`, `Forwarded`) : un scraper du cluster
+fonctionne, un client qui atteint le port publié depuis l'extérieur ne lit rien.
+
+C'est le même principe que pour le mot de passe de base laissé à sa valeur par
+défaut. La clé de signature, elle, ne se contente plus d'un avertissement :
+l'application refuse de démarrer avec une clé faible.
 
 ### Tout couper
 
@@ -507,7 +513,7 @@ le bloc `groups:` a le même schéma dans les trois cas.
 | Variable | Défaut | Effet |
 |---|---|---|
 | `METRICS_ENABLED` | `true` | `false` désactive l'intercepteur et fait répondre 404 à `/metrics` |
-| `METRICS_TOKEN` | vide | vide = point d'entrée ouvert ; renseignée = jeton `Bearer` exigé |
+| `METRICS_TOKEN` | vide | vide = point d'entrée servi seulement à un client d'adresse interne (boucle locale, réseau privé, lien local) sans en-tête de proxy, 404 sinon ; renseignée = jeton `Bearer` exigé |
 
 Elles sont documentées dans les deux `.env.example` et dans le tableau des
 variables du [guide de déploiement](12-deployment-guide.md).

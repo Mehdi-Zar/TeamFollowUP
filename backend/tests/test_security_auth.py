@@ -38,8 +38,10 @@ def test_a_new_forwarded_address_per_guess_does_not_bypass_the_throttle(client, 
 
 
 def test_the_client_ip_is_the_hop_our_proxy_appended():
+    """TRUSTED_PROXY_HOPS=1 (a GCP ALB): the ALB appends "<client>, <lb>", so the
+    client is the entry just before the last one; what the client wrote is ignored."""
     class R:
-        headers = {"x-forwarded-for": "6.6.6.6, 198.51.100.7"}
+        headers = {"x-forwarded-for": "6.6.6.6, 198.51.100.7, 35.191.0.1"}
         client = None
     assert auth_router._client_ip(R()) == "198.51.100.7"
 
@@ -87,7 +89,7 @@ def test_a_token_from_before_session_versions_still_works_once(client, seeded):
     import jwt
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
-    old = jwt.encode({"sub": str(seeded["member_id"]), "iat": int(now.timestamp()),
+    old = jwt.encode({"sub": str(seeded["member_id"]), "iat": int(now.timestamp()), "aud": "tfu-session",
                       "exp": int((now + timedelta(hours=1)).timestamp())}, settings.secret_key, algorithm="HS256")
     client.cookies.set(settings.session_cookie, old)
     assert client.get("/api/auth/me").status_code == 200

@@ -129,8 +129,14 @@ def test_a_failing_source_does_not_hide_the_others(db, seeded, client):
                ldap_enabled=True, ldap_base_dn="dc=corp")
     login(client, seeded["sl_a"])
     out = client.get("/api/directory/search", params={"q": "dan"}).json()
-    assert out["sources"]["entra"]["ok"] is False and "bad secret" in out["sources"]["entra"]["error"]
+    # A squad leader learns that the source failed, not its raw error (which can
+    # name internal hosts and ports): that detail is the administrators'.
+    from app.routers.directory import DIRECTORY_SOURCE_FAILED
+    assert out["sources"]["entra"] == {"ok": False, "error": DIRECTORY_SOURCE_FAILED}
     assert [p["email"] for p in out["results"]] == ["dan@corp.example"]
+    login(client, seeded["admin"])
+    out = client.get("/api/directory/search", params={"q": "dan"}).json()
+    assert out["sources"]["entra"]["ok"] is False and "bad secret" in out["sources"]["entra"]["error"]
 
 
 def test_ldap_filter_input_is_escaped(db):

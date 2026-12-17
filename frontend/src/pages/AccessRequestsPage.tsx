@@ -132,7 +132,9 @@ export default function AccessRequestsPage() {
                   {reinstating === a.id && (
                     <div style={{ flexBasis: "100%" }}>
                       <RequestRow
-                        req={{ id: a.id, email: a.email, display_name: a.display_name, role: a.role }}
+                        req={{ id: a.id, email: a.email, display_name: a.display_name, role: a.role,
+                               // Its own tribe first: without it the first tribe of the list was offered.
+                               request_tribe_id: a.tribe_id ?? null, request_tribe: a.tribe ?? null }}
                         opts={data} roleLabel={roleLabel} t={t} submitLabel={t("access.reinstate")}
                         onApprove={(body) => { setReinstating(null); return act(() => api.post(`/api/access-requests/${a.id}/approve`, body), "access.reinstated"); }} />
                     </div>

@@ -349,6 +349,8 @@ EN: dict[str, str] = {
     "Generation PPTX indisponible (python-pptx non installe)": "PPTX export unavailable (python-pptx not installed)",
     "Génération PPTX indisponible (python-pptx non installé)": "PPTX export unavailable (python-pptx not installed)",
     "SMTP désactivé": "SMTP is disabled",
+    "La destination a changé : saisissez de nouveau le mot de passe ou le secret.":
+        "The destination changed: type the password or the secret again.",
     "La relance ne concerne que le rapport d'une tribe": "The reminder only applies to a tribe's report",
     "L'envoi de l'email a échoué (vérifiez la configuration SMTP)":
         "The email could not be sent (check the SMTP settings)",
@@ -378,6 +380,22 @@ EN: dict[str, str] = {
     "Renseignez le nom de la plateforme (onglet 'Infos').": "Enter the platform name ('Infos' tab).",
     "Renseignez le mois du rapport en cours (onglet 'Infos', format AAAA-MM).":
         "Enter the current report month ('Infos' tab, YYYY-MM format).",
+    # Backend audit fixes (access, accounts, personas, squads, tribes, initiatives, SCIM).
+    "Vous n'êtes rattaché à aucune tribe.": "You are not attached to any tribe.",
+    "Seul un administrateur rétablit ce compte.": "Only an administrator can reinstate this account.",
+    "Seul un administrateur révoque ce compte.": "Only an administrator can revoke this account.",
+    "Vous ne pouvez pas modifier les droits de votre propre persona":
+        "You cannot change the rights of your own persona",
+    "Seul un administrateur peut définir le mot de passe d'un compte":
+        "Only an administrator can set the password of an account",
+    "Cette squad porte des OTD : le tribe leader doit d'abord les retirer":
+        "This squad has OTDs: the tribe leader must remove them first",
+    "Seul un administrateur nomme le tribe leader d'une tribe": "Only an administrator names the tribe leader of a tribe",
+    "Le tag ne peut pas être vide": "The tag cannot be empty",
+    "Le titre ne peut pas être vide": "The title cannot be empty",
+    ("Le statut d'un administrateur ne se change pas par SCIM : "
+     "faites-le dans l'application."):
+        "An administrator's status cannot be changed through SCIM: do it in the application.",
 }
 
 # Field labels used by writeguard in its messages ("Le champ « titre » ...").
@@ -453,6 +471,11 @@ PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"^Envoi impossible : (?P<why>.*)$"), "Sending failed: {why}"),
     (re.compile(r"^Plateformes non validées : (?P<names>.*)$"), "Platforms not validated: {names}"),
     (re.compile(r"^Adresse invalide : (?P<a>.*)$"), "Invalid address: {a}"),
+    # Outbound guard (netguard.py).
+    (re.compile(r"^URL refusée \(nom introuvable\) : (?P<h>.*)$"), "URL refused (name not found): {h}"),
+    (re.compile(r"^URL refusée \(adresse réservée\) : (?P<h>.*)$"), "URL refused (reserved address): {h}"),
+    (re.compile(r"^Hôte refusé \(nom introuvable\) : (?P<h>.*)$"), "Host refused (name not found): {h}"),
+    (re.compile(r"^Hôte refusé \(adresse réservée\) : (?P<h>.*)$"), "Host refused (reserved address): {h}"),
     (re.compile(r"^Plusieurs plateformes s'appellent « (?P<name>.*) »\. Renommez-en une pour lever l'ambiguïté\.$"),
      "Several platforms are named \"{name}\". Rename one to remove the ambiguity."),
 ]

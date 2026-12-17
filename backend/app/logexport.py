@@ -150,6 +150,11 @@ def _send_syslog(cfg: dict, entries: list[dict]) -> tuple[bool, str]:
     app_name = (cfg.get("syslog_app_name") or "tribe-cockpit").strip()
     if not host:
         raise LogExportError("Hôte syslog manquant.")
+    from .netguard import BlockedURL, check_outbound_host
+    try:
+        check_outbound_host(host, port)
+    except BlockedURL as exc:
+        raise LogExportError(str(exc))
 
     hostname = socket.gethostname()
     messages = []

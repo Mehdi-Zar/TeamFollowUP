@@ -11,6 +11,8 @@ Settings live in the diffusion itself::
     "reminder_contributors": false,  # the squads' contributors too
     "reminder_text": "",           # an opening line, optional
     "last_reminder_day": ""        # bookkeeping: the day already reminded
+    "reminder_retry_day": ""       # bookkeeping: a day some reminders were refused
+    "reminder_done": []            # bookkeeping: who got it that day (user ids)
 
 * **Not up to date**: no reporting submitted (models.ReportSnapshot) since the
   diffusion's last report actually sent (schedule or "send now"), or in the last
@@ -19,7 +21,10 @@ Settings live in the diffusion itself::
   asked), one mail per person listing all their squads. The tribe leader is not
   reminded: the evening report tells them who did not update (``late_note``).
 * **When**: once a day at most (``last_reminder_day``), and only while the
-  diffusion itself is on: the mail names the time the report leaves.
+  diffusion itself is on: the mail names the time the report leaves. When the
+  mail server refuses some reminders, the people already reminded are kept
+  (``reminder_done``) and the others are tried again once an hour that day; a
+  refusal where nothing left is noted in the history once a day.
 """
 from __future__ import annotations
 
@@ -39,6 +44,8 @@ REMINDER_DEFAULTS = {
     "reminder_contributors": False,
     "reminder_text": "",
     "last_reminder_day": "",
+    "reminder_retry_day": "",
+    "reminder_done": [],
 }
 MAX_TEXT = 2000
 # Sends that count as "the report went out" (not a test, not a reminder).
@@ -61,6 +68,9 @@ def clean(cfg: dict) -> None:
     cfg["reminder_minute"] = cfg["reminder_minute"] // 5 * 5
     cfg["reminder_text"] = str(cfg.get("reminder_text") or "").strip()[:MAX_TEXT]
     cfg["last_reminder_day"] = str(cfg.get("last_reminder_day") or "")
+    cfg["reminder_retry_day"] = str(cfg.get("reminder_retry_day") or "")
+    done = cfg.get("reminder_done")
+    cfg["reminder_done"] = [int(x) for x in done if isinstance(x, int)] if isinstance(done, list) else []
 
 
 def applies(cfg: dict) -> bool:
@@ -200,28 +210,46 @@ def reminder_mail(db: Session, cfg: dict, person: dict, now: datetime, lang: str
     return subject, layout(title, tribe.name, body, footer=footer(lang, "report_reminder"))
 
 
-def send_reminder(db: Session, smtp: dict, cfg: dict, now: datetime, trigger: str = "reminder") -> dict:
-    """Send the reminder of a diffusion now. Logs it in the diffusion's history.
-    Returns ``{"sent", "attempted", "failed", "missing"}``; the caller commits."""
+def _refused_today(db: Session, cfg: dict, now: datetime, trigger: str) -> bool:
+    """True when the latest line of the history is a reminder of today where
+    nothing left (the refusal is already noted)."""
+    from .report import local_now
+    last = db.scalars(select(ReportSend).where(ReportSend.diffusion_id == int(cfg["id"]))
+                      .order_by(ReportSend.at.desc(), ReportSend.id.desc()).limit(1)).first()
+    return (last is not None and last.trigger == trigger and not last.sent and last.attempted > 0
+            and local_now(_aware(last.at)).date() == local_now(now).date())
+
+
+def send_reminder(db: Session, smtp: dict, cfg: dict, now: datetime, trigger: str = "reminder",
+                  skip: set[int] | None = None, quiet_repeat: bool = False) -> dict:
+    """Send the reminder of a diffusion now, to everyone due but the user ids in
+    ``skip`` (already reminded today). Logs it in the diffusion's history; with
+    ``quiet_repeat``, a refusal where nothing left is not logged again the same
+    day. Returns ``{"sent", "attempted", "failed", "missing", "reached"}``
+    (``reached``: the user ids reminded); the caller commits."""
     from .mail import last_error, send_email
     from .mailbody import instance_lang
     from .report import log_send
     lang = instance_lang(db)
-    sent, attempted, failed, missing = 0, 0, [], []
+    sent, attempted, failed, missing, reached = 0, 0, [], [], []
     for p in plan(db, cfg, now):
         if p["user"] is None:
             missing += [r["squad"].name for r in p["squads"]]
+            continue
+        if skip and p["user"].id in skip:
             continue
         attempted += 1
         subject, html = reminder_mail(db, cfg, p, now, lang)
         if send_email(smtp, p["email"], subject, html, html=True, lang=lang):
             sent += 1
+            reached.append(p["user"].id)
         else:
             failed.append(p["name"])
     if attempted or missing:
-        log_send(db, cfg["id"], trigger, sent=sent, attempted=attempted, recipients=sent,
-                 failed=failed, missing=missing, error=last_error() if failed else None, at=now)
-    return {"sent": sent, "attempted": attempted, "failed": failed, "missing": missing}
+        if not (quiet_repeat and attempted and not sent and _refused_today(db, cfg, now, trigger)):
+            log_send(db, cfg["id"], trigger, sent=sent, attempted=attempted, recipients=sent,
+                     failed=failed, missing=missing, error=last_error() if failed else None, at=now)
+    return {"sent": sent, "attempted": attempted, "failed": failed, "missing": missing, "reached": reached}
 
 
 def send_due_reminders(db: Session, now: datetime | None = None) -> int:
@@ -231,7 +259,7 @@ def send_due_reminders(db: Session, now: datetime | None = None) -> int:
     mails sent."""
     from .modulesconfig import get_modules, is_active
     from .report import local_now
-    from .reportconfig import list_diffusions, save_diffusion
+    from .reportconfig import list_diffusions, mark_diffusion
     from .smtpconfig import get_smtp
     now = now or utcnow()
     if not is_active(get_modules(db), "review", "weekly_report"):
@@ -252,12 +280,27 @@ def send_due_reminders(db: Session, now: datetime | None = None) -> int:
             continue
         if cfg.get("last_sent_day") == today:
             continue  # the report already left today: too late to remind
-        res = send_reminder(db, smtp, cfg, now)
-        if res["attempted"] and not res["sent"]:
-            continue  # the mail server refused everything: try again at the next tick
-        cfg["last_reminder_day"] = today
-        save_diffusion(db, cfg)
-        db.commit()
+        retrying = cfg.get("reminder_retry_day") == today
+        # Refused earlier today: try again once an hour, not at every tick.
+        if retrying and local.minute >= 5 and local >= due + timedelta(minutes=5):
+            continue
+        done = set(cfg.get("reminder_done") or []) if retrying else set()
+        try:
+            res = send_reminder(db, smtp, cfg, now, skip=done, quiet_repeat=True)
+            if res["failed"]:
+                # Some were refused: keep who got it, try the others later.
+                fields = {"reminder_retry_day": today, "reminder_done": sorted(done | set(res["reached"]))}
+            else:
+                fields = {"last_reminder_day": today, "reminder_retry_day": "", "reminder_done": []}
+            if not mark_diffusion(db, cfg["id"], **fields):
+                db.rollback()  # deleted meanwhile
+                continue
+            db.commit()
+        except Exception:
+            import logging
+            logging.getLogger("trt.report").exception("reporting reminder of diffusion %s failed", cfg.get("id"))
+            db.rollback()
+            continue
         total += res["sent"]
     return total
 

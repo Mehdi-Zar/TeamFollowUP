@@ -69,12 +69,73 @@ def _without_masks(payload: dict, keys) -> dict:
     return {k: v for k, v in (payload or {}).items() if not (k in keys and v == SECRET_MASK)}
 
 
+# Where a stored secret is sent. A mask (or no value) means "keep the stored
+# secret", which is only safe while the secret keeps going to the same place:
+# otherwise whoever edits the screen could point the host at their own server
+# and receive the password without ever seeing it.
+_SMTP_DESTINATION = ("host", "port", "username", "use_tls", "use_ssl")
+_OIDC_DESTINATION = ("oidc_issuer_url", "oidc_client_id")
+
+
+def _norm(value):
+    if isinstance(value, str):
+        return value.strip().rstrip("/").lower()
+    return value
+
+
+def _destination_changed(payload: dict, stored: dict, keys) -> bool:
+    """True when ``payload`` sets one of ``keys`` to a value other than the stored one."""
+    for k in keys:
+        if k not in (payload or {}):
+            continue
+        new, old = payload[k], stored.get(k)
+        if k == "port":
+            try:
+                new, old = int(new), int(old)
+            except (TypeError, ValueError):
+                return True
+        elif isinstance(old, bool) or isinstance(new, bool):
+            new, old = bool(new), bool(old)
+        if _norm(new) != _norm(old):
+            return True
+    return False
+
+
+def _secret_kept(payload: dict, secret: str) -> bool:
+    """The payload does not give a new value for ``secret`` (absent, empty or masked)."""
+    v = (payload or {}).get(secret)
+    return v is None or v == "" or v == SECRET_MASK
+
+
+def _refuse_secret_to_new_destination(payload: dict, stored: dict, secret: str, keys) -> None:
+    """422 when the stored ``secret`` would be reused for a changed destination."""
+    if stored.get(secret) and _secret_kept(payload, secret) and _destination_changed(payload, stored, keys):
+        raise HTTPException(status_code=422,
+                            detail="La destination a changé : saisissez de nouveau le mot de passe ou le secret.")
+
+
 def _assert_persona_edit_allowed(db: Session, actor: User, incoming: list, current: list[dict]) -> None:
     """What a delegate of the Personas tab may not do: change the Administration
     tabs of their own persona, grant a tab they do not hold, or touch the admin
     persona. (Holding this tab used to mean granting oneself every other tab.)"""
     from ..tabaccess import has_tab
+    from ..personasconfig import BUILTINS, _default_caps, _normalize_caps
     cur = {p["key"]: p for p in current}
+    # The capabilities of one's own persona are as much one's own rights as its
+    # tabs: a delegate used to widen them freely. Compared on what would be
+    # stored (set_personas): a built-in left out of the list returns to its
+    # default capabilities, which is a change too.
+    own = actor.role
+    if own in cur:
+        sent = next((p for p in incoming if isinstance(p, dict) and p.get("key") == own), None) \
+            if isinstance(incoming, list) else None
+        if sent is not None:
+            new_caps = _normalize_caps(sent.get("caps"))
+        else:
+            new_caps = _default_caps(own) if own in BUILTINS else None  # custom left out: removed
+        if new_caps is not None and new_caps != _normalize_caps(cur[own].get("caps")):
+            raise HTTPException(status_code=403,
+                                detail="Vous ne pouvez pas modifier les droits de votre propre persona")
     for p in incoming if isinstance(incoming, list) else []:
         if not isinstance(p, dict) or not p.get("key"):
             continue
@@ -157,6 +218,14 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db), actor: User 
     if actor.role != "admin" and payload.tribe_id not in (None, actor.tribe_id):
         raise HTTPException(status_code=403, detail="Vous ne pouvez créer des utilisateurs que dans votre tribe")
     _check_tribe(db, tribe_id)
+    # A local password is the administrator's to give, as on update: a tribe
+    # leader creating an account with a password they know, for an e-mail a
+    # later SSO login is matched to, would hold that person's account.
+    if payload.password:
+        if actor.role != ADMIN:
+            raise HTTPException(status_code=403,
+                                detail="Seul un administrateur peut définir le mot de passe d'un compte")
+        _validate_password(payload.password)
     email = payload.email.lower().strip()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=409, detail="Email déjà utilisé")
@@ -323,6 +392,9 @@ def test_auth_config(request: Request, payload: dict = Body(...), db: Session = 
 
     provider = (payload.get("provider") or "").lower()
     cfg = get_auth_config(db, request)
+    if provider == "oidc":
+        _refuse_secret_to_new_destination(payload.get("config") or {}, cfg,
+                                          "oidc_client_secret", _OIDC_DESTINATION)
     # Draft values from the form win, but only for keys we actually manage.
     for key, value in _without_masks(payload.get("config") or {}, _AUTH_SECRETS).items():
         if key in cfg:
@@ -350,7 +422,8 @@ def read_smtp_config(db: Session = Depends(get_db), admin: User = Depends(requir
 @router.put("/smtp-config")
 def update_smtp_config(payload: dict = Body(...), db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """PUT /api/admin/smtp-config: update the SMTP config. Admin only; audited."""
-    from ..smtpconfig import set_smtp
+    from ..smtpconfig import get_smtp, set_smtp
+    _refuse_secret_to_new_destination(payload, get_smtp(db), "password", _SMTP_DESTINATION)
     cfg = set_smtp(db, _without_masks(payload, _SMTP_SECRETS))
     record_audit(db, admin.id, "smtp_config.update", entity="smtp", detail={"enabled": cfg["enabled"], "host": cfg["host"]})
     db.commit()
@@ -560,7 +633,11 @@ def update_log_export_config(payload: dict = Body(...), db: Session = Depends(ge
                              admin: User = Depends(require_admin)):
     """PUT /api/admin/log-export-config: update the log-export config. Admin
     only; audited."""
-    from ..logexportconfig import set_log_export
+    from ..logexportconfig import DESTINATION_KEYS, get_log_export, set_log_export
+    stored = get_log_export(db, reveal_secrets=True)
+    # The service-account key only authenticates with auth_method "key".
+    if (payload.get("auth_method") or stored.get("auth_method")) == "key":
+        _refuse_secret_to_new_destination(payload, stored, "gcp_credentials_json", DESTINATION_KEYS)
     cfg = set_log_export(db, payload)
     record_audit(db, admin.id, "log_export_config.update", entity="log_export",
                  detail={"enabled": cfg["enabled"], "destination": cfg["destination"]})
@@ -969,7 +1046,13 @@ async def import_org_upload(
     if not data or not (data.get("tribe") or {}).get("name"):
         raise HTTPException(status_code=400, detail="Le fichier doit définir une tribe (onglet 'Tribe' rempli).")
     try:
-        summary = import_org(db, data)
+        # A delegate of the Import tab imports their own tribe, as its tribe
+        # leader would (no other tribe, no tribe leader named): the tab used to
+        # let them make anyone, themselves included, leader of any tribe.
+        summary = import_org(db, data, admin if admin.role == ADMIN
+                             else acting_manager(db, admin, "import"))
+    except HTTPException:
+        raise
     except Exception as exc:  # bad references, malformed cells, etc.
         db.rollback()
         raise HTTPException(status_code=400, detail=f"Import impossible : {exc}")

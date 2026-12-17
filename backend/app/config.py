@@ -10,6 +10,7 @@ The settings object is built once and cached (:func:`get_settings`) so the
 whole process shares one immutable configuration; import ``settings`` to use it.
 """
 from functools import lru_cache
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,7 +30,8 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-in-prod-please-32chars-min-secret"
     session_cookie: str = "trt_session"
     session_max_age_seconds: int = 60 * 60 * 12  # 12h
-    # Session cookie hardening - set COOKIE_SECURE=true behind TLS in production.
+    # Session cookie hardening. Left unset, it follows PUBLIC_BASE_URL: true when
+    # the public URL is https (see _secure_behind_https), false on a laptop.
     cookie_secure: bool = False
     cookie_samesite: str = "lax"  # lax | strict | none
 
@@ -71,6 +73,11 @@ class Settings(BaseSettings):
     # --- Hardening / retention ---
     login_max_attempts: int = 10        # per IP per window (0 = disabled)
     login_window_seconds: int = 300     # 5 min
+    # How many reverse proxies in front of the app append their own entry to
+    # X-Forwarded-For. The client IP used by the login throttle is the entry
+    # just before theirs. 1 = a GCP Application Load Balancer, which appends
+    # "<client-ip>, <load-balancer-ip>" to whatever the client sent.
+    trusted_proxy_hops: int = 1
     audit_retention_days: int = 0       # 0 = keep forever
 
     # --- Database ---
@@ -84,7 +91,10 @@ class Settings(BaseSettings):
     staleness_threshold_days: int = 7
 
     # --- Seed ---
-    seed_demo: bool = True
+    # Off unless asked: the demo dataset creates accounts, an administrator among
+    # them. Their password is SEED_DEMO_PASSWORD, else a random one logged once.
+    seed_demo: bool = False
+    seed_demo_password: str = ""
 
     # --- Breaking-glass ---
     breakglass_email: str = "admin@local"
@@ -112,6 +122,15 @@ class Settings(BaseSettings):
     saml_sp_cert: str = ""
     saml_sp_key: str = ""
 
+    @model_validator(mode="after")
+    def _secure_behind_https(self) -> "Settings":
+        """An https public URL means TLS in front: the cookies go Secure (and the
+        SAML request binding applies) unless COOKIE_SECURE says otherwise."""
+        if "cookie_secure" not in self.model_fields_set \
+                and (self.public_base_url or "").lower().startswith("https://"):
+            self.cookie_secure = True
+        return self
+
     @property
     def database_url(self) -> str:
         """Assemble the SQLAlchemy connection URL from the postgres_* parts.
@@ -123,6 +142,18 @@ class Settings(BaseSettings):
             f"postgresql+psycopg2://{self.postgres_user}:{self.postgres_password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+
+# A session key the app must refuse to run with: the default written in this
+# repository (anyone can read it, so anyone could sign a session), or one too
+# short to resist guessing.
+MIN_SECRET_KEY_LENGTH = 32
+
+
+def weak_secret_key(value: str | None) -> bool:
+    """True when ``value`` must not sign sessions (see MIN_SECRET_KEY_LENGTH)."""
+    v = (value or "").strip()
+    return v.startswith("change-me") or len(v) < MIN_SECRET_KEY_LENGTH
 
 
 @lru_cache

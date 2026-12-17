@@ -222,7 +222,9 @@ function TemplatesTab({ cat, onOpen }: { cat: Catalog; onOpen: (id: number) => v
         <DocPicker cat={cat} value={kind} onChange={setKind} />
         <div className="inline">
           <button className="btn-secondary btn-sm" onClick={() => setImporting(true)}>{t("studio.import_file")}</button>
-          <button className="btn btn-sm" onClick={() => setCreating(true)}>{t("studio.new_template")}</button>
+          {/* Waits for the list: the new template starts from the standard one,
+              which is only known once the list is in. */}
+          <button className="btn btn-sm" disabled={!rows} onClick={() => setCreating(true)}>{t("studio.new_template")}</button>
         </div>
       </div>
       <div className="small muted">{t("studio.templates_hint")}</div>
@@ -452,7 +454,7 @@ function TemplateEditor({ id, applyTo, cat, themes, assets, onClose, onLib }: {
     setBusy(true);
     try {
       await downloadPost("/api/exports/render", { doc_kind: d.doc_kind, spec, template_id: d.id, context: ctx }, `${d.doc_kind}.pptx`);
-    } catch (e: any) { setErr(e?.message || String(e)); } finally { setBusy(false); }
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   }
 
   if (err && !d) return <ErrorBanner message={err} />;

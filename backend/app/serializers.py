@@ -100,18 +100,24 @@ def dependency_label(r) -> str | None:
     return ", ".join(labels) or None
 
 
-def roadmap_item_out(r) -> RoadmapItemOut:
+def roadmap_item_out(r, dependents: dict[int, int] | None = None) -> RoadmapItemOut:
     """Jalon DTO, enriched with the resolved dependency label and its initiative's
-    tag and title. Nothing about an OTD: it is confidential (docs/41)."""
+    tag and title. Nothing about an OTD: it is confidential (docs/41).
+
+    ``dependents`` is {jalon id: how many jalons wait on it}, computed once by a
+    caller serializing many jalons (squad_detail); without it, one query here."""
     out = RoadmapItemOut.model_validate(r)
     out.dependency_label = dependency_label(r)
     from .schemas import DependencyOut
     out.dependency_list = [DependencyOut(**d) for d in dependency_entries(r)]
     from sqlalchemy.orm import object_session
     from .jalondeps import dependents_counts
-    sess = object_session(r)
-    if sess is not None and getattr(r, "id", None) is not None:
-        out.dependents_count = dependents_counts(sess, [r.id]).get(r.id, 0)
+    if dependents is not None and getattr(r, "id", None) is not None:
+        out.dependents_count = dependents.get(r.id, 0)
+    else:
+        sess = object_session(r)
+        if sess is not None and getattr(r, "id", None) is not None:
+            out.dependents_count = dependents_counts(sess, [r.id]).get(r.id, 0)
     init = getattr(r, "initiative", None)
     out.initiative_tag = init.tag if init is not None else None
     out.initiative_title = init.title if init is not None else None
@@ -168,6 +174,13 @@ def squad_detail(squad: Squad, year: int, threshold: int, privileged: bool = Fal
     tracking is enabled for the squad - otherwise `budget` is None."""
     progress = st.year_progress(squad, year)
     na = st.quarter_na(squad, year)
+    items = sorted((r for r in squad.roadmap_items if r.year == year),
+                   key=lambda x: (x.quarter, x.display_order, x.id))
+    # One query for every jalon of the year, not one per jalon.
+    from sqlalchemy.orm import object_session
+    from .jalondeps import dependents_counts
+    sess = object_session(squad)
+    dependents = dependents_counts(sess, [r.id for r in items]) if sess is not None else None
     return SquadDetail(
         id=squad.id,
         tribe_id=squad.tribe_id,
@@ -195,8 +208,7 @@ def squad_detail(squad: Squad, year: int, threshold: int, privileged: bool = Fal
         counts=st.counts(squad, year),
         quarter_progress={str(q): {"progress_pct": progress[q], "not_applicable": q in na}
                           for q in (1, 2, 3, 4)},
-        roadmap_items=[roadmap_item_out(r) for r in
-                       sorted(squad.roadmap_items, key=lambda x: (x.quarter, x.display_order, x.id)) if r.year == year],
+        roadmap_items=[roadmap_item_out(r, dependents) for r in items],
         kpis=[KpiOut.model_validate(k) for k in sorted(squad.kpis, key=lambda x: x.id)],
         members=[MemberOut.model_validate(m) for m in sorted(squad.members, key=lambda x: (x.display_order, x.id))],
         # Those of the reporting in progress, else those of the last submitted one

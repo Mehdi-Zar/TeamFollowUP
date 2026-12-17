@@ -41,6 +41,15 @@ KEEPALIVE_TIMEOUT = int(os.environ.get("KEEPALIVE_TIMEOUT", "620"))
 def main() -> None:
     """Entry point: configure logging, then run the HTTP uvicorn server."""
     configure_logging(settings.log_format, settings.log_level)
+    # The session key signs every login: with the default written in this
+    # repository (or a short one), anyone could sign an administrator's session.
+    # The app does not serve rather than serve like that.
+    from .config import MIN_SECRET_KEY_LENGTH, weak_secret_key
+    if weak_secret_key(settings.secret_key):
+        log.critical("SECURITY: SECRET_KEY is the default or shorter than %d characters. "
+                     "Set a random SECRET_KEY (for example: openssl rand -hex 32); "
+                     "the app will not start without one.", MIN_SECRET_KEY_LENGTH)
+        raise SystemExit(1)
     # A runtime log-level override set from Admin > Ops is persisted in the DB and
     # re-applied here so it survives restarts; otherwise the env default stands.
     from . import logbuffer

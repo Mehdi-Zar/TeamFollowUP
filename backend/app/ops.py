@@ -75,6 +75,12 @@ def secret_key_is_weak() -> bool:
     return key.startswith("change-me") or len(key) < 32
 
 
+def breakglass_email_is_default() -> bool:
+    """The emergency account still uses the shipped address (admin@local)."""
+    from .config import settings
+    return (settings.breakglass_email or "").strip().lower() == "admin@local"
+
+
 def insecure_defaults() -> list[dict]:
     """Which shipped defaults are still in use, and how bad each one is here.
 
@@ -108,6 +114,11 @@ def insecure_defaults() -> list[dict]:
     if settings.breakglass_password and settings.breakglass_password == "changeme-admin":
         out.append({"key": "BREAKGLASS_PASSWORD", "severity": sev,
                     "detail": "The emergency administrator still has the example password."})
+    if looks_deployed and breakglass_email_is_default():
+        out.append({"key": "BREAKGLASS_EMAIL", "severity": "warning",
+                    "detail": "The emergency administrator is still admin@local, the address "
+                              "written in the repository: an attacker knows which account to "
+                              "lock out with failed logins. Set BREAKGLASS_EMAIL."})
     return out
 
 

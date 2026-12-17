@@ -415,8 +415,12 @@ def update_squad(squad_id: int, payload: SquadUpdate, db: Session = Depends(get_
     # takes them out of the contributors (leading includes the reporting).
     if data.get("leader_user_id"):
         _name_leader(db, user, squad, data.pop("leader_user_id"))
-    if "name" in data and data["name"] != squad.name:
-        _assert_unique_name(db, data.get("tribe_id", squad.tribe_id), data["name"], exclude=squad.id)
+    # Unique in the tribe it ends up in: a rename, and a move too (moving a squad
+    # into a tribe that already has one of that name made two of them).
+    new_name = data.get("name", squad.name)
+    new_tribe = data.get("tribe_id", squad.tribe_id)
+    if new_name != squad.name or new_tribe != squad.tribe_id:
+        _assert_unique_name(db, new_tribe, new_name, exclude=squad.id)
     # Moving to another tribe takes everything that hung on the old one with it,
     # or lets it go: its org box, the initiatives and management commitments of
     # the old tribe no longer point at it, its own commitments move with it, and
@@ -442,6 +446,13 @@ def delete_squad(squad_id: int, db: Session = Depends(get_db), user: User = Depe
     if squad is None:
         raise HTTPException(status_code=404, detail="Squad introuvable")
     assert_tribe_scope(user, squad.tribe_id)
+    # Its OTDs are commitments that weigh on a bonus (docs/41): the cascade used
+    # to erase them silently. Like a jalon or a tribe, refused while there is one.
+    from ..models import Otd
+    if db.scalar(select(Otd.id).where(Otd.squad_id == squad_id)
+                 .execution_options(all_tribes=True).limit(1)) is not None:
+        raise HTTPException(status_code=409,
+                            detail="Cette squad porte des OTD : le tribe leader doit d'abord les retirer")
     # Detach references not owned by the squad (keep the org boxes and feed posts).
     for node in db.scalars(select(OrgNode).where(OrgNode.squad_id == squad_id)).all():
         node.squad_id = None

@@ -26,9 +26,10 @@ is. That's it. Everything below is detail around those two moves.
    things: its **host**, **port** (usually 5432), **database name**, **user**, and
    **password**. You'll hand these to the app in the next step. → §3, §4.
 3. **Prepare the settings (environment variables).** Copy `.env.example` and fill
-   in: the 5 database values above, a long random `SECRET_KEY`, and a
-   `BREAKGLASS_EMAIL` (the emergency admin login). In production also set
-   `COOKIE_SECURE=true`, `SEED_DEMO=false`, and `PUBLIC_BASE_URL` = the address
+   in: the 5 database values above, a random `SECRET_KEY` of 32 characters or more
+   (the app refuses to start without one), and a `BREAKGLASS_EMAIL` (the emergency
+   admin login, an address nobody guesses). In production also set
+   `PUBLIC_BASE_URL` = the address
    users will type in their browser (this is what every SSO callback URL is built
    from). → §2, §2.1.
 4. **Get the program (the image).** Either build it from the source
@@ -106,29 +107,55 @@ All config is via environment variables (see `.env.example`). The essentials:
 
 | Variable | Required | Notes |
 |---|---|---|
-| `SECRET_KEY` | **yes** | Session/JWT signing key. 32+ random chars. |
+| `SECRET_KEY` | **yes** | Session/JWT signing key. 32+ random chars (`openssl rand -hex 32`). Since 5.5.0 the app refuses to start with the old repository default or a shorter key, and `docker-compose.yml` refuses to start without it. Changing it signs everyone out. |
 | `POSTGRES_HOST` | **yes** | Hostname/IP of PostgreSQL (managed instance, proxy, or `db` in compose). |
 | `POSTGRES_PORT` | | Default `5432`. |
-| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | **yes** | DB name / user / password. |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | **yes** | DB name / user / password. `docker-compose.yml` has no default password any more (5.5.0). |
 | `PUBLIC_BASE_URL` | **prod (SSO)** | The app's public URL, e.g. `https://teamfollowup.example.com`. Base of every OIDC/SAML callback URL. Empty = derived per request from `X-Forwarded-Proto` / `-Host`. |
-| `COOKIE_SECURE` | **prod** | `true` as soon as the app is reached over HTTPS, including when TLS terminates upstream. Must be `false` for a plain-HTTP local run. |
+| `COOKIE_SECURE` | | Left unset (5.5.0), it follows `PUBLIC_BASE_URL`: `true` for an `https://` URL, `false` otherwise. Set it explicitly only to override. Must be `false` for a plain-HTTP local run. |
 | `HTTP_PORT` | | Container listen port, plain HTTP. Default `8000`. |
 | `APP_HTTP_PORT` | | Host-side compose mapping only (read by `docker-compose.yml`, not by the app). Default `8000`. |
 | `CERT_DIR` | | Scratch directory for the outbound trust bundle (`/app/certs`). The authorities themselves live in the database. |
 | `COOKIE_SAMESITE` | | `lax` (default) or `strict`. |
-| `SEED_DEMO` | | `false` in production (no demo data). |
-| `BREAKGLASS_EMAIL` / `BREAKGLASS_PASSWORD` | **yes** | Emergency admin. If password is empty, a random one is printed in the logs on first boot. |
+| `SEED_DEMO` | | `false` by default since 5.5.0 (no demo data). |
+| `SEED_DEMO_PASSWORD` | | Password of the demo accounts when `SEED_DEMO=true`. Empty = a random one written once in the log. |
+| `BREAKGLASS_EMAIL` / `BREAKGLASS_PASSWORD` | **yes** | Emergency admin. If password is empty, a random one is printed on the container console on first boot. Choose an address nobody guesses: 10 failed logins lock the account for 5 minutes, and `admin@local` is flagged in Admin > Ops once `PUBLIC_BASE_URL` is set. |
+| `TRUSTED_PROXY_HOPS` | | Default `1`. How many proxies in front of the app append their entry to `X-Forwarded-For` (1 = a GCP load balancer). The login throttle keys on the entry just before theirs. Raise it when there is more than one proxy. |
+| `IMPORT_DEFAULT_PASSWORD` | | Empty (default) = accounts created by the organisation import get no local password ([14](14-import-organisation.md)). |
 | `STALENESS_THRESHOLD_DAYS` | | Default `7`. Also editable in the admin UI. |
 | `LOG_FORMAT` | | `json` emits one JSON object per line, the shape GCP Cloud Logging parses natively. Anything else keeps human-readable lines. |
 | `LOG_LEVEL` | | Boot level (`DEBUG`..`CRITICAL`, default `INFO`). Changeable live, and persistable, in Admin → Ops. |
 | `METRICS_ENABLED` | | `true` (default) exposes Prometheus metrics on `/metrics`. `false` disables the middleware and answers 404. See [17](17-observabilite.md). |
-| `METRICS_TOKEN` | **prod** | Empty = `/metrics` is open to whoever can reach the app. Either set a token (the scraper presents it as a bearer) **or** keep `/metrics` off the public route. The app warns at boot when neither is done. |
+| `METRICS_TOKEN` | **prod** | Empty = `/metrics` is served only to a client on an internal address (loopback, private network, link-local) that did not come through a proxy. Set a token (the scraper presents it as a bearer) to scrape from anywhere else. The app warns at boot when `PUBLIC_BASE_URL` is set and the token is empty. |
 | `OIDC_*` | optional | SSO via OpenID Connect (Authorization Code + PKCE). |
 | `SAML_*` | optional | SSO via SAML 2.0 (xmlsec is bundled in the image). |
 
 > The app builds its DB URL from the discrete `POSTGRES_*` vars (not a single
 > `DATABASE_URL`). When pointing at a managed database, set `POSTGRES_HOST` to the
 > instance host (or the local socket/proxy address - see GCP/AWS/Azure below).
+
+### 2.0 Passer une installation existante en 5.5.0
+
+Les images ne changent pas de nom : on déploie la nouvelle version comme les
+précédentes. Ce qui peut demander une retouche du déploiement (`.env`, valeurs Helm,
+manifestes Kubernetes) :
+
+- **`SECRET_KEY`** : obligatoire, 32 caractères aléatoires au moins. Une clé déjà
+  conforme se garde telle quelle. Avec l'ancienne valeur par défaut du dépôt ou une
+  clé plus courte, le conteneur s'arrête au démarrage.
+- **`POSTGRES_PASSWORD`** : obligatoire avec `docker-compose.yml`. Pour un volume
+  existant, reprendre le mot de passe actuel de la base (avant : `tribe` par défaut).
+- **`SEED_DEMO`** : `false` par défaut. Rien à faire en production.
+- **`TRUSTED_PROXY_HOPS`** : à renseigner seulement s'il y a plus d'un proxy qui
+  ajoute son entrée à `X-Forwarded-For` (le défaut 1 convient à un load balancer GCP
+  seul).
+- **`BREAKGLASS_EMAIL`** : une adresse que personne ne devine, si c'est encore
+  `admin@local`.
+- **SMTP** : un serveur avec identifiant demande TLS ou SSL (Administration > SMTP).
+
+Au démarrage, la migration `0062_import_default_password` retire le mot de passe
+`changeme` des comptes non administrateurs créés par l'import. Tout le monde se
+reconnecte une fois (les anciennes sessions n'ont pas l'audience `tfu-session`).
 
 ### 2.1 The one URL that matters: `PUBLIC_BASE_URL`
 
@@ -213,8 +240,9 @@ Simplest, fully self-hosted. Ideal for on-prem / sovereign-by-default.
 3. Copy the repo (or just `docker-compose.yml` + `.env`) to the VM:
    ```bash
    cp .env.example .env
-   # edit .env: set SECRET_KEY, POSTGRES_PASSWORD, BREAKGLASS_PASSWORD,
-   #            SEED_DEMO=false, COOKIE_SECURE=true (if TLS terminates upstream),
+   # edit .env: set SECRET_KEY (32+ random chars, compose refuses to start
+   #            without it), POSTGRES_PASSWORD (same), BREAKGLASS_PASSWORD,
+   #            BREAKGLASS_EMAIL, COOKIE_SECURE=true (if TLS terminates upstream),
    #            PUBLIC_BASE_URL=<the URL users will type>  (§2.1)
    docker compose up -d --build       # or: pull the prebuilt image and `up -d`
    ```
@@ -769,8 +797,8 @@ spec:
               value: "true"
             - name: PUBLIC_BASE_URL      # public address, NOT the container port (§2.1)
               value: "https://tribe.internal.example"     # <- the Gateway listener hostname below
-            - name: BREAKGLASS_EMAIL
-              value: admin@local
+            - name: BREAKGLASS_EMAIL     # an address nobody guesses, not admin@local
+              value: secours-tfu@example.com
             - name: SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -1112,9 +1140,12 @@ The new pod runs `alembic upgrade head` automatically. **Back up the database fi
 - [ ] First admin login works (break-glass `BREAKGLASS_EMAIL` / `BREAKGLASS_PASSWORD`,
       or the random password printed in the logs).
 - [ ] `SECRET_KEY` and `POSTGRES_PASSWORD` are **not** defaults and come from a
-      secret manager.
-- [ ] `COOKIE_SECURE=true` and the app is only reachable over HTTPS.
-- [ ] `SEED_DEMO=false` (no demo tribes/squads in production).
+      secret manager (the app does not start on a weak `SECRET_KEY`).
+- [ ] Session cookie `Secure` (`COOKIE_SECURE=true`, or an `https://` `PUBLIC_BASE_URL`)
+      and the app is only reachable over HTTPS.
+- [ ] `SEED_DEMO=false` (the default; no demo tribes/squads in production).
+- [ ] `BREAKGLASS_EMAIL` is not `admin@local`; Admin > Ops lists no shipped default.
+- [ ] `TRUSTED_PROXY_HOPS` matches the number of proxies in front of the app.
 - [ ] `PUBLIC_BASE_URL` set to the real public URL (or the proxy forwards
       `X-Forwarded-Proto` / `-Host`); **Administration → Authentification** shows the
       expected redirect/ACS URLs, and they match what the IdP has registered (§2.1).

@@ -77,7 +77,7 @@ def test_deleting_a_squad_keeps_what_others_hold_on_it(client, db, seeded):
     boss = Member(squad_id=seeded["squad_b"], full_name="Boss")
     db.add_all([dep, own, boss])
     db.flush()
-    # The deleted squad's OTD goes with it (it hangs off one of its jalons).
+    # An OTD on one of its jalons blocks the delete until it is withdrawn.
     db.add(Otd(tribe_id=seeded["t1"], year=2026, squad_id=seeded["squad_b"],
                roadmap_item_id=own.id, title="B's OTD"))
     db.add(Member(squad_id=seeded["squad_b"], full_name="Report", manager_id=boss.id))
@@ -85,12 +85,20 @@ def test_deleting_a_squad_keeps_what_others_hold_on_it(client, db, seeded):
     db.add(ReportSubscription(user_id=admin.id, squad_id=seeded["squad_b"], interval_days=7))
     db.commit()
     login(client, seeded["admin"])
+    # An OTD is a commitment: while the squad holds one, the delete is refused
+    # (as for a jalon or a tribe) and nothing is touched.
+    r = client.delete(f"/api/squads/{seeded['squad_b']}")
+    assert r.status_code == 409, r.text
+    assert db.query(Otd).count() == 1
+    db.query(Otd).delete()
+    db.commit()
+    # Once the tribe leader has withdrawn it, the delete goes through and keeps
+    # what the other squads hold on this one.
     r = client.delete(f"/api/squads/{seeded['squad_b']}")
     assert r.status_code == 204, r.text
     db.refresh(dep)
     assert dep.dependency_squad_id is None and dep.dependency_kind == "text"
     assert dep.dependencies == "Squad B"
-    assert db.query(Otd).count() == 0
     assert db.get(Initiative, ini.id) is not None     # the tribe's initiative stays
 
 

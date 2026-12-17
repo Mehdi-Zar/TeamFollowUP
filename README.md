@@ -24,9 +24,9 @@ et les [ADR](docs/adr/README.md).
 
 > **Déploiement en production** (cloud ou on-prem) : voir le
 > **[guide de déploiement](docs/12-deployment-guide.md)**. En prod, mettez
-> `SEED_DEMO=false`, `COOKIE_SECURE=true`, `PUBLIC_BASE_URL` = l'adresse que les
-> utilisateurs tapent (elle sert de base à toutes les URL de rappel SSO), et un
-> `SECRET_KEY` / mot de passe DB issus d'un coffre de secrets.
+> `PUBLIC_BASE_URL` = l'adresse que les utilisateurs tapent (elle sert de base à
+> toutes les URL de rappel SSO ; en `https://`, le cookie de session devient
+> `Secure`), et un `SECRET_KEY` / mot de passe DB issus d'un coffre de secrets.
 
 > Note : certaines sections ci-dessous décrivent le produit initial ; en cas de divergence,
 > **`docs/` fait référence** (ex. depuis la version 5.0.0, les objectifs de squad et les thèmes
@@ -39,6 +39,9 @@ Prérequis : Docker + Docker Compose.
 
 ```bash
 cp .env.example .env
+# Renseignez SECRET_KEY (openssl rand -hex 32) et POSTGRES_PASSWORD dans .env :
+# sans eux, docker compose refuse de démarrer. Pour les données de démo :
+# SEED_DEMO=true et, au choix, SEED_DEMO_PASSWORD.
 docker compose up -d --build
 ```
 
@@ -54,18 +57,18 @@ unique**, en **HTTP simple**. Le **TLS est assuré par l'infrastructure** en amo
 
 Au premier démarrage, le conteneur `app` attend PostgreSQL, applique les migrations
 Alembic, crée le **compte de secours** (breaking-glass) et applique le **seed de
-démonstration** (9 squads, roadmaps trimestrielles, dont 2 squads à donnée périmée).
-Seed désactivable via `SEED_DEMO=false`.
+démonstration** (9 squads, roadmaps trimestrielles, dont 2 squads à donnée périmée)
+si `SEED_DEMO=true`. Par défaut (`SEED_DEMO=false`), la base démarre vide.
 
 ### Se connecter
 
 | Persona | Identifiant | Mot de passe |
 |---------|-------------|--------------|
-| Compte de secours (admin) | `admin@local` | `changeme-admin` (valeur de `.env`) |
-| Administrateur (démo) | `marie.tribe@local` | `demo` |
-| Tribe leader | `nadia.n1@local` | `demo` |
-| Squad leader | ex. `sara.gcp@local`, `ana.paiements@local` | `demo` |
-| Membre (lecture seule) | `hugo.member@local` | `demo` |
+| Compte de secours (admin) | `BREAKGLASS_EMAIL` (`admin@local` par défaut) | `BREAKGLASS_PASSWORD` de `.env` |
+| Administrateur (démo) | `marie.tribe@local` | mot de passe de démo |
+| Tribe leader | `nadia.n1@local` | mot de passe de démo |
+| Squad leader | ex. `sara.gcp@local`, `ana.paiements@local` | mot de passe de démo |
+| Membre (lecture seule) | `hugo.member@local` | mot de passe de démo |
 
 > En tant qu'**administrateur**, utilisez le sélecteur « Voir en tant que » dans l'en-tête
 > pour prévisualiser l'application telle que la voit chaque persona (aperçu en lecture seule).
@@ -73,7 +76,9 @@ Seed désactivable via `SEED_DEMO=false`.
 > Si `BREAKGLASS_PASSWORD` est vide dans `.env`, un mot de passe aléatoire est
 > généré et imprimé dans les logs : `docker compose logs app | grep -i secours`.
 
-Tous les comptes de démonstration utilisent le mot de passe `demo`.
+Tous les comptes de démonstration partagent le mot de passe `SEED_DEMO_PASSWORD` de
+`.env`. S'il est vide, un mot de passe aléatoire est écrit une fois dans les logs :
+`docker compose logs app | grep -i "démonstration"`.
 
 ## Modèle
 
@@ -156,12 +161,15 @@ Toutes les variables ont un défaut fonctionnel (voir `.env.example`).
 |----------|--------|------|
 | `APP_HTTP_PORT` | `8000` | Port hôte (port unique de l'app, en HTTP simple). |
 | `PUBLIC_BASE_URL` | *(vide → déduit de la requête)* | URL publique de l'app (`https://teamfollowup.exemple.com`). Base de toutes les URL de rappel SSO. |
-| `COOKIE_SECURE` | `false` | Passez à `true` dès que l'app est publiée en HTTPS (y compris si le TLS est terminé en amont). |
-| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `tribe` | Base PostgreSQL (interne). |
-| `SECRET_KEY` | *(à changer)* | Clé de signature des sessions. |
+| `COOKIE_SECURE` | *(suit `PUBLIC_BASE_URL`)* | Non renseigné : `true` si `PUBLIC_BASE_URL` est en `https://`, `false` sinon. Une valeur explicite l'emporte. |
+| `POSTGRES_DB` / `POSTGRES_USER` | `tribe` | Base PostgreSQL (interne). |
+| `POSTGRES_PASSWORD` | *(obligatoire)* | Mot de passe de la base ; compose refuse de démarrer sans lui. |
+| `SECRET_KEY` | *(obligatoire)* | Clé de signature des sessions, 32 caractères aléatoires au moins. L'app refuse de démarrer avec une clé plus courte ou l'ancienne valeur par défaut. |
 | `STALENESS_THRESHOLD_DAYS` | `7` | Seuil de péremption (jours). |
-| `SEED_DEMO` | `true` | Seed de démonstration au premier démarrage. |
-| `BREAKGLASS_EMAIL` | `admin@local` | Email du compte de secours. |
+| `SEED_DEMO` | `false` | Seed de démonstration au premier démarrage. |
+| `SEED_DEMO_PASSWORD` | *(vide → aléatoire)* | Mot de passe des comptes de démonstration. |
+| `BREAKGLASS_EMAIL` | `admin@local` | Email du compte de secours. En production, une adresse que personne ne devine. |
+| `TRUSTED_PROXY_HOPS` | `1` | Nombre de proxys devant l'app qui ajoutent leur entrée à `X-Forwarded-For`. |
 | `BREAKGLASS_PASSWORD` | *(vide → aléatoire)* | Mot de passe du compte de secours. |
 | `OIDC_ENABLED` + `OIDC_*` | `false` | Login OIDC (Authorization Code + PKCE). |
 | `SAML_ENABLED` + `SAML_*` | `false` | Login SAML 2.0 (cible PingFederate). |

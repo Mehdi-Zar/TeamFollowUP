@@ -136,7 +136,8 @@ def can_manage_user(actor: User, target: User) -> bool:
     if actor.role == ADMIN:
         return True
     if actor.role == TRIBE:
-        return target.tribe_id == actor.tribe_id and target.role in (SQUAD, CONTRIB, MEMBER)
+        return (actor.tribe_id is not None and target.tribe_id == actor.tribe_id
+                and target.role in (SQUAD, CONTRIB, MEMBER))
     return False
 
 

@@ -23,7 +23,7 @@ def _token(client):
 
 def _age(client, seconds):
     """Rewrite the session cookie as if its last activity were ``seconds`` ago."""
-    claims = jwt.decode(_token(client), settings.secret_key, algorithms=["HS256"])
+    claims = jwt.decode(_token(client), settings.secret_key, algorithms=["HS256"], audience="tfu-session")
     claims["act"] = int(time.time()) - seconds
     name = settings.session_cookie
     old = next(c for c in client.cookies.jar if c.name == name)
@@ -82,7 +82,7 @@ def test_automatic_refreshes_are_not_activity(client, db, seeded):
 
 def test_a_token_from_before_the_claim_counts_from_its_issue():
     tok = create_session_token(1)
-    claims = jwt.decode(tok, settings.secret_key, algorithms=["HS256"])
+    claims = jwt.decode(tok, settings.secret_key, algorithms=["HS256"], audience="tfu-session")
     del claims["act"]
     old = jwt.encode(claims, settings.secret_key, algorithm="HS256")
     assert decode_session_claims(old)["act"] == claims["iat"]

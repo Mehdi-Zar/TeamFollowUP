@@ -31,13 +31,16 @@ from sqlalchemy import select
 from app.models import AuditLog, FeedPost, Notification, Squad, User
 from tests.conftest import login
 
+# The admin's password rule (12 characters at least) applies when creating too.
+PASSWORD = "a-long-enough-password"
+
 
 def _member(client, seeded, email="tobedeleted@test"):
     """Create a member through the API, the way an administrator would."""
     login(client, seeded["admin"])
     r = client.post("/api/admin/users", json={
         "email": email, "display_name": "To Be Deleted", "role": "member",
-        "tribe_id": seeded["t1"], "password": "pw",
+        "tribe_id": seeded["t1"], "password": PASSWORD,
     })
     assert r.status_code == 201, r.text
     return r.json()["id"]
@@ -48,7 +51,7 @@ def test_a_user_who_has_acted_can_still_be_deleted(client, seeded, db):
     uid = _member(client, seeded)
 
     # Anything at all produces an audit row for them. Logging in is the cheapest.
-    login(client, "tobedeleted@test")
+    login(client, "tobedeleted@test", PASSWORD)
     assert client.get("/api/dashboard").status_code == 200
     login(client, seeded["admin"])
     assert db.scalars(select(AuditLog).where(AuditLog.user_id == uid)).first() is not None
@@ -62,7 +65,7 @@ def test_the_audit_trail_survives_the_deletion_but_loses_the_name(client, seeded
     """Anonymised, not erased: destroying it would destroy the evidence that the
     action happened, which is the one thing an audit log is for."""
     uid = _member(client, seeded)
-    login(client, "tobedeleted@test")
+    login(client, "tobedeleted@test", PASSWORD)
     client.get("/api/dashboard")
     login(client, seeded["admin"])
     before = len(db.scalars(select(AuditLog)).all())
@@ -98,7 +101,7 @@ def test_their_own_personal_rows_go_with_them(client, seeded, db):
     """docs/20: personal records have no value beyond the person. They are also
     NOT NULL references, so leaving them would block the deletion outright."""
     uid = _member(client, seeded)
-    login(client, "tobedeleted@test")
+    login(client, "tobedeleted@test", PASSWORD)
     posted = client.post("/api/feed", json={"content": "mine", "kind": "info"})
     assert posted.status_code in (201, 403), posted.text   # 403 if posting is leaders-only
     db.add(Notification(user_id=uid, kind="tweet", actor_name="Someone", excerpt="hello"))

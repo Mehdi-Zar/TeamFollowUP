@@ -43,7 +43,9 @@ _DEFAULT_TABS = {"tribe_leader": ["tribe", "users", "leaves", "report"]}
 # out admin; they stay the administrator's and cannot be ticked for a persona.
 # "report" (the reports by email) can: a persona holding it sets up the
 # diffusions of its own tribe, the Direction's and the change alerts stay the admin's.
-ADMIN_ONLY_TABS = ["auth", "directory", "trust"]
+# SMTP and logs joined them: their screens hold a stored secret (the SMTP
+# password, the export key) and choose where it is sent.
+ADMIN_ONLY_TABS = ["auth", "directory", "trust", "smtp", "logs"]
 
 
 def _clean_tabs(raw) -> list[str]:

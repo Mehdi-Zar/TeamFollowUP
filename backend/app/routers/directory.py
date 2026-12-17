@@ -22,6 +22,9 @@ from ..models import User
 
 router = APIRouter(tags=["directory"])
 
+# What a non-administrator reads when a directory source fails.
+DIRECTORY_SOURCE_FAILED = "annuaire indisponible pour le moment"
+
 SECRET_MASK = "********"
 
 
@@ -78,6 +81,13 @@ def directory_search(q: str = Query(..., max_length=64), db: Session = Depends(g
     if not sources:
         raise HTTPException(status_code=409, detail="Aucun annuaire n'est configuré")
     out = directory.search(cfg, q, sources)
+    # The raw error of a source (LDAP host and port, server message) is for the
+    # administrators: anyone else learns only that the source did not answer.
+    # The detail stays in the logs (directory.search logs it).
+    if user.role != "admin":
+        for st in (out.get("sources") or {}).values():
+            if isinstance(st, dict) and not st.get("ok") and st.get("error"):
+                st["error"] = DIRECTORY_SOURCE_FAILED
     emails = [p["email"] for p in out["results"]]
     if emails:
         known = dict(db.execute(select(func.lower(User.email), User.id)
