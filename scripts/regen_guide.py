@@ -47,10 +47,14 @@ PAGES = [
      "jalons dans toutes les squads.",
      ".squad-grid-2, .init-tbl, table"),
     ("/roadmap", "Roadmap",
-     "La roadmap consolidee : les quatre trimestres en colonnes, les squads en "
-     "lignes, les jalons dans les cases, regroupes par tag d'initiative (EA = acces anticipe, GA = disponibilite "
-     "generale). On peut chercher, trier, et n'afficher que les squads qui "
-     "interessent. Exportable en HTML, image et PowerPoint.", ".rmv"),
+     "La roadmap technique interne, sur toute la largeur : l'annee en colonnes, "
+     "par trimestre (le mois du jalon devant son titre) ou par mois (un jalon "
+     "date dans son mois, les autres sur un bandeau qui couvre leur trimestre), "
+     "les squads en lignes, regroupes par tag "
+     "d'initiative (EA = acces anticipe, GA = disponibilite generale). Les jalons "
+     "techniques sont montres d'abord, le filtre affiche aussi les fonctionnels. "
+     "On peut chercher, trier, et n'afficher que les squads qui interessent. "
+     "Exportable en HTML, image et PowerPoint.", ".rmv"),
     ("/saisie", "Reporting (saisie)",
      "L'ecran ou le squad leader, ses co-leaders et les contributeurs mettent la "
      "squad a jour, etape par etape : les jalons (chacun dans une initiative, "

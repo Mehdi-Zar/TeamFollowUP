@@ -95,6 +95,17 @@ partout où la nature apparaît (liste de saisie, roadmap, légende, filtres, ex
 
 ### Roadmap
 
+- **Vue de l'année** (5.6.0), sur toute la largeur de la fenêtre, avec deux
+  découpages. **Trimestres** (par défaut) : une case par trimestre, chaque jalon
+  qui a un mois l'affiche devant son titre, les jalons rangés par mois. **Mois**
+  (`?vue=mois`) : les quatre trimestres en colonnes, chacun coupé en
+  ses trois mois. Un jalon qui a un mois est dans la case de ce mois ; un jalon sans
+  mois est sur un bandeau qui couvre tout son trimestre (« Dans le trimestre » quand
+  d'autres jalons du trimestre ont un mois). Les cases de mois ne s'affichent que si
+  un jalon du trimestre a un mois, ou si le trimestre est vide. Pas de défilement
+  horizontal : les titres passent à la ligne.
+- **Roadmap technique interne** (5.6.0) : l'écran s'ouvre sur les jalons
+  **techniques**. Le filtre « Jalons montrés » affiche aussi les fonctionnels.
 - Filtre **Tous / Fonctionnel / Technique**.
 - Un jalon technique se lit à son pictogramme d'engrenage et à son texte plus
   discret. Pas de pastille ni de liseré.

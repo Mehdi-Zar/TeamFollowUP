@@ -1,8 +1,12 @@
 /**
  * RoadmapPage - the organisation-wide roadmap matrix (read-only).
  *
- * Renders every squad's milestones (jalons) as a grid: the four quarters of the
- * year in columns, squads grouped by tribe in rows, milestones inside the cells.
+ * Renders every squad's milestones (jalons) as a year grid, squads grouped by
+ * tribe in rows. Two scales: the four quarters in columns (default, readable),
+ * each jalon prefixed by its month when it has one; or the year cut in 12 months,
+ * where a jalon with a month sits in that month and one without sits on a band
+ * across its quarter. The screen is the internal technical roadmap: technical jalons first,
+ * the nature filter shows the functional ones too.
  * It is the on-screen twin of the roadmap export (HTML/PPTX). Admins get a tribe
  * filter; all users get a free-text squad search and the roadmap-domain exports.
  */
@@ -24,6 +28,8 @@ import GearIcon from "../components/GearIcon";
 import { useConfig } from "../config";
 
 const QS = [1, 2, 3, 4];
+/** The three months (1..12) of a quarter. */
+const monthsOf = (q: number) => [q * 3 - 2, q * 3 - 1, q * 3];
 
 /** Group milestones by their initiative's tag (docs/41: one lane per tag),
  *  preserving first-seen order. Mirrors the export grouping. */
@@ -46,8 +52,10 @@ function when(w: { year: number; quarter: number; month?: number | null }, month
 
 /** Milestone line: its status (dot + label for screen readers), the title, the
  *  EA/GA stage coloured, the gear of a technical jalon, and what it waits on. */
-function JalonLine({ it, state, onPick, months }: {
+function JalonLine({ it, state, onPick, months, monthTag }: {
   it: RoadmapCellItem; state: "" | "on" | "dim"; onPick: () => void; months: string[];
+  /** Quarter view: the jalon's month, written before its title. */
+  monthTag?: string;
 }) {
   const { roadmap, t } = useI18n();
   const nat = it.nature === "tech" ? t("jalon.nature_tech_tip", { def: t("jalon.nature_tech_hint") })
@@ -58,6 +66,7 @@ function JalonLine({ it, state, onPick, months }: {
          title={[roadmap(it.status), nat, it.dependency].filter(Boolean).join(" | ")}>
       <button type="button" className="rmv-jbtn" onClick={onPick} aria-pressed={state === "on"}>
         <Dot status={statusRag(it.status)} />{" "}
+        {monthTag && <span className="rmv-mtag">{monthTag}</span>}
         {it.nature === "tech" && <><GearIcon title={nat} />{" "}</>}
         {it.title}
         {it.stage && (
@@ -95,13 +104,22 @@ export default function RoadmapPage() {
     p.set("year", String(y));
     setParams(p, { replace: true });
   };
+  // Quarters (the readable default) or months (the year cut in 12): in the URL
+  // like the year, so a link or a back keeps it.
+  const scale: "q" | "m" = params.get("vue") === "mois" ? "m" : "q";
+  const setScale = (v: "q" | "m") => {
+    const p = new URLSearchParams(params);
+    if (v === "m") p.set("vue", "mois"); else p.delete("vue");
+    setParams(p, { replace: true });
+  };
   const view = useListView("roadmap", "tribe");
   // Les squads retenues. Vide = toutes: c'est l'etat de depart, et l'ecran le dit
   // plutot que de laisser croire qu'aucune n'est choisie.
   const [picked, setPicked] = useState<Set<number>>(new Set());
   // docs/42: which jalons are shown (all, functional, technical), and the jalon
   // clicked, whose links light up.
-  const [nature, setNature] = useState<"" | JalonNature>("");
+  // The roadmap is the internal technical one: technical jalons first.
+  const [nature, setNature] = useState<"" | JalonNature>("tech");
   const [focus, setFocus] = useState<number | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFocus(null); };
@@ -153,6 +171,13 @@ export default function RoadmapPage() {
             {tribes.map((tr) => <option key={tr.id} value={tr.id}>{tr.name}</option>)}
           </select>
         )}
+        <div className="seg" role="group" aria-label={t("roadmap.scale")}>
+          {(["q", "m"] as const).map((v) => (
+            <button key={v} className={v === scale ? "active" : ""} aria-pressed={v === scale} onClick={() => setScale(v)}>
+              {t(v === "q" ? "roadmap.scale_q" : "roadmap.scale_m")}
+            </button>
+          ))}
+        </div>
         <div className="seg">
           {[year - 1, year, year + 1].map((y) => (
             <button key={y} className={y === year ? "active" : ""} aria-pressed={y === year} onClick={() => setYear(y)}>{y}</button>
@@ -163,7 +188,7 @@ export default function RoadmapPage() {
         <ExportMenu docs={["roadmap", "dependencies"]} year={year} />
       </div>
     ),
-  }, [isAdmin, tribes, tribeId, year, t]);
+  }, [isAdmin, tribes, tribeId, year, scale, t]);
 
   if (error) return <ErrorBanner message={error} />;
   if (!data) return <Spinner />;
@@ -234,18 +259,27 @@ export default function RoadmapPage() {
       {total === 0 ? (
         <EmptyState message={t("roadmap.empty")} />
       ) : (
-        <div className="card" style={{ padding: 8, overflowX: "auto" }}>
-          <table className="rmv">
+        <div className="card" style={{ padding: 8 }}>
+          <table className={`rmv rmv-fit${scale === "m" ? " rmv-year" : ""}`}>
+            <colgroup>
+              <col className="rmv-col-row" />
+              {scale === "m" ? QS.flatMap(monthsOf).map((m) => <col key={m} />) : QS.map((qn) => <col key={qn} />)}
+            </colgroup>
             <thead>
               <tr>
-                <th className="rmv-corner" />
-                {QS.map((qn) => <th key={qn} className="rmv-q">Q{qn} {data.year}</th>)}
+                <th className="rmv-corner" rowSpan={scale === "m" ? 2 : 1} />
+                {QS.map((qn) => <th key={qn} className="rmv-q" colSpan={scale === "m" ? 3 : 1}>Q{qn} {data.year}</th>)}
               </tr>
+              {scale === "m" && (
+                <tr>
+                  {QS.flatMap(monthsOf).map((m) => <th key={m} className="rmv-m">{months[m - 1]}</th>)}
+                </tr>
+              )}
             </thead>
             <tbody>
               {blocks.map((tb) => (
                 <Fragment key={tb.tribe_id ?? tb.tribe_name}>
-                  <tr><td className="rmv-tribe" colSpan={5}>{tb.tribe_name}</td></tr>
+                  <tr><td className="rmv-tribe" colSpan={scale === "m" ? 13 : 5}>{tb.tribe_name}</td></tr>
                   {tb.squads.map((s) => (
                     <tr key={s.squad_id}>
                       <th className="rmv-row">
@@ -254,17 +288,52 @@ export default function RoadmapPage() {
                       </th>
                       {QS.map((qn) => {
                         const items = (s.quarters.find((qd) => qd.q === qn)?.items ?? []).filter(shown);
-                        return (
-                          <td key={qn} className="rmv-cell">
-                            {items.length === 0 ? <span className="muted small">-</span> : groupByTag(items).map(([theme, group], gi) => (
-                              <div key={gi} className="rmv-group">
-                                {theme && <div className="rmv-theme">{theme}</div>}
-                                {group.map((it, i) => (
-                                  <JalonLine key={it.id ?? i} it={it} state={stateOf(it)} months={months}
-                                             onPick={() => setFocus((f) => (f === it.id || it.id == null ? null : it.id))} />
-                                ))}
-                              </div>
+                        const own = monthsOf(qn);
+                        // A month outside its quarter (old data) goes on the band:
+                        // never shown in a month the jalon does not claim.
+                        const band = items.filter((it) => !it.month || !own.includes(it.month));
+                        const lines = (list: RoadmapCellItem[], withMonth = false) => groupByTag(list).map(([theme, group], gi) => (
+                          <div key={gi} className="rmv-group">
+                            {theme && <div className="rmv-theme">{theme}</div>}
+                            {group.map((it, i) => (
+                              <JalonLine key={it.id ?? i} it={it} state={stateOf(it)} months={months}
+                                         monthTag={withMonth && it.month ? months[it.month - 1] : undefined}
+                                         onPick={() => setFocus((f) => (f === it.id || it.id == null ? null : it.id))} />
                             ))}
+                          </div>
+                        ));
+                        if (scale === "q") {
+                          // One cell per quarter, as before; a jalon that names its
+                          // month says it first, sorted by month (no month last).
+                          const byMonth = [...items].sort((a, b) => (a.month ?? 13) - (b.month ?? 13));
+                          return (
+                            <td key={qn} className="rmv-cell">
+                              {items.length === 0 ? <span className="muted small">-</span> : lines(byMonth, true)}
+                            </td>
+                          );
+                        }
+                        // Month boxes only when a jalon names its month, or to keep
+                        // the grid of an empty quarter: a row of empty boxes under
+                        // a band says nothing.
+                        const dated = band.length < items.length;
+                        return (
+                          <td key={qn} className="rmv-qcell" colSpan={3}>
+                            {band.length > 0 && (
+                              <div className="rmv-band" title={t("roadmap.no_month_tip")}>
+                                {dated && <div className="rmv-band-h">{t("roadmap.no_month")}</div>}
+                                {lines(band)}
+                              </div>
+                            )}
+                            {(dated || band.length === 0) && <div className="rmv-months">
+                              {own.map((m) => {
+                                const inMonth = items.filter((it) => it.month === m);
+                                return (
+                                  <div key={m} className="rmv-mcell" aria-label={months[m - 1]}>
+                                    {lines(inMonth)}
+                                  </div>
+                                );
+                              })}
+                            </div>}
                           </td>
                         );
                       })}

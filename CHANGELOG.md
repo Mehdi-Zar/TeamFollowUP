@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.6.0 (2026-12-21)
+
+- **La Roadmap devient la roadmap technique interne, en vue de l'année.** Deux
+  découpages, au choix en haut de l'écran : **Trimestres** (par défaut, le plus
+  lisible), où un jalon qui a un mois l'affiche devant son titre et où les jalons
+  sont rangés par mois ; **Mois**, où chaque trimestre est coupé en ses trois mois,
+  un jalon daté dans son mois et les autres sur un bandeau qui couvre le trimestre.
+  Le choix est gardé dans l'adresse (`?vue=mois`). L'écran s'ouvre sur les jalons
+  techniques ; le filtre « Jalons montrés » affiche aussi les fonctionnels.
+- **La Roadmap prend toute la largeur de la fenêtre**, au lieu des 1180 px d'une page
+  de lecture, et n'a plus de défilement horizontal. Les exports ne changent pas.
+  Voir docs/42.
+
 ## 5.5.1 (2026-12-17)
 
 - **Le build de l'image repasse derrière un dépôt d'artefacts qui refuse les paquets
